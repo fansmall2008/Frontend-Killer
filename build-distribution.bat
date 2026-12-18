@@ -37,23 +37,24 @@ rem 拷贝jar文件
 echo 拷贝jar文件...
 copy "%TARGET_DIR%\webGamelistOper-2.0.0.jar" "%DISTRIBUTION_DIR%\webGamelistOper-2.0.0.jar" /Y
 
-rem 拷贝data目录（排除 scraper 缓存、rom-db 用户数据和 variants 运行时数据）
+rem 拷贝data主题（不拷贝本地数据库，发行包 data/database 必须保持为空）
 echo 拷贝data目录内容...
-if exist "%PROJECT_DIR%\data\database" xcopy "%PROJECT_DIR%\data\database\*" "%DATA_DIR%\database\" /E /I /Y >nul
-if exist "%PROJECT_DIR%\data\rules" xcopy "%PROJECT_DIR%\data\rules\*" "%DATA_DIR%\rules\" /E /I /Y >nul
 if exist "%PROJECT_DIR%\data\themes" xcopy "%PROJECT_DIR%\data\themes\*" "%DATA_DIR%\themes\" /E /I /Y >nul
+if not exist "%DATA_DIR%\database" mkdir "%DATA_DIR%\database"
+del /q "%DATA_DIR%\database\*" >nul 2>&1
 rem rom-db 只创建空目录结构，用户自行导入 DAT/RDB
 if not exist "%DATA_DIR%\rom-db\metadat" mkdir "%DATA_DIR%\rom-db\metadat"
 if not exist "%DATA_DIR%\rom-db\rdb" mkdir "%DATA_DIR%\rom-db\rdb"
 if not exist "%DATA_DIR%\input" mkdir "%DATA_DIR%\input"
 if not exist "%DATA_DIR%\work" mkdir "%DATA_DIR%\work"
 
-rem 拷贝rules目录内容
+rem 拷贝rules目录内容（统一以根目录 rules/ 为唯一模板源，含 usbloadergx-wii-v3 等全部 v3 模板）
 echo 拷贝rules目录内容...
 if not exist "%DATA_DIR%\rules\export" mkdir "%DATA_DIR%\rules\export"
 if not exist "%DATA_DIR%\rules\import" mkdir "%DATA_DIR%\rules\import"
-xcopy "%PROJECT_DIR%\src\main\resources\export-rules\*" "%DATA_DIR%\rules\export" /E /I /Y
-xcopy "%PROJECT_DIR%\src\main\resources\import-templates\*" "%DATA_DIR%\rules\import" /E /I /Y
+xcopy "%PROJECT_DIR%\rules\export\*" "%DATA_DIR%\rules\export" /E /I /Y
+xcopy "%PROJECT_DIR%\rules\import\*" "%DATA_DIR%\rules\import" /E /I /Y
+if exist "%PROJECT_DIR%\rules\translation-config.json" copy "%PROJECT_DIR%\rules\translation-config.json" "%DATA_DIR%\rules\" /Y >nul
 
 rem 拷贝文档
 echo 拷贝文档...
@@ -78,16 +79,19 @@ if exist "%PROJECT_DIR%\distribution\INSTALL_zh.md" (
     copy "%PROJECT_DIR%\distribution\INSTALL_zh.md" "%DISTRIBUTION_DIR%" /Y
 )
 
-rem 拷贝Docker相关文件
+rem 拷贝Docker相关文件（使用 jar-release 的预构建 JAR 版 Dockerfile 模板）
 echo 拷贝Docker相关文件...
-if exist "%PROJECT_DIR%\distribution\Dockerfile" (
-    copy "%PROJECT_DIR%\distribution\Dockerfile" "%DISTRIBUTION_DIR%" /Y
+if exist "%PROJECT_DIR%\distribution\jar-release\Dockerfile" (
+    copy "%PROJECT_DIR%\distribution\jar-release\Dockerfile" "%DISTRIBUTION_DIR%" /Y
 )
-if exist "%PROJECT_DIR%\distribution\docker-compose.yml" (
-    copy "%PROJECT_DIR%\distribution\docker-compose.yml" "%DISTRIBUTION_DIR%" /Y
+if exist "%PROJECT_DIR%\distribution\jar-release\Dockerfile.cn" (
+    copy "%PROJECT_DIR%\distribution\jar-release\Dockerfile.cn" "%DISTRIBUTION_DIR%" /Y
 )
-if exist "%PROJECT_DIR%\distribution\entrypoint.sh" (
-    copy "%PROJECT_DIR%\distribution\entrypoint.sh" "%DISTRIBUTION_DIR%" /Y
+if exist "%PROJECT_DIR%\distribution\jar-release\docker-compose.yml" (
+    copy "%PROJECT_DIR%\distribution\jar-release\docker-compose.yml" "%DISTRIBUTION_DIR%" /Y
+)
+if exist "%PROJECT_DIR%\distribution\jar-release\entrypoint.sh" (
+    copy "%PROJECT_DIR%\distribution\jar-release\entrypoint.sh" "%DISTRIBUTION_DIR%" /Y
 )
 
 rem 创建用户规则目录（发行包中为空，用户可自行添加）

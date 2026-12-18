@@ -1,52 +1,57 @@
-# 排除数据库目录，避免旧数据库文件覆盖 volume 中的数据
-data/database/
-*.db
-*.db.*
-
-# 排除本地匹配数据库（libretro / ClrMamePro 数据，约 467MB，需用户自行下载导入）
-data/rom-db/
-
-# 排除用户导入暂存目录
-data/input/
-
-# 排除刮削缓存（可达数 GB）
-data/scraper/
-
-# 排除变体数据（运行时生成，可达数 GB）
-data/variants/
-
-# 排除运行时目录
-output/
-roms/
-backup/
-data/work/
-
-# 排除日志目录
-logs/
-*.log
-
-# 排除临时文件
-*.tmp
-*.swp
-*~
-
-# 排除IDE文件
+# 版本库与本地开发配置
+.git/
+.qoder/
+.vscode/
 .idea/
 *.iml
-.vscode/
-
-# 排除构建产物和发行包
-target/
-distribution/
-wiki-temp/
-
-# 排除截图和临时脚本
-screenshot_*.png
+*.swp
+*~
+*.tmp
+*.log
+*.fpk
+*.fpk.zip
+task_response.json
+cp.txt
 maven_*.txt
 mvn_*.txt
-cp.txt
-task_response.json
-fix_*.py
-merge_*.ps1
 build.log
 META-INF/
+
+# 仅本地使用的文档/工具/平台打包目录，不进入镜像构建上下文
+docs/
+wiki/
+wiki-temp/
+assets/
+使用说明书/
+tools/
+fnos/
+unraid/
+database/
+
+# 构建产物、发行包与运行期目录
+target/
+distribution/
+backup/
+logs/
+output/
+roms/
+data/work/
+
+# data/ 下为本地运行期数据，镜像种子只使用 rules/：
+# 特别注意：玩家自备 BIOS（data/bios）与 EmulatorJS 核心缓存（data/webplayer）绝不能打进镜像
+data/database/
+data/rom-db/
+data/input/
+data/scraper/
+data/variants/
+data/rules/
+data/themes/
+data/bios/
+data/webplayer/
+
+# 数据库与临时文件
+*.db
+*.db.*
+screenshot_*.png
+fix_*.py
+merge_*.ps1

@@ -1,0 +1,2835 @@
+{
+  "schemaVersion": 1,
+  "source": "EmulatorJS official documentation",
+  "sourceUrl": "https://emulatorjs.org/docs/systems/",
+  "sourceRepo": "https://github.com/EmulatorJS/emulatorjs.org/tree/main/content/1.docs/8.systems",
+  "snapshotDate": "2026-12-15",
+  "notes": [
+    "机种清单、BIOS 规范文件名、MD5、必选/可选说明均照录 EmulatorJS 官方系统文档（2026-12-15 快照），MD5 统一转小写以便匹配，其余内容未做增删或改写。",
+    "有 BIOS 表的机种照录 BIOS；官方无 BIOS 表的机种同样收录，bios 为空数组。",
+    "requirement 取值：required（文档标注 Required）、optional（文档标注 Optional）、conditional（文档写 Required for ...，仅在特定功能/区域/条件下需要）、unspecified（文档未标注必选性）。",
+    "biosCoreOnly 表示官方 BIOS 表仅针对特定核心（如 NDS 的 melonds）；entry.coreOnly 表示单个 BIOS 条目仅针对特定核心。",
+    "fkSystemIds 为可关联的 Frontend-Killer 刮削系统 ID（scraper_system.system_id 列），仅用于平台与机种映射；空数组表示当前刮削系统表无对应条目。",
+    "本文件不包含任何 BIOS 文件内容，仅包含用于识别与规范命名所需的文件名与 MD5 信息。",
+    "MD5 仅用于导入识别与校验提示：匹配标记为已验证；文件名命中而 MD5 不一致（自定义/汉化/其它版本）仍按规范文件名导入并提示未验证，不拦截使用。",
+    "批量导入按 MD5、规范文件名/别名（忽略大小写）、归一化命名（全角转半角+小写、去分隔符、剥离 (1)/[2]/copy/副本 后缀）、正则提取命名（括号片段/词段，唯一命中才采用）依次识别；落盘规范为按机种分文件夹 data/bios/{systemKey}/{规范文件名}，旧版 data/bios 根目录扁平文件继续兼容识别。",
+    "另有按平台手动精确指定导入线路：指定机种与具体 BIOS 条目后直接入库，不匹配 MD5/文件名，仅校验扩展名属于该机种 BIOS 表（含别名）允许的扩展名集合，不做 MD5 验证（状态标记 manual），不拦截使用。",
+    "各机种 cores 列表已对齐 EmulatorJS v4.2.3 运行时 getCores() 实际支持的核心：移除运行时不再提供的 mgba（gb）/genesis_plus_gx_wide（segaMD、segaGG、segaCD）/bsnes（snes）/vice_x64（c64），parallel-n64 修正为 parallel_n64（n64）；3DS 的 azahar 核心暂未包含在 v4.2.3 发行包中，保留条目待运行时更新。",
+    "街机（arcade）的 cores 合并了 EmulatorJS 运行时 arcade（FBA/FBNeo）与 mame（MAME 2003 / 2003-Plus）两系核心：ScreenScraper 无独立 FBNeo 系统，街机平台统一映射到 arcade，由玩家按 romset 选择具体核心，后端按核心归属反推 EJS_core；mame 机种条目不占用 fkSystemIds，仅用于运行时核心归属查询。",
+    "settings.biosGroups 为按机种差异化设置页的声明：type=one 表示组内 BIOS 互为替代（多选一，required 时至少选一个可用项，自动模式优先 defaultFile 否则按 items 顺序取第一个已安装项）；type=all 表示组内全部必需；type=multi 表示组内可多选（required 时至少选一个，自动模式注入全部已安装项，如 Sega CD 的 US/EU/JP 三个区域 BIOS）；type=profile 表示机型档案组（如 NDS 的 NDS / DSi 两种机型）：profiles 声明每个机型的 id/title/note、必选 items、可选 optionalItems 与核心选项映射 options；当前机型由平台已保存的 options 与 profile.options 全量匹配决定（未匹配时回退 defaultProfile，其次第一个机型），只校验/注入当前机型的 BIOS，并在保存与启动时把该机型 options 合并进平台高级选项透传给核心，切换机型时不允许混入其他机型的 BIOS 文件；未配置 settings 的机种沿用通用 BIOS 设置表单。",
+    "settings.biosGroups 的 allowCustom 表示该分组允许上传不在 items 中的自定义 BIOS 文件（customExtensions 限定允许扩展名，如 .bin/.rom，留空则不限制）；自定义文件存放在 data/bios/{systemKey}/ 并作为该组候选追加（custom=true），启动注入时以核心可识别的规范名（优先 defaultFile，否则 items 第一个）提供给模拟器。按平台上传时，文件名/别名/MD5 命中机种 BIOS 表则按规范文件名入库并照常校验 MD5；未命中且分组允许自定义时保留清洗后的原文件名作为自定义候选。",
+    "Sega CD 的 3 个区域 BIOS（bios_CD_E/U/J.bin）在 EmulatorJS 官方文档中均标 Required，但核心（genesis_plus_gx 按光盘区域代码、picodrive 按 find_bios 区域）实际只加载与游戏区域对应的 1 个文件；为避免通用 flat 校验误要求三个全部安装，条目的 requirement 改记为 unspecified（desc 保留官方 Required 字样并补充 region 与 note），改由 settings.biosGroups 的 multi 组（required=true）表达「至少安装/选择一个区域 BIOS」。安装多个区域文件时启动会在 EJS_biosUrl 以 ZIP bundle 全部注入，核心按游戏区域自动取用。",
+    "Sega 32X 官方文档无 BIOS 表：PicoDrive 源码在未提供 32X BIOS 时使用内置 HLE（高电平模拟）初始化 32X 主/从 SH-2（pico/32x/32x.c p32x_bios_m/s == NULL 分支），libretro 构建未启用外置 32X BIOS 文件加载，用户无需准备 32X BIOS。",
+    "NDS 的 BIOS 表同时包含 NDS（bios7.bin/bios9.bin/firmware.bin，EmulatorJS 文档标 Required）与 DSi（dsi_bios7.bin/dsi_bios9.bin/dsi_firmware.bin/dsi_nand.bin 与可选的 dsi_sd_card.bin）两个机型的文件，对应 melonDS 核心的 melonds_console_mode 选项（DS / DSi）。为避免 flat 必选校验在 DS 机型下要求同时安装 DSi BIOS，bios7/bios9/firmware 的 requirement 改记为 unspecified（desc 保留官方 Required 字样），改由 settings.biosGroups 的 profile 组（id=console，required=true）表达：NDS 机型三个 NDS 文件全部必需；DSi 机型四个 DSi 文件（dsi_bios7/9、dsi_firmware、dsi_nand，libretro melonDS 文档说明 DSi 模式必需这些文件，dsi_sd_card.bin 可选）全部必需。biosCoreOnly=melonds：desmume / desmume2015 核心不使用上述任何 BIOS，启动时跳过 BIOS 校验与注入。",
+    "PS1 的 7 个官方 BIOS 为主机型号/区域差异的互替文件（官方文档无 required 条目），新增 settings.biosGroups（id=main、type=one、required=true、defaultFile=scph5501.bin、allowCustom=true、customExtensions=[\".bin\"]）表达「选择一个启动 BIOS」，并允许上传汉化专用/自备 .bin 文件：未命中官方条目时保留原文件名作为自定义候选出现在下拉框，启动时以 defaultFile 规范名 scph5501.bin 注入（pcsx_rearmed 可直接加载）。核心行为取证（EmulatorJS 4.2.3 核心包）：pcsx_rearmed 的 loadPSXBios() 依次查找 PSXONPSP660、scph101、scph5501、scph7001、scph1001，未命中时 find_any_bios() 扫描 system 目录内以 scph/ps 开头的 512KB 文件（scph5502 第一轮即接受，scph5500 因名称含 \"00.\" 在第二轮通用扫描才接受），都没有则回退 HLE；mednafen_psx_hw 按游戏区域读取 scph5500（JP）/scph5501（US）/scph5502（EU），不识别 scph101/scph7001/scph1001（override_bios 选项另读 ps1_rom.bin / psxonpsp660.bin）。开机画面：pcsx_rearmed 核心选项 pcsx_rearmed_show_bios_bootlogo 默认 disabled（Config.SlowBoot=0），LoadCdrom 直接快启跳过 BIOS 开机画面；机种新增 defaultOptions 将该选项设为 enabled（启动时作为基线合并进 options，平台附加选项可覆盖）以显示 PS 开机画面。本地 pcsx_rearmed 构建仅支持 disabled/enabled（不识别 enabled_no_pcsx；SlowBoot=1 时开机画面区域标识显示为 PCSX）；mednafen_psx_hw 默认不跳过 BIOS（beetle_psx_hw_skip_bios 默认 disabled）也会显示开机动画。EmulatorJS 4.2.3 getCoreSettings() 在无本地设置时返回空导致 defaultOptions 首次启动进不了核心 .opt 文件，已在 emulator.js / emulator.min.js 补齐默认选项输出。",
+    "settings.coreOptions 为机种核心选项声明：key 为核心选项键（写入平台 options / EmulatorJS 附加选项并透传给核心），title/note 为设置页展示文案，defaultValue（须与核心默认值一致）与 choices[{value,label}] 对应核心选项可选值；设置页渲染为下拉框，选择值合并进平台附加选项 options。例：Sega Saturn 的 yabause_addon_cartridge（none / 1M_ram / 4M_ram，扩展 RAM 卡，部分游戏必需）。",
+    "顶层 coreOptionPresets 为按核心归类的可复用核心选项预设：每个预设声明 cores（适用核心列表）、group（设置页分组标题）与 options（核心选项声明数组）；机种 settings.coreOptions 数组中的字符串元素视为预设名，加载时展开为该预设 options 的副本（条目未自带 cores/group 时继承预设的 cores/group），对象元素保持原样（如 Sega Saturn 的内联选项）。核心选项条目新增 cores（适用核心列表，空表示该机种全部核心适用）与 group（分组标题）：设置页按当前选中的核心过滤显示核心选项并按 group 分组，切换核心时重新渲染；保存与校验仍覆盖机种声明的全部核心选项。全部取值与默认值均核对自 EmulatorJS 4.2.3 核心源码（libretro core options）；路径/动态型选项（opera_bios、vice_cartridge 等）与由 BIOS 分组管理的机型选项（melonds_console_mode）不在此重复声明。"
+  ],
+  "coreOptionPresets": {
+    "fbneo": {
+      "cores": ["fbneo"],
+      "group": "FBNeo 核心选项",
+      "options": [
+        {
+          "key": "fbneo-neogeo-mode",
+          "title": "Neo-Geo 运行模式",
+          "defaultValue": "DIPSWITCH",
+          "note": "Neo-Geo / MVS / AES 运行模式：DIPSWITCH 按游戏 DIP 开关（默认）；也可强制 MVS/AES 各区域或 UNIBIOS（需对应 BIOS）。",
+          "choices": [
+            { "value": "DIPSWITCH", "label": "DIPSWITCH（按游戏 DIP，默认）" },
+            { "value": "MVS_EUR", "label": "MVS 欧版" },
+            { "value": "MVS_USA", "label": "MVS 美版" },
+            { "value": "MVS_JAP", "label": "MVS 日版" },
+            { "value": "AES_EUR", "label": "AES 欧版" },
+            { "value": "AES_JAP", "label": "AES 日版" },
+            { "value": "UNIBIOS", "label": "UNIBIOS" }
+          ]
+        },
+        {
+          "key": "fbneo-memcard-mode",
+          "title": "Neo-Geo 记忆卡模式",
+          "defaultValue": "disabled",
+          "note": "Neo-Geo 记忆卡（Memory Card）：disabled 禁用（默认）；shared 所有游戏共用；per-game 每个游戏独立存档。",
+          "choices": [
+            { "value": "disabled", "label": "禁用（默认）" },
+            { "value": "shared", "label": "共享记忆卡" },
+            { "value": "per-game", "label": "每游戏独立" }
+          ]
+        },
+        {
+          "key": "fbneo-cyclone",
+          "title": "68K 处理器加速（Cyclone）",
+          "defaultValue": "disabled",
+          "note": "启用 Cyclone 68K 动态重编译加速，可提升性能，但部分游戏可能出现兼容性问题。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "fbneo-force-60hz",
+          "title": "强制 60Hz",
+          "defaultValue": "disabled",
+          "note": "强制输出 60Hz 刷新率，可减少部分区域游戏的拖慢。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "fbneo-allow-depth-32",
+          "title": "允许 32 位色深",
+          "defaultValue": "enabled",
+          "note": "显示设备支持时使用 32 位色深（默认开启）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭" },
+            { "value": "enabled", "label": "开启（默认）" }
+          ]
+        },
+        {
+          "key": "fbneo-allow-patched-romsets",
+          "title": "允许打过补丁的 ROM 集",
+          "defaultValue": "enabled",
+          "note": "允许加载修改/打过补丁的 romset（默认开启）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭" },
+            { "value": "enabled", "label": "开启（默认）" }
+          ]
+        }
+      ]
+    },
+    "fbalpha2012_cps1": {
+      "cores": ["fbalpha2012_cps1"],
+      "group": "FBA 2012 CPS1 核心选项",
+      "options": [
+        {
+          "key": "fba2012cps1_auto_rotate",
+          "title": "纵版游戏自动旋转",
+          "defaultValue": "enabled",
+          "note": "运行纵版（竖屏）游戏时自动旋转画面（重启核心生效）。",
+          "choices": [
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "disabled", "label": "关闭" }
+          ]
+        }
+      ]
+    },
+    "fbalpha2012_cps2": {
+      "cores": ["fbalpha2012_cps2"],
+      "group": "FBA 2012 CPS2 核心选项",
+      "options": [
+        {
+          "key": "fba2012cps2_auto_rotate",
+          "title": "纵版游戏自动旋转",
+          "defaultValue": "enabled",
+          "note": "运行纵版（竖屏）游戏时自动旋转画面（重启核心生效）。",
+          "choices": [
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "disabled", "label": "关闭" }
+          ]
+        },
+        {
+          "key": "fba2012cps2_controls",
+          "title": "默认按键布局",
+          "defaultValue": "gamepad",
+          "note": "gamepad 使用标准手柄布局（默认）；arcade 使用街机按键布局。",
+          "choices": [
+            { "value": "gamepad", "label": "手柄布局（默认）" },
+            { "value": "arcade", "label": "街机布局" }
+          ]
+        }
+      ]
+    },
+    "mame2003_plus": {
+      "cores": ["mame2003_plus"],
+      "group": "MAME 2003-Plus 核心选项",
+      "options": [
+        {
+          "key": "mame2003-plus_skip_disclaimer",
+          "title": "跳过开机免责声明",
+          "defaultValue": "disabled",
+          "note": "加载游戏时跳过版权警告画面（默认关闭显示）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启（跳过）" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_skip_warnings",
+          "title": "跳过 ROM 警告页",
+          "defaultValue": "disabled",
+          "note": "romset 不完整或含已知问题时仍跳过警告继续加载（默认关闭）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启（跳过）" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_neogeo_bios",
+          "title": "Neo-Geo BIOS",
+          "defaultValue": "default",
+          "note": "Neo-Geo 游戏使用的 BIOS 版本（重启核心生效）。",
+          "choices": [
+            { "value": "default", "label": "默认（default）" },
+            { "value": "euro", "label": "欧版（euro）" },
+            { "value": "euro-s1", "label": "欧版 S1（euro-s1）" },
+            { "value": "us", "label": "美版（us）" },
+            { "value": "us-e", "label": "美版 E（us-e）" },
+            { "value": "asia", "label": "亚洲版（asia）" },
+            { "value": "japan", "label": "日版（japan）" },
+            { "value": "japan-s2", "label": "日版 S2（japan-s2）" },
+            { "value": "unibios40", "label": "UniBIOS 4.0" },
+            { "value": "unibios33", "label": "UniBIOS 3.3" },
+            { "value": "unibios20", "label": "UniBIOS 2.0" },
+            { "value": "unibios13", "label": "UniBIOS 1.3" },
+            { "value": "unibios11", "label": "UniBIOS 1.1" },
+            { "value": "unibios10", "label": "UniBIOS 1.0" },
+            { "value": "debug", "label": "调试版（debug）" },
+            { "value": "asia-aes", "label": "亚洲 AES（asia-aes）" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_stv_bios",
+          "title": "Sega ST-V BIOS",
+          "defaultValue": "default",
+          "note": "Sega ST-V 街机游戏使用的 BIOS 区域版本（重启核心生效）。",
+          "choices": [
+            { "value": "default", "label": "默认（default）" },
+            { "value": "japan", "label": "日版（japan）" },
+            { "value": "japana", "label": "日版 A（japana）" },
+            { "value": "us", "label": "美版（us）" },
+            { "value": "japan_b", "label": "日版 B（japan_b）" },
+            { "value": "taiwan", "label": "台版（taiwan）" },
+            { "value": "europe", "label": "欧版（europe）" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_tate_mode",
+          "title": "TATE 竖屏模式",
+          "defaultValue": "disabled",
+          "note": "开启后将纵版游戏画面旋转为街机框体的竖直方向显示。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_input_interface",
+          "title": "输入接口",
+          "defaultValue": "simultaneous",
+          "note": "simultaneous 同时读取键盘与手柄（默认）；retropad 仅标准手柄布局；keyboard 仅键盘映射。",
+          "choices": [
+            { "value": "simultaneous", "label": "同时支持键盘与手柄（默认）" },
+            { "value": "retropad", "label": "RetroPad 手柄布局" },
+            { "value": "keyboard", "label": "键盘" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_cyclone_mode",
+          "title": "68K 加速模式（Cyclone / DrZ80）",
+          "defaultValue": "default",
+          "note": "强制指定 68K / Z80 CPU 加速实现（重启核心生效），可提升性能但可能影响兼容性。",
+          "choices": [
+            { "value": "default", "label": "默认（自动）" },
+            { "value": "disabled", "label": "关闭" },
+            { "value": "Cyclone", "label": "Cyclone" },
+            { "value": "DrZ80", "label": "DrZ80" },
+            { "value": "Cyclone+DrZ80", "label": "Cyclone + DrZ80" },
+            { "value": "DrZ80(snd)", "label": "DrZ80（仅声音）" },
+            { "value": "Cyclone+DrZ80(snd)", "label": "Cyclone + DrZ80（仅声音）" }
+          ]
+        },
+        {
+          "key": "mame2003-plus_cpu_clock_scale",
+          "title": "CPU 时钟频率缩放",
+          "defaultValue": "default",
+          "note": "按百分比降低或提高模拟 CPU 主频：default 为约 100%；降低可改善兼容性，提高可改善部分游戏的拖慢。",
+          "choices": [
+            { "value": "default", "label": "默认（约 100%）" },
+            { "value": "25", "label": "25%" }, { "value": "30", "label": "30%" }, { "value": "35", "label": "35%" }, { "value": "40", "label": "40%" },
+            { "value": "45", "label": "45%" }, { "value": "50", "label": "50%" }, { "value": "55", "label": "55%" }, { "value": "60", "label": "60%" },
+            { "value": "65", "label": "65%" }, { "value": "70", "label": "70%" }, { "value": "75", "label": "75%" }, { "value": "80", "label": "80%" },
+            { "value": "85", "label": "85%" }, { "value": "90", "label": "90%" }, { "value": "95", "label": "95%" }, { "value": "105", "label": "105%" },
+            { "value": "110", "label": "110%" }, { "value": "115", "label": "115%" }, { "value": "120", "label": "120%" }, { "value": "125", "label": "125%" },
+            { "value": "200", "label": "200%" }, { "value": "250", "label": "250%" }, { "value": "300", "label": "300%" }
+          ]
+        }
+      ]
+    },
+    "mame2003": {
+      "cores": ["mame2003"],
+      "group": "MAME 2003 核心选项",
+      "options": [
+        {
+          "key": "mame2003_skip_disclaimer",
+          "title": "跳过开机免责声明",
+          "defaultValue": "disabled",
+          "note": "加载游戏时跳过版权警告画面（默认关闭显示）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启（跳过）" }
+          ]
+        },
+        {
+          "key": "mame2003_skip_warnings",
+          "title": "跳过 ROM 警告页",
+          "defaultValue": "disabled",
+          "note": "romset 不完整或含已知问题时仍跳过警告继续加载（默认关闭）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启（跳过）" }
+          ]
+        },
+        {
+          "key": "mame2003_neogeo_bios",
+          "title": "Neo-Geo BIOS",
+          "defaultValue": "default",
+          "note": "Neo-Geo 游戏使用的 BIOS 版本（重启核心生效）。",
+          "choices": [
+            { "value": "default", "label": "默认（default）" },
+            { "value": "euro", "label": "欧版（euro）" },
+            { "value": "euro-s1", "label": "欧版 S1（euro-s1）" },
+            { "value": "us", "label": "美版（us）" },
+            { "value": "us-e", "label": "美版 E（us-e）" },
+            { "value": "asia", "label": "亚洲版（asia）" },
+            { "value": "japan", "label": "日版（japan）" },
+            { "value": "japan-s2", "label": "日版 S2（japan-s2）" },
+            { "value": "unibios33", "label": "UniBIOS 3.3" },
+            { "value": "unibios20", "label": "UniBIOS 2.0" },
+            { "value": "unibios13", "label": "UniBIOS 1.3" },
+            { "value": "unibios11", "label": "UniBIOS 1.1" },
+            { "value": "unibios10", "label": "UniBIOS 1.0" },
+            { "value": "debug", "label": "调试版（debug）" },
+            { "value": "asia-aes", "label": "亚洲 AES（asia-aes）" }
+          ]
+        },
+        {
+          "key": "mame2003_stv_bios",
+          "title": "Sega ST-V BIOS",
+          "defaultValue": "default",
+          "note": "Sega ST-V 街机游戏使用的 BIOS 区域版本（重启核心生效）。",
+          "choices": [
+            { "value": "default", "label": "默认（default）" },
+            { "value": "japan", "label": "日版（japan）" },
+            { "value": "japana", "label": "日版 A（japana）" },
+            { "value": "us", "label": "美版（us）" },
+            { "value": "japan_b", "label": "日版 B（japan_b）" },
+            { "value": "taiwan", "label": "台版（taiwan）" },
+            { "value": "europe", "label": "欧版（europe）" }
+          ]
+        },
+        {
+          "key": "mame2003_tate_mode",
+          "title": "TATE 竖屏模式",
+          "defaultValue": "disabled",
+          "note": "开启后将纵版游戏画面旋转为街机框体的竖直方向显示。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "mame2003_input_interface",
+          "title": "输入接口",
+          "defaultValue": "simultaneous",
+          "note": "simultaneous 同时读取键盘与手柄（默认）；retropad 仅标准手柄布局；keyboard 仅键盘映射。",
+          "choices": [
+            { "value": "simultaneous", "label": "同时支持键盘与手柄（默认）" },
+            { "value": "retropad", "label": "RetroPad 手柄布局" },
+            { "value": "keyboard", "label": "键盘" }
+          ]
+        },
+        {
+          "key": "mame2003_cyclone_mode",
+          "title": "68K 加速模式（Cyclone / DrZ80）",
+          "defaultValue": "default",
+          "note": "强制指定 68K / Z80 CPU 加速实现（重启核心生效），可提升性能但可能影响兼容性。",
+          "choices": [
+            { "value": "default", "label": "默认（自动）" },
+            { "value": "disabled", "label": "关闭" },
+            { "value": "Cyclone", "label": "Cyclone" },
+            { "value": "DrZ80", "label": "DrZ80" },
+            { "value": "Cyclone+DrZ80", "label": "Cyclone + DrZ80" },
+            { "value": "DrZ80(snd)", "label": "DrZ80（仅声音）" },
+            { "value": "Cyclone+DrZ80(snd)", "label": "Cyclone + DrZ80（仅声音）" }
+          ]
+        },
+        {
+          "key": "mame2003_cpu_clock_scale",
+          "title": "CPU 时钟频率缩放",
+          "defaultValue": "default",
+          "note": "按百分比降低或提高模拟 CPU 主频：default 为约 100%；降低可改善兼容性，提高可改善部分游戏的拖慢。",
+          "choices": [
+            { "value": "default", "label": "默认（约 100%）" },
+            { "value": "25", "label": "25%" }, { "value": "30", "label": "30%" }, { "value": "35", "label": "35%" }, { "value": "40", "label": "40%" },
+            { "value": "45", "label": "45%" }, { "value": "50", "label": "50%" }, { "value": "55", "label": "55%" }, { "value": "60", "label": "60%" },
+            { "value": "65", "label": "65%" }, { "value": "70", "label": "70%" }, { "value": "75", "label": "75%" }, { "value": "80", "label": "80%" },
+            { "value": "85", "label": "85%" }, { "value": "90", "label": "90%" }, { "value": "95", "label": "95%" }, { "value": "105", "label": "105%" },
+            { "value": "110", "label": "110%" }, { "value": "115", "label": "115%" }, { "value": "120", "label": "120%" }, { "value": "125", "label": "125%" },
+            { "value": "200", "label": "200%" }, { "value": "250", "label": "250%" }, { "value": "300", "label": "300%" }
+          ]
+        }
+      ]
+    },
+    "fceumm": {
+      "cores": ["fceumm"],
+      "group": "FCEUmm 核心选项",
+      "options": [
+        {
+          "key": "fceumm_region",
+          "title": "区域制式",
+          "defaultValue": "Auto",
+          "note": "强制使用 NTSC / PAL / Dendy 区域时序；部分盗版合卡依赖 Dendy。",
+          "choices": [
+            { "value": "Auto", "label": "自动（默认）" },
+            { "value": "NTSC", "label": "NTSC（60Hz）" },
+            { "value": "PAL", "label": "PAL（50Hz）" },
+            { "value": "Dendy", "label": "Dendy（50Hz）" }
+          ]
+        },
+        {
+          "key": "fceumm_ramstate",
+          "title": "RAM 上电值",
+          "defaultValue": "fill $ff",
+          "note": "开机时内存初始值：$FF（默认）/ $00 / 随机；少数老游戏或汉化 ROM 依赖特定初值（重启生效）。",
+          "choices": [
+            { "value": "fill $ff", "label": "填充 $FF（默认）" },
+            { "value": "fill $00", "label": "填充 $00" },
+            { "value": "random", "label": "随机" }
+          ]
+        },
+        {
+          "key": "fceumm_game_genie",
+          "title": "Game Genie 金手指卡",
+          "defaultValue": "disabled",
+          "note": "启用 Game Genie 扩展卡，可在启动游戏时输入作弊码（需同时安装 gamegenie.nes，重启生效）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "fceumm_overclocking",
+          "title": "CPU 超频",
+          "defaultValue": "disabled",
+          "note": "开启可减少部分游戏的拖慢；Postrender 方式兼容性更好，VBlank 方式更精确但可能引发画面异常。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "2x-Postrender", "label": "2x（Postrender）" },
+            { "value": "2x-VBlank", "label": "2x（VBlank）" }
+          ]
+        }
+      ]
+    },
+    "nestopia": {
+      "cores": ["nestopia"],
+      "group": "Nestopia 核心选项",
+      "options": [
+        {
+          "key": "nestopia_favored_system",
+          "title": "机型区域",
+          "defaultValue": "auto",
+          "note": "Auto 按 NstDatabase.xml 自动识别区域；也可手动指定 NTSC / PAL / Famicom / Dendy 时序。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "ntsc", "label": "NTSC" },
+            { "value": "pal", "label": "PAL" },
+            { "value": "famicom", "label": "Famicom" },
+            { "value": "dendy", "label": "Dendy" }
+          ]
+        },
+        {
+          "key": "nestopia_fds_auto_insert",
+          "title": "FDS 自动插碟",
+          "defaultValue": "enabled",
+          "note": "重置时自动插入第一张 FDS 磁碟（Famicom Disk System 游戏关键选项）。",
+          "choices": [
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "disabled", "label": "关闭" }
+          ]
+        },
+        {
+          "key": "nestopia_ram_power_state",
+          "title": "RAM 上电值",
+          "defaultValue": "0x00",
+          "note": "开机时 RAM 初始值；部分游戏依赖初始值生成随机数。",
+          "choices": [
+            { "value": "0x00", "label": "0x00（默认）" },
+            { "value": "0xFF", "label": "0xFF" },
+            { "value": "random", "label": "随机（Random）" }
+          ]
+        },
+        {
+          "key": "nestopia_overclock",
+          "title": "CPU 速度（超频）",
+          "defaultValue": "1x",
+          "note": "将模拟 CPU 超频到 2 倍速度，可减少拖慢但可能影响时序。",
+          "choices": [
+            { "value": "1x", "label": "1x（默认）" },
+            { "value": "2x", "label": "2x" }
+          ]
+        },
+        {
+          "key": "nestopia_select_adapter",
+          "title": "四人适配器",
+          "defaultValue": "auto",
+          "note": "部分游戏无法通过数据库正确识别四人适配器时可手动指定。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "ntsc", "label": "NTSC（NES Four Score）" },
+            { "value": "famicom", "label": "Famicom" }
+          ]
+        }
+      ]
+    },
+    "mupen64plus_next": {
+      "cores": ["mupen64plus_next"],
+      "group": "Mupen64Plus-Next 核心选项",
+      "options": [
+        {
+          "key": "mupen64plus-rdp-plugin",
+          "title": "RDP 图形插件",
+          "defaultValue": "gliden64",
+          "note": "N64 图形渲染插件：GLideN64 性能最好（默认）；Angrylion 软件精确渲染；ParaLLEl-RDP 由 GPU 精确渲染。部分游戏只有特定插件才正常。",
+          "choices": [
+            { "value": "angrylion", "label": "Angrylion（软件精确）" },
+            { "value": "parallel", "label": "ParaLLEl-RDP" },
+            { "value": "gliden64", "label": "GLideN64（默认）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-rsp-plugin",
+          "title": "RSP 插件",
+          "defaultValue": "hle",
+          "note": "N64 音频/几何协处理器插件：HLE 性能最好（默认）；CXD4 为 LLE 回退；ParaLLEl-RSP 为 LLE 高性能实现。",
+          "choices": [
+            { "value": "cxd4", "label": "CXD4（精确）" },
+            { "value": "parallel", "label": "ParaLLEl" },
+            { "value": "hle", "label": "HLE（默认）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-cpucore",
+          "title": "CPU 核心",
+          "defaultValue": "dynamic_recompiler",
+          "note": "R4300 CPU 后端：动态重编译最快（默认）；解释器兼容性最好但较慢。",
+          "choices": [
+            { "value": "pure_interpreter", "label": "纯解释器（Pure Interpreter）" },
+            { "value": "cached_interpreter", "label": "缓存解释器（Cached Interpreter）" },
+            { "value": "dynamic_recompiler", "label": "动态重编译（Dynarec，默认）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-ForceDisableExtraMem",
+          "title": "禁用扩展内存（Expansion Pak）",
+          "defaultValue": "False",
+          "note": "强制关闭 8MB Expansion Pak（仅 4MB）；少数游戏需要禁用扩展内存，而依赖扩展内存的游戏会无法运行。",
+          "choices": [
+            { "value": "False", "label": "关闭（正常 8MB，默认）" },
+            { "value": "True", "label": "开启（禁用，仅 4MB）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-pak1",
+          "title": "1P 手柄扩展包",
+          "defaultValue": "memory",
+          "note": "选择 1P 手柄插入的扩展包：memory 记忆卡（部分游戏需要保存）；rumble 震动包；transfer 传输包。",
+          "choices": [
+            { "value": "none", "label": "无" },
+            { "value": "memory", "label": "记忆卡（Controller Pak，默认）" },
+            { "value": "rumble", "label": "震动包（Rumble Pak）" },
+            { "value": "transfer", "label": "传输包（Transfer Pak）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-pak2",
+          "title": "2P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 2P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡（Controller Pak）" },
+            { "value": "rumble", "label": "震动包（Rumble Pak）" },
+            { "value": "transfer", "label": "传输包（Transfer Pak）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-pak3",
+          "title": "3P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 3P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡（Controller Pak）" },
+            { "value": "rumble", "label": "震动包（Rumble Pak）" },
+            { "value": "transfer", "label": "传输包（Transfer Pak）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-pak4",
+          "title": "4P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 4P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡（Controller Pak）" },
+            { "value": "rumble", "label": "震动包（Rumble Pak）" },
+            { "value": "transfer", "label": "传输包（Transfer Pak）" }
+          ]
+        },
+        {
+          "key": "mupen64plus-IgnoreTLBExceptions",
+          "title": "忽略 TLB 异常（兼容 hack）",
+          "defaultValue": "False",
+          "note": "忽略模拟的 TLB 异常，可能修复部分改版 ROM hack；仅建议在游戏无法运行时尝试。",
+          "choices": [
+            { "value": "False", "label": "不忽略（默认）" },
+            { "value": "OnlyNotEnabled", "label": "未使用 TLB 时忽略" },
+            { "value": "AlwaysIgnoreTLB", "label": "始终忽略" }
+          ]
+        }
+      ]
+    },
+    "parallel_n64": {
+      "cores": ["parallel_n64"],
+      "group": "ParaLLEl N64 核心选项",
+      "options": [
+        {
+          "key": "parallel-n64-gfxplugin",
+          "title": "RDP 图形插件",
+          "defaultValue": "auto",
+          "note": "N64 图形渲染插件：auto 自动选择（默认）；也可手动指定 GLideN64 / GlN64 / Rice / Angrylion / ParaLLEl。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "glide64", "label": "GLide64" },
+            { "value": "gln64", "label": "GlN64" },
+            { "value": "rice", "label": "Rice" },
+            { "value": "angrylion", "label": "Angrylion" },
+            { "value": "parallel", "label": "ParaLLEl" }
+          ]
+        },
+        {
+          "key": "parallel-n64-rspplugin",
+          "title": "RSP 插件",
+          "defaultValue": "auto",
+          "note": "N64 音频/几何协处理器插件。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "hle", "label": "HLE" },
+            { "value": "cxd4", "label": "CXD4" },
+            { "value": "parallel", "label": "ParaLLEl" }
+          ]
+        },
+        {
+          "key": "parallel-n64-cpucore",
+          "title": "CPU 核心",
+          "defaultValue": "cached_interpreter",
+          "note": "R4300 CPU 后端：缓存解释器（默认）/ 纯解释器 / 动态重编译。",
+          "choices": [
+            { "value": "cached_interpreter", "label": "缓存解释器（默认）" },
+            { "value": "pure_interpreter", "label": "纯解释器" },
+            { "value": "dynamic_recompiler", "label": "动态重编译" }
+          ]
+        },
+        {
+          "key": "parallel-n64-disable_expmem",
+          "title": "启用扩展内存（Expansion Pak）",
+          "defaultValue": "enabled",
+          "note": "enabled 使用 8MB 扩展内存（默认）；disabled 禁用（仅 4MB），少数游戏需要禁用。",
+          "choices": [
+            { "value": "enabled", "label": "开启（8MB，默认）" },
+            { "value": "disabled", "label": "关闭（仅 4MB）" }
+          ]
+        },
+        {
+          "key": "parallel-n64-pak1",
+          "title": "1P 手柄扩展包",
+          "defaultValue": "memory",
+          "note": "选择 1P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "memory", "label": "记忆卡（Controller Pak，默认）" },
+            { "value": "rumble", "label": "震动包（Rumble Pak）" },
+            { "value": "none", "label": "无" }
+          ]
+        },
+        {
+          "key": "parallel-n64-pak2",
+          "title": "2P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 2P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡" },
+            { "value": "rumble", "label": "震动包" }
+          ]
+        },
+        {
+          "key": "parallel-n64-pak3",
+          "title": "3P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 3P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡" },
+            { "value": "rumble", "label": "震动包" }
+          ]
+        },
+        {
+          "key": "parallel-n64-pak4",
+          "title": "4P 手柄扩展包",
+          "defaultValue": "none",
+          "note": "选择 4P 手柄插入的扩展包。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "memory", "label": "记忆卡" },
+            { "value": "rumble", "label": "震动包" }
+          ]
+        },
+        {
+          "key": "parallel-n64-boot-device",
+          "title": "启动设备",
+          "defaultValue": "Default",
+          "note": "选择从卡带（Default）或 64DD IPL 启动。",
+          "choices": [
+            { "value": "Default", "label": "默认（卡带，默认）" },
+            { "value": "64DD IPL", "label": "64DD IPL" }
+          ]
+        },
+        {
+          "key": "parallel-n64-64dd-hardware",
+          "title": "64DD 硬件",
+          "defaultValue": "disabled",
+          "note": "启用 64DD 磁盘驱动器硬件模拟。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        }
+      ]
+    },
+    "melonds": {
+      "cores": ["melonds"],
+      "group": "melonDS 核心选项",
+      "options": [
+        {
+          "key": "melonds_boot_directly",
+          "title": "直接启动游戏",
+          "defaultValue": "enabled",
+          "note": "enabled 跳过开机画面直接进入游戏（默认）；disabled 先进入 NDS 菜单（需要 BIOS 与固件文件）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（先进入菜单）" },
+            { "value": "enabled", "label": "开启（直接启动，默认）" }
+          ]
+        },
+        {
+          "key": "melonds_language",
+          "title": "系统语言",
+          "defaultValue": "English",
+          "note": "未使用固件设置或未找到固件文件时使用的语言。",
+          "choices": [
+            { "value": "Japanese", "label": "日语" },
+            { "value": "English", "label": "英语（默认）" },
+            { "value": "French", "label": "法语" },
+            { "value": "German", "label": "德语" },
+            { "value": "Italian", "label": "意大利语" },
+            { "value": "Spanish", "label": "西班牙语" }
+          ]
+        },
+        {
+          "key": "melonds_jit_enable",
+          "title": "启用 JIT 动态重编译",
+          "defaultValue": "enabled",
+          "note": "禁用后使用解释器，速度较慢但兼容性可能更好（重启生效）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（解释器）" },
+            { "value": "enabled", "label": "开启（默认）" }
+          ]
+        }
+      ]
+    },
+    "desmume": {
+      "cores": ["desmume", "desmume2015"],
+      "group": "DeSmuME 核心选项",
+      "options": [
+        {
+          "key": "desmume_use_external_bios",
+          "title": "使用外部 BIOS / 固件",
+          "defaultValue": "disabled",
+          "cores": ["desmume"],
+          "note": "启用后读取平台安装的 NDS BIOS / 固件文件（仅 desmume 核心支持，重启生效；desmume2015 不使用 BIOS）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "desmume_boot_into_bios",
+          "title": "启动进入 BIOS",
+          "defaultValue": "disabled",
+          "cores": ["desmume"],
+          "note": "直接进入 BIOS 界面而非直接运行游戏（仅解释器模式且使用外部 BIOS 时生效）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "desmume_firmware_language",
+          "title": "固件语言",
+          "defaultValue": "Auto",
+          "note": "设置固件使用的语言。",
+          "choices": [
+            { "value": "Auto", "label": "自动（默认）" },
+            { "value": "Japanese", "label": "日语" },
+            { "value": "English", "label": "英语" },
+            { "value": "French", "label": "法语" },
+            { "value": "German", "label": "德语" },
+            { "value": "Italian", "label": "意大利语" },
+            { "value": "Spanish", "label": "西班牙语" }
+          ]
+        },
+        {
+          "key": "desmume_cpu_mode",
+          "title": "CPU 模式",
+          "defaultValue": "interpreter",
+          "note": "interpreter 使用解释器（默认）；jit 启用动态重编译（重启生效）。",
+          "choices": [
+            { "value": "interpreter", "label": "解释器（默认）" },
+            { "value": "jit", "label": "JIT 动态重编译" }
+          ]
+        },
+        {
+          "key": "desmume_num_cores",
+          "title": "CPU 核心数",
+          "defaultValue": "1",
+          "note": "设置使用的 CPU 核心数量。",
+          "choices": [
+            { "value": "1", "label": "1（默认）" },
+            { "value": "2", "label": "2" },
+            { "value": "3", "label": "3" },
+            { "value": "4", "label": "4" }
+          ]
+        },
+        {
+          "key": "desmume_advanced_timing",
+          "title": "高级总线级时序",
+          "defaultValue": "enabled",
+          "note": "启用高级总线级时序（更精确但更耗性能）；关闭可提升速度。",
+          "choices": [
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "disabled", "label": "关闭" }
+          ]
+        }
+      ]
+    },
+    "pcsx_rearmed": {
+      "cores": ["pcsx_rearmed"],
+      "group": "PCSX-ReARMed 核心选项",
+      "options": [
+        {
+          "key": "pcsx_rearmed_bios",
+          "title": "BIOS 选择",
+          "defaultValue": "auto",
+          "note": "auto 优先加载平台安装的 BIOS 文件，找不到时回退内置 HLE（默认）；HLE 强制使用高电平模拟 BIOS。建议安装官方 BIOS 以获得更好兼容性。",
+          "choices": [
+            { "value": "auto", "label": "自动（优先真实 BIOS，默认）" },
+            { "value": "HLE", "label": "强制 HLE 高电平模拟" }
+          ]
+        },
+        {
+          "key": "pcsx_rearmed_region",
+          "title": "区域制式",
+          "defaultValue": "auto",
+          "note": "指定主机区域：NTSC 为 60Hz，PAL 为 50Hz；auto 按游戏自动识别（默认）。选错区域游戏可能变快或变慢。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "NTSC", "label": "NTSC（60Hz）" },
+            { "value": "PAL", "label": "PAL（50Hz）" }
+          ]
+        },
+        {
+          "key": "pcsx_rearmed_drc",
+          "title": "动态重编译（Dynarec）",
+          "defaultValue": "enabled",
+          "note": "将 PSX CPU 指令动态重编译为本机指令，速度远快于解释器（默认开启）；关闭后兼容性/时序更精确但较慢。",
+          "choices": [
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "disabled", "label": "关闭（使用解释器）" }
+          ]
+        },
+        {
+          "key": "pcsx_rearmed_psxclock",
+          "title": "PSX CPU 时钟频率（%）",
+          "defaultValue": "auto",
+          "note": "对 PSX CPU 超频或降频；由于部分真实硬件拖慢未被模拟，建议保持 auto，手动调低（如约 57%）可能改善部分游戏，否则易出现画面异常或卡死。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "30", "label": "30%" }, { "value": "31", "label": "31%" }, { "value": "32", "label": "32%" }, { "value": "33", "label": "33%" }, { "value": "34", "label": "34%" }, { "value": "35", "label": "35%" }, { "value": "36", "label": "36%" }, { "value": "37", "label": "37%" }, { "value": "38", "label": "38%" }, { "value": "39", "label": "39%" },
+            { "value": "40", "label": "40%" }, { "value": "41", "label": "41%" }, { "value": "42", "label": "42%" }, { "value": "43", "label": "43%" }, { "value": "44", "label": "44%" }, { "value": "45", "label": "45%" }, { "value": "46", "label": "46%" }, { "value": "47", "label": "47%" }, { "value": "48", "label": "48%" }, { "value": "49", "label": "49%" },
+            { "value": "50", "label": "50%" }, { "value": "51", "label": "51%" }, { "value": "52", "label": "52%" }, { "value": "53", "label": "53%" }, { "value": "54", "label": "54%" }, { "value": "55", "label": "55%" }, { "value": "56", "label": "56%" }, { "value": "57", "label": "57%" }, { "value": "58", "label": "58%" }, { "value": "59", "label": "59%" },
+            { "value": "60", "label": "60%" }, { "value": "61", "label": "61%" }, { "value": "62", "label": "62%" }, { "value": "63", "label": "63%" }, { "value": "64", "label": "64%" }, { "value": "65", "label": "65%" }, { "value": "66", "label": "66%" }, { "value": "67", "label": "67%" }, { "value": "68", "label": "68%" }, { "value": "69", "label": "69%" },
+            { "value": "70", "label": "70%" }, { "value": "71", "label": "71%" }, { "value": "72", "label": "72%" }, { "value": "73", "label": "73%" }, { "value": "74", "label": "74%" }, { "value": "75", "label": "75%" }, { "value": "76", "label": "76%" }, { "value": "77", "label": "77%" }, { "value": "78", "label": "78%" }, { "value": "79", "label": "79%" },
+            { "value": "80", "label": "80%" }, { "value": "81", "label": "81%" }, { "value": "82", "label": "82%" }, { "value": "83", "label": "83%" }, { "value": "84", "label": "84%" }, { "value": "85", "label": "85%" }, { "value": "86", "label": "86%" }, { "value": "87", "label": "87%" }, { "value": "88", "label": "88%" }, { "value": "89", "label": "89%" },
+            { "value": "90", "label": "90%" }, { "value": "91", "label": "91%" }, { "value": "92", "label": "92%" }, { "value": "93", "label": "93%" }, { "value": "94", "label": "94%" }, { "value": "95", "label": "95%" }, { "value": "96", "label": "96%" }, { "value": "97", "label": "97%" }, { "value": "98", "label": "98%" }, { "value": "99", "label": "99%" },
+            { "value": "100", "label": "100%" }
+          ]
+        },
+        {
+          "key": "pcsx_rearmed_nocompathacks",
+          "title": "禁用自动兼容 hack",
+          "defaultValue": "disabled",
+          "note": "默认 PCSX-ReARMed 会按游戏自动应用辅助兼容 hack（推荐保持关闭本项）；仅在需要时开启以禁用这些自动 hack。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（自动应用兼容 hack，默认）" },
+            { "value": "enabled", "label": "开启（禁用自动兼容 hack）" }
+          ]
+        }
+      ]
+    },
+    "mednafen_psx_hw": {
+      "cores": ["mednafen_psx_hw"],
+      "group": "Beetle PSX HW 核心选项",
+      "options": [
+        {
+          "key": "beetle_psx_hw_renderer",
+          "title": "渲染器（Renderer）",
+          "defaultValue": "hardware",
+          "note": "hardware 自动选择 Vulkan/OpenGL 硬件渲染（默认）；也可指定 OpenGL / Vulkan / software 软件渲染。软件渲染最精确但高内部分辨率下性能要求高；硬件渲染可提升性能并支持画面增强。改动需重启核心。",
+          "choices": [
+            { "value": "hardware", "label": "Hardware（自动，默认）" },
+            { "value": "hardware_gl", "label": "Hardware（OpenGL）" },
+            { "value": "hardware_vk", "label": "Hardware（Vulkan）" },
+            { "value": "software", "label": "Software（软件渲染）" }
+          ]
+        },
+        {
+          "key": "beetle_psx_hw_override_bios",
+          "title": "覆盖 BIOS（Override BIOS）",
+          "defaultValue": "disabled",
+          "note": "找到对应文件时用免区域限制的 BIOS 覆盖标准区域 BIOS：psxonpsp 为 PSP 提取的 PS1 BIOS（psxonpsp660.bin），ps1_rom 为 PS3 的 PS1 BIOS（ps1_rom.bin）。改动需重启核心。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "psxonpsp", "label": "PSP PS1 BIOS（psxonpsp）" },
+            { "value": "ps1_rom", "label": "PS3 PS1 BIOS（ps1_rom）" }
+          ]
+        },
+        {
+          "key": "beetle_psx_hw_skip_bios",
+          "title": "跳过 BIOS 开机动画",
+          "defaultValue": "disabled",
+          "note": "启用后跳过加载游戏时的 PlayStation BIOS 开机动画；注意会导致部分游戏兼容问题（如 PAL 防盗版游戏、SaGa Frontier 等）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（显示开机动画，默认）" },
+            { "value": "enabled", "label": "开启（跳过）" }
+          ]
+        },
+        {
+          "key": "beetle_psx_hw_cpu_dynarec",
+          "title": "CPU 动态重编译（Dynarec）",
+          "defaultValue": "disabled",
+          "note": "将 CPU 指令动态重编译为本机指令，比解释器快得多但时序精度稍低；默认 disabled（Beetle 解释器）。仅在使用 Lightrec（HAVE_LIGHTREC）构建的核心中提供。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（Beetle 解释器，默认）" },
+            { "value": "execute", "label": "Max Performance（最大性能）" },
+            { "value": "execute_one", "label": "Cycle Timing Check（周期时序校验）" },
+            { "value": "run_interpreter", "label": "Lightrec Interpreter（Lightrec 解释器）" }
+          ]
+        },
+        {
+          "key": "beetle_psx_hw_cd_fastload",
+          "title": "光驱读取倍速",
+          "defaultValue": "2x(native)",
+          "note": "高于 2x (Native) 可大幅缩短游戏内读盘时间，但可能引入时序错误，部分游戏在过高倍速下无法正常工作。",
+          "choices": [
+            { "value": "2x(native)", "label": "2x (Native)（默认）" },
+            { "value": "4x", "label": "4x" },
+            { "value": "6x", "label": "6x" },
+            { "value": "8x", "label": "8x" },
+            { "value": "10x", "label": "10x" },
+            { "value": "12x", "label": "12x" },
+            { "value": "14x", "label": "14x" }
+          ]
+        },
+        {
+          "key": "beetle_psx_hw_cpu_freq_scale",
+          "title": "CPU 频率缩放（超频/降频）",
+          "defaultValue": "100%",
+          "note": "对模拟 PSX CPU 超频或降频：超频可消除部分游戏拖慢并提升帧率（代价是性能需求增加，且部分内置帧率限制的游戏无收益、某些特效动画可能变快）；低于 100% 可减轻低性能设备负担。",
+          "choices": [
+            { "value": "50%", "label": "50%" }, { "value": "60%", "label": "60%" }, { "value": "70%", "label": "70%" }, { "value": "80%", "label": "80%" }, { "value": "90%", "label": "90%" },
+            { "value": "100%", "label": "100% (Native，默认)" },
+            { "value": "110%", "label": "110%" }, { "value": "120%", "label": "120%" }, { "value": "130%", "label": "130%" }, { "value": "140%", "label": "140%" }, { "value": "150%", "label": "150%" },
+            { "value": "160%", "label": "160%" }, { "value": "170%", "label": "170%" }, { "value": "180%", "label": "180%" }, { "value": "190%", "label": "190%" }, { "value": "200%", "label": "200%" },
+            { "value": "210%", "label": "210%" }, { "value": "220%", "label": "220%" }, { "value": "230%", "label": "230%" }, { "value": "240%", "label": "240%" }, { "value": "250%", "label": "250%" },
+            { "value": "260%", "label": "260%" }, { "value": "270%", "label": "270%" }, { "value": "280%", "label": "280%" }, { "value": "290%", "label": "290%" }, { "value": "300%", "label": "300%" },
+            { "value": "310%", "label": "310%" }, { "value": "320%", "label": "320%" }, { "value": "330%", "label": "330%" }, { "value": "340%", "label": "340%" }, { "value": "350%", "label": "350%" },
+            { "value": "360%", "label": "360%" }, { "value": "370%", "label": "370%" }, { "value": "380%", "label": "380%" }, { "value": "390%", "label": "390%" }, { "value": "400%", "label": "400%" },
+            { "value": "410%", "label": "410%" }, { "value": "420%", "label": "420%" }, { "value": "430%", "label": "430%" }, { "value": "440%", "label": "440%" }, { "value": "450%", "label": "450%" },
+            { "value": "460%", "label": "460%" }, { "value": "470%", "label": "470%" }, { "value": "480%", "label": "480%" }, { "value": "490%", "label": "490%" }, { "value": "500%", "label": "500%" },
+            { "value": "510%", "label": "510%" }, { "value": "520%", "label": "520%" }, { "value": "530%", "label": "530%" }, { "value": "540%", "label": "540%" }, { "value": "550%", "label": "550%" },
+            { "value": "560%", "label": "560%" }, { "value": "570%", "label": "570%" }, { "value": "580%", "label": "580%" }, { "value": "590%", "label": "590%" }, { "value": "600%", "label": "600%" },
+            { "value": "610%", "label": "610%" }, { "value": "620%", "label": "620%" }, { "value": "630%", "label": "630%" }, { "value": "640%", "label": "640%" }, { "value": "650%", "label": "650%" },
+            { "value": "660%", "label": "660%" }, { "value": "670%", "label": "670%" }, { "value": "680%", "label": "680%" }, { "value": "690%", "label": "690%" }, { "value": "700%", "label": "700%" },
+            { "value": "710%", "label": "710%" }, { "value": "720%", "label": "720%" }, { "value": "730%", "label": "730%" }, { "value": "740%", "label": "740%" }, { "value": "750%", "label": "750%" }
+          ]
+        }
+      ]
+    },
+    "genesis_plus_gx": {
+      "cores": ["genesis_plus_gx"],
+      "group": "Genesis Plus GX 核心选项",
+      "options": [
+        {
+          "key": "genesis_plus_gx_system_hw",
+          "title": "模拟主机硬件",
+          "defaultValue": "auto",
+          "note": "指定以哪台主机硬件运行当前游戏（McDrive / Master System / Game Gear / SG-1000 等）；auto 按游戏自动选择（默认）。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "sg-1000", "label": "SG-1000" },
+            { "value": "sg-1000 II", "label": "SG-1000 II" },
+            { "value": "sg-1000 II + ram ext.", "label": "SG-1000 II + RAM 扩展" },
+            { "value": "mark-III", "label": "Mark III" },
+            { "value": "master system", "label": "Master System" },
+            { "value": "master system II", "label": "Master System II" },
+            { "value": "game gear", "label": "Game Gear" },
+            { "value": "mega drive / genesis", "label": "Mega Drive / Genesis" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_region_detect",
+          "title": "主机区域制式",
+          "defaultValue": "auto",
+          "note": "指定主机区域：NTSC 为 60Hz，PAL 为 50Hz（Game Gear 以外主机）；auto 按游戏自动识别（默认）。选错区域游戏可能变快或变慢。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "ntsc-u", "label": "NTSC-U（美版 60Hz）" },
+            { "value": "pal", "label": "PAL（欧版 50Hz）" },
+            { "value": "ntsc-j", "label": "NTSC-J（日版 60Hz）" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_vdp_mode",
+          "title": "强制 VDP 模式",
+          "defaultValue": "auto",
+          "note": "强制 VDP 以 NTSC 60Hz 或 PAL 50Hz 运行（无视主机区域）；auto 为不强制（默认）。",
+          "choices": [
+            { "value": "auto", "label": "不强制（默认）" },
+            { "value": "60hz", "label": "NTSC（60Hz）" },
+            { "value": "50hz", "label": "PAL（50Hz）" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_bios",
+          "title": "使用系统 Boot ROM",
+          "defaultValue": "disabled",
+          "note": "使用官方 BIOS / bootloader（若存在）以显示主机开机序列/动画后再运行游戏（重启生效）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启（显示开机动画）" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_add_on",
+          "title": "CD 扩展（MD 模式）",
+          "defaultValue": "auto",
+          "note": "为支持 CD 音轨的 Mega Drive / Genesis 游戏指定使用的 CD 扩展设备（重启生效）。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "sega/mega cd", "label": "Sega / Mega CD" },
+            { "value": "megasd", "label": "MegaSD" },
+            { "value": "none", "label": "无（None）" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_lock_on",
+          "title": "卡带 Lock-On（叠卡）",
+          "defaultValue": "disabled",
+          "note": "模拟特殊 Lock-On 叠卡（Game Genie / Action Replay / Sonic & Knuckles）；需在系统目录放置对应 BIOS 文件。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "game genie", "label": "Game Genie" },
+            { "value": "action replay (pro)", "label": "Action Replay (Pro)" },
+            { "value": "sonic & knuckles", "label": "Sonic & Knuckles" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_overclock",
+          "title": "CPU 速度（超频）",
+          "defaultValue": "100",
+          "note": "对模拟 CPU 超频，可减少拖慢但可能引发画面异常。",
+          "choices": [
+            { "value": "100", "label": "100%（默认）" }, { "value": "125", "label": "125%" }, { "value": "150", "label": "150%" }, { "value": "175", "label": "175%" }, { "value": "200", "label": "200%" }, { "value": "225", "label": "225%" },
+            { "value": "250", "label": "250%" }, { "value": "275", "label": "275%" }, { "value": "300", "label": "300%" }, { "value": "325", "label": "325%" }, { "value": "350", "label": "350%" }, { "value": "375", "label": "375%" },
+            { "value": "400", "label": "400%" }, { "value": "425", "label": "425%" }, { "value": "450", "label": "450%" }, { "value": "475", "label": "475%" }, { "value": "500", "label": "500%" }
+          ]
+        },
+        {
+          "key": "genesis_plus_gx_ym2413",
+          "title": "Master System FM（YM2413）",
+          "defaultValue": "auto",
+          "note": "启用 Mark III / Master System 部分游戏的 FM 音源芯片（YM2413）以获得更好音效；auto 自动选择（默认）。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "disabled", "label": "关闭" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        }
+      ]
+    },
+    "picodrive": {
+      "cores": ["picodrive"],
+      "group": "PicoDrive 核心选项",
+      "options": [
+        {
+          "key": "picodrive_ramcart",
+          "title": "RAM 扩展卡（Sega CD）",
+          "defaultValue": "disabled",
+          "note": "模拟插入 Sega CD 的 RAM 扩展卡（部分游戏需要更多存档内存）。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "enabled", "label": "开启" }
+          ]
+        },
+        {
+          "key": "picodrive_region",
+          "title": "主机区域",
+          "defaultValue": "Auto",
+          "note": "指定主机区域；选错区域游戏可能变快或变慢。",
+          "choices": [
+            { "value": "Auto", "label": "自动（默认）" },
+            { "value": "Japan NTSC", "label": "日本 NTSC" },
+            { "value": "Japan PAL", "label": "日本 PAL" },
+            { "value": "US", "label": "美国（US）" },
+            { "value": "Europe", "label": "欧洲（Europe）" }
+          ]
+        },
+        {
+          "key": "picodrive_smstype",
+          "title": "SMS / GG 运行机型",
+          "defaultValue": "Auto",
+          "note": "运行 Master System / Game Gear 内容时模拟的机型（SG-1000 / SC-3000 等）。",
+          "choices": [
+            { "value": "Auto", "label": "自动（默认）" },
+            { "value": "Game Gear", "label": "Game Gear" },
+            { "value": "Master System", "label": "Master System" },
+            { "value": "SG-1000", "label": "SG-1000" },
+            { "value": "SC-3000", "label": "SC-3000" }
+          ]
+        },
+        {
+          "key": "picodrive_smsmapper",
+          "title": "SMS 存储扩展（Mapper）",
+          "defaultValue": "Auto",
+          "note": "部分 Master System 游戏（尤其是韩版/台版合卡）需要特定 Mapper，自动识别失败时可手动指定。",
+          "choices": [
+            { "value": "Auto", "label": "自动（默认）" },
+            { "value": "Sega", "label": "Sega" },
+            { "value": "Codemasters", "label": "Codemasters" },
+            { "value": "Korea", "label": "韩国（Korea）" },
+            { "value": "Korea MSX", "label": "韩国 MSX" },
+            { "value": "Korea X-in-1", "label": "韩国 X-in-1" },
+            { "value": "Korea 4-Pak", "label": "韩国 4-Pak" },
+            { "value": "Korea Janggun", "label": "韩国 Janggun" },
+            { "value": "Korea Nemesis", "label": "韩国 Nemesis" },
+            { "value": "Taiwan 8K RAM", "label": "台湾 8K RAM" }
+          ]
+        },
+        {
+          "key": "picodrive_input1",
+          "title": "玩家 1 控制器类型",
+          "defaultValue": "3 button pad",
+          "note": "玩家 1 使用的控制器类型（6 键手柄支持部分格斗游戏；Team Player / 4-Way Play 为多人分插）。",
+          "choices": [
+            { "value": "3 button pad", "label": "3 键手柄（默认）" },
+            { "value": "6 button pad", "label": "6 键手柄" },
+            { "value": "team player", "label": "Team Player（4 人分插）" },
+            { "value": "4way play", "label": "4-Way Play（4 人分插）" },
+            { "value": "None", "label": "无" }
+          ]
+        },
+        {
+          "key": "picodrive_input2",
+          "title": "玩家 2 控制器类型",
+          "defaultValue": "3 button pad",
+          "note": "玩家 2 使用的控制器类型。",
+          "choices": [
+            { "value": "3 button pad", "label": "3 键手柄（默认）" },
+            { "value": "6 button pad", "label": "6 键手柄" },
+            { "value": "None", "label": "无" }
+          ]
+        },
+        {
+          "key": "picodrive_renderer",
+          "title": "渲染模式",
+          "defaultValue": "accurate",
+          "note": "accurate 精确渲染（默认）；good 均衡；fast 最快但渲染精度最低。",
+          "choices": [
+            { "value": "accurate", "label": "精确（accurate，默认）" },
+            { "value": "good", "label": "均衡（good）" },
+            { "value": "fast", "label": "快速（fast）" }
+          ]
+        },
+        {
+          "key": "picodrive_overclk68k",
+          "title": "68K CPU 超频",
+          "defaultValue": "disabled",
+          "note": "将 Mega Drive / Genesis 的 68K CPU 超频，可减少拖慢但可能引发时序问题。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "+25%", "label": "+25%" },
+            { "value": "+50%", "label": "+50%" },
+            { "value": "+75%", "label": "+75%" },
+            { "value": "+100%", "label": "+100%" },
+            { "value": "+200%", "label": "+200%" },
+            { "value": "+400%", "label": "+400%" }
+          ]
+        }
+      ]
+    },
+    "smsplus": {
+      "cores": ["smsplus"],
+      "group": "SMS Plus 核心选项",
+      "options": [
+        {
+          "key": "smsplus_hardware",
+          "title": "模拟硬件",
+          "defaultValue": "auto",
+          "note": "指定以哪台主机硬件运行游戏；auto 按游戏自动选择（默认）。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "master system", "label": "Master System" },
+            { "value": "master system II", "label": "Master System II" },
+            { "value": "game gear", "label": "Game Gear" },
+            { "value": "game gear (sms compatibility)", "label": "Game Gear（SMS 兼容模式）" },
+            { "value": "coleco", "label": "ColecoVision" }
+          ]
+        },
+        {
+          "key": "smsplus_region",
+          "title": "主机区域制式",
+          "defaultValue": "auto",
+          "note": "指定主机区域；选错区域游戏可能变快或变慢。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "ntsc-u", "label": "NTSC-U（美版 60Hz）" },
+            { "value": "pal", "label": "PAL（欧版 50Hz）" },
+            { "value": "ntsc-j", "label": "NTSC-J（日版 60Hz）" }
+          ]
+        },
+        {
+          "key": "smsplus_sms_bios",
+          "title": "使用 SMS BIOS",
+          "defaultValue": "disabled",
+          "note": "启用后使用官方 Master System BIOS（若存在）；关闭则以内置 HLE 启动。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（默认）" },
+            { "value": "auto", "label": "自动（auto）" }
+          ]
+        },
+        {
+          "key": "smsplus_fm_sound",
+          "title": "FM 音效（YM2413）",
+          "defaultValue": "auto",
+          "note": "为支持 FM 音源的 Mark III / Master System 游戏启用 YM2413 FM 音效。",
+          "choices": [
+            { "value": "auto", "label": "自动（默认）" },
+            { "value": "disabled", "label": "关闭" }
+          ]
+        }
+      ]
+    },
+    "vice": {
+      "cores": ["vice_x64sc", "vice_x128", "vice_xpet", "vice_xplus4", "vice_xvic"],
+      "group": "VICE 核心选项",
+      "options": [
+        {
+          "key": "vice_reset",
+          "title": "重置键行为（Reset Type）",
+          "defaultValue": "autostart",
+          "note": "重置热键动作：autostart 硬重置并重新运行当前内容（默认）；soft 保留内存中的部分代码；hard 清空全部内存；freeze 用于卡带。",
+          "choices": [
+            { "value": "autostart", "label": "Autostart（重新运行内容，默认）" },
+            { "value": "soft", "label": "Soft（软重置）" },
+            { "value": "hard", "label": "Hard（硬重置）" },
+            { "value": "freeze", "label": "Freeze（适用于卡带）" }
+          ]
+        },
+        {
+          "key": "vice_autostart",
+          "title": "自动启动（Autostart）",
+          "defaultValue": "enabled",
+          "note": "enabled 总是自动运行内容（默认）；disabled 仅自动运行 PRG/CRT；warp 在自动启动加载期间开启 warp 加速。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（仅 PRG/CRT 自动运行）" },
+            { "value": "enabled", "label": "开启（默认）" },
+            { "value": "warp", "label": "Warp（加载时开启加速）" }
+          ]
+        },
+        {
+          "key": "vice_drive_true_emulation",
+          "title": "真实驱动器模拟（True Drive Emulation）",
+          "defaultValue": "enabled",
+          "note": "加载慢很多但部分游戏需要；JiffyDOS、自动加载 Warp 与 LED 驱动接口也依赖此项。",
+          "choices": [
+            { "value": "disabled", "label": "关闭（加载更快）" },
+            { "value": "enabled", "label": "开启（默认）" }
+          ]
+        },
+        {
+          "key": "vice_joyport",
+          "title": "摇杆端口（Joystick Port）",
+          "defaultValue": "2",
+          "cores": ["vice_x64sc", "vice_x128", "vice_xplus4"],
+          "note": "大多数游戏使用端口 2，少数游戏使用端口 1；通过文件名强制或热键切换后会禁用本项直到核心重启。",
+          "choices": [
+            { "value": "1", "label": "端口 1（Port 1）" },
+            { "value": "2", "label": "端口 2（Port 2，默认）" }
+          ]
+        },
+        {
+          "key": "vice_joyport_type",
+          "title": "摇杆端口类型（Joystick Port Type）",
+          "defaultValue": "1",
+          "cores": ["vice_x64sc", "vice_x128", "vice_xplus4", "vice_xvic"],
+          "note": "选择插入当前端口的外设类型；非摇杆外设仅插入当前端口，由左摇杆或鼠标控制。",
+          "choices": [
+            { "value": "1", "label": "Joystick（默认）" },
+            { "value": "2", "label": "Paddles (Split)" },
+            { "value": "2R", "label": "Paddles (Raw)" },
+            { "value": "3", "label": "Mouse (1351)" },
+            { "value": "4", "label": "Mouse (NEOS)" },
+            { "value": "5", "label": "Mouse (Amiga)" },
+            { "value": "6", "label": "Trackball (Atari CX-22)" },
+            { "value": "7", "label": "Mouse (Atari ST)" },
+            { "value": "8", "label": "Mouse (SmartMouse)" },
+            { "value": "9", "label": "Mouse (Micromys)" },
+            { "value": "10", "label": "Koalapad" },
+            { "value": "11", "label": "Light Pen (Up trigger)" },
+            { "value": "12", "label": "Light Pen (Left trigger)" },
+            { "value": "13", "label": "Light Pen (Datel)" },
+            { "value": "16", "label": "Light Pen (Inkwell)" },
+            { "value": "14", "label": "Light Gun (Magnum Light Phaser)" },
+            { "value": "15", "label": "Light Gun (Stack Light Rifle)" }
+          ]
+        },
+        {
+          "key": "vice_sid_model",
+          "title": "SID 声卡型号",
+          "defaultValue": "default",
+          "cores": ["vice_x64sc", "vice_x128"],
+          "note": "C64 使用 6581，C64C 使用 8580；部分游戏的声音效果依赖特定型号。",
+          "choices": [
+            { "value": "default", "label": "默认（Default）" },
+            { "value": "6581", "label": "6581（早期 C64）" },
+            { "value": "8580", "label": "8580（C64C）" },
+            { "value": "8580RD", "label": "8580 ReSID + digi boost" }
+          ]
+        },
+        {
+          "key": "vice_keyboard_keymap",
+          "title": "键盘映射（Keyboard Keymap）",
+          "defaultValue": "positional",
+          "cores": ["vice_x64sc", "vice_x128", "vice_xplus4", "vice_xvic"],
+          "note": "positional 按主机键盘物理位置映射（默认）；symbolic 按符号映射；带 user 后缀的为自定义键位文件（需放入 system/vice 对应目录）。",
+          "choices": [
+            { "value": "positional", "label": "Positional（默认）" },
+            { "value": "symbolic", "label": "Symbolic" },
+            { "value": "positional-user", "label": "Positional（自定义）" },
+            { "value": "symbolic-user", "label": "Symbolic（自定义）" }
+          ]
+        },
+        {
+          "key": "vice_vic20_model",
+          "title": "VIC-20 机型",
+          "defaultValue": "VIC20 PAL auto",
+          "cores": ["vice_xvic"],
+          "note": "VIC-20 机型与区域：auto 按文件路径标签切换区域；运行中更改会重置系统。",
+          "choices": [
+            { "value": "VIC20 PAL auto", "label": "VIC-20 PAL 自动（默认）" },
+            { "value": "VIC20 NTSC auto", "label": "VIC-20 NTSC 自动" },
+            { "value": "VIC20 PAL", "label": "VIC-20 PAL" },
+            { "value": "VIC20 NTSC", "label": "VIC-20 NTSC" },
+            { "value": "VIC21", "label": "Super VIC（+16K）NTSC" }
+          ]
+        },
+        {
+          "key": "vice_vic20_memory_expansions",
+          "title": "VIC-20 内存扩展",
+          "defaultValue": "none",
+          "cores": ["vice_xvic"],
+          "note": "选择 VIC-20 内存扩展大小（部分游戏需要）；auto 根据 PRG 大小自动判断；运行中更改会重置系统。",
+          "choices": [
+            { "value": "none", "label": "无（默认）" },
+            { "value": "3kB", "label": "3kB" },
+            { "value": "8kB", "label": "8kB" },
+            { "value": "16kB", "label": "16kB" },
+            { "value": "24kB", "label": "24kB" },
+            { "value": "35kB", "label": "35kB" },
+            { "value": "auto", "label": "自动（Automatic）" }
+          ]
+        }
+      ]
+    }
+  },
+  "systems": [
+    {
+      "key": "3do",
+      "name": "3DO",
+      "docFile": "3DO.md",
+      "cores": ["opera"],
+      "defaultCore": "opera",
+      "bios": [
+        { "file": "panafz1.bin", "desc": "Panasonic FZ-1", "md5": "f47264dd47fe30f73ab3c010015c155b", "requirement": "unspecified" },
+        { "file": "panafz10.bin", "desc": "Panasonic FZ-10", "md5": "51f2f43ae2f3508a14d9f56597e2d3ce", "requirement": "unspecified" },
+        { "file": "panafz10-norsa.bin", "desc": "Panasonic FZ-10 [RSA Patch]", "md5": "1477bda80dc33731a65468c1f5bcbee9", "requirement": "unspecified" },
+        { "file": "panafz10e-anvil.bin", "desc": "Panasonic FZ-10-E [Anvil]", "md5": "a48e6746bd7edec0f40cff078f0bb19f", "requirement": "unspecified" },
+        { "file": "panafz10e-anvil-norsa.bin", "desc": "Panasonic FZ-10-E [Anvil RSA Patch]", "md5": "cf11bbb5a16d7af9875cca9de9a15e09", "requirement": "unspecified" },
+        { "file": "panafz1j.bin", "desc": "Panasonic FZ-1J", "md5": "a496cfdded3da562759be3561317b605", "requirement": "unspecified" },
+        { "file": "panafz1j-norsa.bin", "desc": "Panasonic FZ-1J [RSA Patch]", "md5": "f6c71de7470d16abe4f71b1444883dc8", "requirement": "unspecified" },
+        { "file": "goldstar.bin", "desc": "Goldstar GDO-101M", "md5": "8639fd5e549bd6238cfee79e3e749114", "requirement": "unspecified" },
+        { "file": "sanyotry.bin", "desc": "Sanyo IMP-21J TRY", "md5": "35fa1a1ebaaeea286dc5cd15487c13ea", "requirement": "unspecified" },
+        { "file": "3do_arcade_saot.bin", "desc": "Shootout At Old Tucson", "md5": "8970fc987ab89a7f64da9f8a8c4333ff", "requirement": "unspecified", "note": "街机游戏 Shootout At Old Tucson 专用 BIOS；运行普通 3DO 游戏请选择主机型号 BIOS" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "main",
+            "type": "one",
+            "title": "启动 BIOS（主机型号）",
+            "required": true,
+            "defaultFile": "panafz1.bin",
+            "allowCustom": true,
+            "customExtensions": [".bin", ".rom"],
+            "note": "3DO 各型号 BIOS 互为替代，只需选择一个作为启动 BIOS；请选择与主机型号/游戏区域对应的版本，或者上传一份自备的 .bin 文件。",
+            "items": [
+              "panafz1.bin",
+              "panafz10.bin",
+              "panafz10-norsa.bin",
+              "panafz10e-anvil.bin",
+              "panafz10e-anvil-norsa.bin",
+              "panafz1j.bin",
+              "panafz1j-norsa.bin",
+              "goldstar.bin",
+              "sanyotry.bin",
+              "3do_arcade_saot.bin"
+            ]
+          }
+        ],
+        "coreOptions": [
+          {
+            "key": "opera_region",
+            "title": "区域制式（Region / Mode）",
+            "defaultValue": "ntsc",
+            "note": "选择输出分辨率和场频；部分欧版游戏需要欧版 BIOS ROM。",
+            "choices": [
+              { "value": "ntsc", "label": "NTSC 320x240@60（默认）" },
+              { "value": "pal1", "label": "PAL1 320x288@50" },
+              { "value": "pal2", "label": "PAL2 352x288@50" }
+            ]
+          },
+          {
+            "key": "opera_mem_capacity",
+            "title": "内存容量（Memory Capacity）",
+            "defaultValue": "21",
+            "note": "选择系统 DRAM / VRAM 容量：标准值适合绝大多数游戏，非标准值主要面向自制软件/实验用途，可能导致官方游戏异常（改动需重启核心）。",
+            "choices": [
+              { "value": "21", "label": "2MB DRAM / 1MB VRAM（标准，默认）" },
+              { "value": "22", "label": "2MB DRAM / 2MB VRAM" },
+              { "value": "41", "label": "4MB DRAM / 1MB VRAM" },
+              { "value": "42", "label": "4MB DRAM / 2MB VRAM" },
+              { "value": "81", "label": "8MB DRAM / 1MB VRAM" },
+              { "value": "82", "label": "8MB DRAM / 2MB VRAM" },
+              { "value": "E2", "label": "14MB DRAM / 2MB VRAM（实验）" },
+              { "value": "F1", "label": "15MB DRAM / 1MB VRAM（实验）" }
+            ]
+          },
+          {
+            "key": "opera_swi_hle",
+            "title": "OperaOS SWI HLE",
+            "defaultValue": "disabled",
+            "note": "Opera 内置部分 Portfolio OS 函数的高电平模拟（HLE），提升兼容性/性能，但可能影响特定软件行为。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "opera_madam_matrix_engine",
+            "title": "MADAM 矩阵引擎",
+            "defaultValue": "hardware",
+            "note": "3DO 图形加速器（MADAM）内置自定义数学协处理器的实现方式：hardware 硬件加速（默认）；software 软件实现。改动需重启核心。",
+            "choices": [
+              { "value": "hardware", "label": "硬件（默认）" },
+              { "value": "software", "label": "软件" }
+            ]
+          },
+          {
+            "key": "opera_cpu_overclock",
+            "title": "CPU 超频",
+            "defaultValue": "1.0x (12.50Mhz)",
+            "note": "提高模拟 3DO 的 12.5MHz ARM60 CPU 时钟频率：可明显提升很多游戏帧率，但性能需求增加且部分游戏无效果或可能异常。",
+            "choices": [
+              { "value": "0.5x ( 6.25Mhz)", "label": "0.5x（6.25MHz）" },
+              { "value": "0.8x (10.00Mhz)", "label": "0.8x（10.00MHz）" },
+              { "value": "1.0x (12.50Mhz)", "label": "1.0x（12.50MHz，默认）" },
+              { "value": "1.1x (13.75Mhz)", "label": "1.1x（13.75MHz）" },
+              { "value": "1.2x (15.00Mhz)", "label": "1.2x（15.00MHz）" },
+              { "value": "1.5x (18.75Mhz)", "label": "1.5x（18.75MHz）" },
+              { "value": "1.6x (20.00Mhz)", "label": "1.6x（20.00MHz）" },
+              { "value": "1.8x (22.50Mhz)", "label": "1.8x（22.50MHz）" },
+              { "value": "2.0x (25.00Mhz)", "label": "2.0x（25.00MHz）" },
+              { "value": "3.0x (37.50Mhz)", "label": "3.0x（37.50MHz）" },
+              { "value": "4.0x (50.00Mhz)", "label": "4.0x（50.00MHz）" }
+            ]
+          },
+          {
+            "key": "opera_hack_timing_1",
+            "title": "时序 Hack 1（Crash 'n Burn）",
+            "defaultValue": "disabled",
+            "note": "运行《Crash 'n Burn》时必须开启才能正确运行。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "opera_hack_timing_3",
+            "title": "时序 Hack 3（Dinopark Tycoon）",
+            "defaultValue": "disabled",
+            "note": "运行《Dinopark Tycoon》时必须开启才能正确运行。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "opera_hack_timing_5",
+            "title": "时序 Hack 5（Microcosm）",
+            "defaultValue": "disabled",
+            "note": "运行《Microcosm》时必须开启才能正确运行。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "opera_hack_timing_6",
+            "title": "时序 Hack 6（Alone in the Dark）",
+            "defaultValue": "disabled",
+            "note": "运行《Alone in the Dark》时必须开启才能正确运行。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "opera_hack_graphics_step_y",
+            "title": "图形 Step Y Hack（Samurai Showdown）",
+            "defaultValue": "disabled",
+            "note": "运行《Samurai Showdown》时开启后才能正确渲染背景。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [29]
+    },
+    {
+      "key": "arcade",
+      "name": "Arcade",
+      "docFile": "Arcade.md",
+      "cores": ["fbneo", "fbalpha2012_cps1", "fbalpha2012_cps2", "mame2003_plus", "mame2003"],
+      "defaultCore": "fbneo",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["fbneo", "fbalpha2012_cps1", "fbalpha2012_cps2", "mame2003_plus", "mame2003"]
+      },
+      "fkSystemIds": [6, 7, 8, 47, 49, 53, 54, 55, 56, 68, 69, 75, 112, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 209, 227, 230, 258, 269, 299]
+    },
+    {
+      "key": "atari2600",
+      "name": "Atari 2600",
+      "docFile": "Atari_2600.md",
+      "cores": ["stella2014"],
+      "defaultCore": "stella2014",
+      "bios": [],
+      "fkSystemIds": [26]
+    },
+    {
+      "key": "atari5200",
+      "name": "Atari 5200",
+      "docFile": "Atari_5200.md",
+      "cores": ["a5200"],
+      "defaultCore": "a5200",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "a5200_bios",
+            "title": "BIOS 选择",
+            "defaultValue": "official",
+            "note": "official 加载用户提供的原始主机 BIOS（5200.rom，需放入系统目录，推荐以获得正确兼容性）；internal 使用内置开源替代 Altirra OS（兼容性较低）。改动需重启核心。",
+            "choices": [
+              { "value": "official", "label": "官方 BIOS（5200.rom，默认）" },
+              { "value": "internal", "label": "内置 Altirra OS" }
+            ]
+          },
+          {
+            "key": "a5200_input_hack",
+            "title": "控制器 Hack",
+            "defaultValue": "disabled",
+            "note": "为特定游戏应用手柄输入 hack：dual_stick 将 2P 摇杆映射到 1P 手柄右摇杆（《Robotron 2084》《Space Dungeon》）；swap_ports 互换主机 1P/2P 端口（《Wizard of Wor》）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "dual_stick", "label": "Dual Stick（双摇杆）" },
+              { "value": "swap_ports", "label": "Swap Ports（互换端口）" }
+            ]
+          },
+          {
+            "key": "a5200_artifacting_mode",
+            "title": "高分辨率色彩伪彩模式（Artifacting）",
+            "defaultValue": "none",
+            "note": "选择高分辨率 Artifacting 伪彩模式，通常取决于实际主机型号；对《A.E.》《Backgammon》《Miniature Golf》等游戏有用，none 为关闭。",
+            "choices": [
+              { "value": "none", "label": "关闭（默认）" },
+              { "value": "blue/brown 1", "label": "蓝/棕 1（blue/brown 1）" },
+              { "value": "blue/brown 2", "label": "蓝/棕 2（blue/brown 2）" },
+              { "value": "GTIA", "label": "GTIA" },
+              { "value": "CTIA", "label": "CTIA" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [40]
+    },
+    {
+      "key": "atari7800",
+      "name": "Atari 7800",
+      "docFile": "Atari_7800.md",
+      "cores": ["prosystem"],
+      "defaultCore": "prosystem",
+      "bios": [
+        { "file": "7800 BIOS (U).rom", "desc": "7800 BIOS - Optional", "md5": "0763f1ffb006ddbe32e52d497ee848ae", "requirement": "optional" }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "prosystem_gamepad_dual_stick_hack",
+            "title": "双摇杆控制器",
+            "defaultValue": "disabled",
+            "note": "将 2P 摇杆映射到 1P RetroPad 右摇杆，在支持游戏中启用双摇杆控制。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [41]
+    },
+    {
+      "key": "jaguar",
+      "name": "Atari Jaguar",
+      "docFile": "Atari_Jaguar.md",
+      "cores": ["virtualjaguar"],
+      "defaultCore": "virtualjaguar",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "virtualjaguar_bios",
+            "title": "使用 Jaguar BIOS",
+            "defaultValue": "disabled",
+            "note": "启用后使用 Jaguar BIOS，部分游戏必须开启才能运行。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          },
+          {
+            "key": "virtualjaguar_pal",
+            "title": "PAL 模式",
+            "defaultValue": "disabled",
+            "note": "模拟 PAL 制式 Jaguar 而非 NTSC（重启生效）；部分欧版游戏需要。",
+            "choices": [
+              { "value": "disabled", "label": "NTSC（关闭，默认）" },
+              { "value": "enabled", "label": "PAL（开启）" }
+            ]
+          },
+          {
+            "key": "virtualjaguar_usefastblitter",
+            "title": "快速 Blitter",
+            "defaultValue": "disabled",
+            "note": "使用更快的旧版 Blitter，但兼容性较差，会导致部分游戏异常。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认，兼容性优先）" },
+              { "value": "enabled", "label": "开启（更快）" }
+            ]
+          },
+          {
+            "key": "virtualjaguar_doom_res_hack",
+            "title": "Doom 分辨率 Hack",
+            "defaultValue": "disabled",
+            "note": "修复《Doom》中分辨率减半的问题。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [27]
+    },
+    {
+      "key": "lynx",
+      "name": "Atari Lynx",
+      "docFile": "Atari_Lynx.md",
+      "cores": ["handy"],
+      "defaultCore": "handy",
+      "docNote": "官方文档正文写有 \"There is no bios for this system.\"，但同页 BIOS 表仍列出 lynxboot.img（Required）；此处照录 BIOS 表。",
+      "bios": [
+        { "file": "lynxboot.img", "desc": "Lynx Boot Image - Required", "md5": "fcd403db69f54290b51035d82f835e7b", "requirement": "required" }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "handy_rot",
+            "title": "画面旋转",
+            "defaultValue": "Auto",
+            "note": "旋转虚拟掌机屏幕，使竖屏游戏在横屏显示器上获得正确布局；270 为顺时针 90 度、90 为逆时针 90 度、180 为倒置。",
+            "choices": [
+              { "value": "Auto", "label": "自动（默认）" },
+              { "value": "None", "label": "不旋转" },
+              { "value": "270", "label": "顺时针 90°（270）" },
+              { "value": "180", "label": "倒置（180）" },
+              { "value": "90", "label": "逆时针 90°（90）" }
+            ]
+          },
+          {
+            "key": "handy_overclock",
+            "title": "CPU 超频倍率",
+            "defaultValue": "1",
+            "note": "提高 CPU 倍率可减少游戏拖慢，但可能导致画面异常甚至崩溃。",
+            "choices": [
+              { "value": "1", "label": "1x（默认）" },
+              { "value": "2", "label": "2x" },
+              { "value": "3", "label": "3x" },
+              { "value": "4", "label": "4x" },
+              { "value": "5", "label": "5x" },
+              { "value": "6", "label": "6x" },
+              { "value": "7", "label": "7x" },
+              { "value": "8", "label": "8x" },
+              { "value": "9", "label": "9x" },
+              { "value": "10", "label": "10x" },
+              { "value": "20", "label": "20x" },
+              { "value": "30", "label": "30x" },
+              { "value": "40", "label": "40x" },
+              { "value": "50", "label": "50x" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [28]
+    },
+    {
+      "key": "coleco",
+      "name": "ColecoVision",
+      "docFile": "ColecoVision.md",
+      "cores": ["gearcoleco"],
+      "defaultCore": "gearcoleco",
+      "bios": [
+        { "file": "colecovision.rom", "desc": "ColecoVision BIOS - Required", "md5": "2c66f5911e5b42b8ebe113403548eee7", "requirement": "required" }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "gearcoleco_timing",
+            "title": "刷新率制式（重启生效）",
+            "defaultValue": "Auto",
+            "note": "选择 NTSC 60Hz 或 PAL 50Hz 时序；Auto 按游戏自动识别（默认）。",
+            "choices": [
+              { "value": "Auto", "label": "自动（默认）" },
+              { "value": "NTSC (60 Hz)", "label": "NTSC（60 Hz）" },
+              { "value": "PAL (50 Hz)", "label": "PAL（50 Hz）" }
+            ]
+          },
+          {
+            "key": "gearcoleco_spinners",
+            "title": "滚轮控制器（Spinner）",
+            "defaultValue": "Disabled",
+            "note": "为支持的游戏启用对应的滚轮控制器类型（Super Action Controller / Wheel / Roller）。",
+            "choices": [
+              { "value": "Disabled", "label": "关闭（默认）" },
+              { "value": "Super Action Controller", "label": "Super Action Controller" },
+              { "value": "Wheel Controller", "label": "Wheel Controller（方向盘）" },
+              { "value": "Roller Controller", "label": "Roller Controller（轨迹球）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [48]
+    },
+    {
+      "key": "c128",
+      "name": "Commodore 128",
+      "docFile": "Commodore_128.md",
+      "cores": ["vice_x128"],
+      "defaultCore": "vice_x128",
+      "bios": [
+        { "file": "JiffyDOS_C128.bin", "desc": "JiffyDOS C128 Kernal", "md5": "cbbd1bbcb5e4fd8046b6030ab71fc021", "requirement": "unspecified" },
+        { "file": "JiffyDOS_C64.bin", "desc": "JiffyDOS C64 Kernal", "md5": "be09394f0576cf81fa8bacf634daf9a2", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1541-II.bin", "desc": "JiffyDOS 1541 drive BIOS", "md5": "1b1e985ea5325a1f46eb7fd9681707bf", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1571_repl310654.bin", "desc": "JiffyDOS 1571 drive BIOS", "md5": "41c6cc528e9515ffd0ed9b180f8467c0", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1581.bin", "desc": "JiffyDOS 1581 drive BIOS", "md5": "20b6885c6dc2d42c38754a365b043d71", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": ["vice"]
+      },
+      "fkSystemIds": []
+    },
+    {
+      "key": "c64",
+      "name": "Commodore 64",
+      "docFile": "Commodore_64.md",
+      "cores": ["vice_x64sc"],
+      "defaultCore": "vice_x64sc",
+      "coreNotes": {
+        "vice_x64sc": "newer more cycle accurate core"
+      },
+      "bios": [
+        { "file": "JiffyDOS_C64.bin", "desc": "JiffyDOS C64 Kernal", "md5": "be09394f0576cf81fa8bacf634daf9a2", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1541-II.bin", "desc": "JiffyDOS 1541 drive BIOS", "md5": "1b1e985ea5325a1f46eb7fd9681707bf", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1571_repl310654.bin", "desc": "JiffyDOS 1571 drive BIOS", "md5": "41c6cc528e9515ffd0ed9b180f8467c0", "requirement": "unspecified" },
+        { "file": "JiffyDOS_1581.bin", "desc": "JiffyDOS 1581 drive BIOS", "md5": "20b6885c6dc2d42c38754a365b043d71", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": ["vice"]
+      },
+      "fkSystemIds": [66]
+    },
+    {
+      "key": "amiga",
+      "name": "Commodore Amiga",
+      "docFile": "Commodore_Amiga.md",
+      "cores": ["puae"],
+      "defaultCore": "puae",
+      "bios": [
+        { "file": "kick33180.A500", "alias": "amiga-os-120.rom", "desc": "Kickstart v1.2 rev 33.180", "md5": "85ad74194e87c08904327de1a9443b7a", "requirement": "unspecified" },
+        { "file": "kick34005.A500", "alias": "amiga-os-130.rom", "desc": "Kickstart v1.3 rev 34.005", "md5": "82a21c1890cae844b3df741f2762d48d", "requirement": "unspecified" },
+        { "file": "kick37175.A500", "alias": "amiga-os-204.rom", "desc": "Kickstart v2.04 rev 37.175", "md5": "dc10d7bdd1b6f450773dfb558477c230", "requirement": "unspecified" },
+        { "file": "kick37350.A600", "alias": "amiga-os-205-a600.rom", "desc": "Kickstart v2.05 rev 37.350", "md5": "465646c9b6729f77eea5314d1f057951", "requirement": "unspecified" },
+        { "file": "kick40063.A600", "alias": "amiga-os-310-a600.rom", "desc": "Kickstart v3.1 rev 40.063", "md5": "e40a5dfb3d017ba8779faba30cbd1c8e", "requirement": "unspecified" },
+        { "file": "kick39106.A1200", "alias": "amiga-os-300-a1200.rom", "desc": "Kickstart v3.0 rev 39.106", "md5": "b7cc148386aa631136f510cd29e42fc3", "requirement": "unspecified" },
+        { "file": "kick40068.A1200", "alias": "amiga-os-310-a1200.rom", "desc": "Kickstart v3.1 rev 40.068", "md5": "646773759326fbac3b2311fd8c8793ee", "requirement": "unspecified" },
+        { "file": "kick39106.A4000", "alias": "amiga-os-300-a4000.rom", "desc": "Kickstart v3.0 rev 39.106", "md5": "9b8bdd5a3fd32c2a5a6f5b1aefc799a5", "requirement": "unspecified" },
+        { "file": "kick40068.A4000", "alias": "amiga-os-310-a4000.rom", "desc": "Kickstart v3.1 rev 40.068", "md5": "9bdedde6a4f33555b4a270c8ca53297d", "requirement": "unspecified" },
+        { "file": "kick34005.CDTV", "alias": "amiga-os-130-cdtv-ext.rom", "desc": "CDTV extended ROM v1.00", "md5": "89da1838a24460e4b93f4f0c5d92d48d", "requirement": "unspecified" },
+        { "file": "kick40060.CD32", "alias": "amiga-os-310-cd32.rom", "desc": "CD32 Kickstart v3.1 rev 40.060", "md5": "5f8924d013dd57a89cf349f4cdedc6b1", "requirement": "unspecified" },
+        { "file": "kick40060.CD32.ext", "alias": "amiga-os-310-cd32-ext.rom", "desc": "CD32 extended ROM rev 40.060", "md5": "bb72565701b1b6faece07d68ea5da639", "requirement": "unspecified" },
+        { "file": "kick40060.CD32", "desc": "CD32 KS + extended v3.1 rev 40.060", "md5": "f2f241bf094168cfb9e7805dc2856433", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "puae_model",
+            "title": "机型（Model）",
+            "defaultValue": "auto",
+            "note": "选择模拟的 Amiga 机型：auto 对软盘默认 A500、硬盘默认 A1200、光盘默认 CD32（可用文件路径标签覆盖）。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "A500OG", "label": "A500（v1.3，0.5M Chip）" },
+              { "value": "A500", "label": "A500（v1.3，0.5M Chip + 0.5M Slow）" },
+              { "value": "A500PLUS", "label": "A500+（v2.04，1M Chip）" },
+              { "value": "A600", "label": "A600（v3.1，2M Chip + 8M Fast）" },
+              { "value": "A1200OG", "label": "A1200（v3.1，2M Chip）" },
+              { "value": "A1200", "label": "A1200（v3.1，2M Chip + 8M Fast）" },
+              { "value": "A2000OG", "label": "A2000（v1.3，0.5M Chip + 0.5M Slow）" },
+              { "value": "A2000", "label": "A2000（v3.1，1M Chip）" },
+              { "value": "A4030", "label": "A4000/030（v3.1，2M Chip + 8M Fast）" },
+              { "value": "A4040", "label": "A4000/040（v3.1，2M Chip + 8M Fast）" },
+              { "value": "CDTV", "label": "CDTV（1M Chip）" },
+              { "value": "CD32", "label": "CD32（2M Chip）" },
+              { "value": "CD32FR", "label": "CD32（2M Chip + 8M Fast）" }
+            ]
+          },
+          {
+            "key": "puae_kickstart",
+            "title": "Kickstart ROM",
+            "defaultValue": "auto",
+            "note": "auto 为当前机型选择最兼容的 Kickstart 版本；aros 为内置开源替代（兼容性一般）；也可手动指定已安装的 Kickstart ROM。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "aros", "label": "AROS（内置替代）" },
+              { "value": "kick31034.A1000", "label": "v1.1 rev 31.034（A1000 NTSC）" },
+              { "value": "kick32034.A1000", "label": "v1.1 rev 32.034（A1000 PAL）" },
+              { "value": "kick33180.A500", "label": "v1.2 rev 33.180（A500-A2000）" },
+              { "value": "kick34005.A500", "label": "v1.3 rev 34.005（A500-A1000-A2000-CDTV）" },
+              { "value": "kick37175.A500", "label": "v2.04 rev 37.175（A500+）" },
+              { "value": "kick37350.A600", "label": "v2.05 rev 37.350（A600）" },
+              { "value": "kick40063.A600", "label": "v3.1 rev 40.063（A500-A600-A2000）" },
+              { "value": "kick39106.A1200", "label": "v3.0 rev 39.106（A1200）" },
+              { "value": "kick40068.A1200", "label": "v3.1 rev 40.068（A1200）" },
+              { "value": "kick39106.A4000", "label": "v3.0 rev 39.106（A4000）" },
+              { "value": "kick40068.A4000", "label": "v3.1 rev 40.068（A4000）" }
+            ]
+          },
+          {
+            "key": "puae_chipmem_size",
+            "title": "Chip RAM",
+            "defaultValue": "auto",
+            "note": "设定 Chip RAM 容量；auto 按预设机型决定。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "1", "label": "0.5M" },
+              { "value": "2", "label": "1M" },
+              { "value": "3", "label": "1.5M" },
+              { "value": "4", "label": "2M" }
+            ]
+          },
+          {
+            "key": "puae_bogomem_size",
+            "title": "Slow RAM",
+            "defaultValue": "auto",
+            "note": "设定 Slow RAM 容量；auto 按预设机型决定。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "0", "label": "无（None）" },
+              { "value": "2", "label": "0.5M" },
+              { "value": "4", "label": "1M" },
+              { "value": "6", "label": "1.5M" },
+              { "value": "7", "label": "1.8M" }
+            ]
+          },
+          {
+            "key": "puae_fastmem_size",
+            "title": "Z2 Fast RAM",
+            "defaultValue": "auto",
+            "note": "设定 Z2 Fast RAM 容量；auto 按预设机型决定。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "0", "label": "无（None）" },
+              { "value": "1", "label": "1M" },
+              { "value": "2", "label": "2M" },
+              { "value": "4", "label": "4M" },
+              { "value": "8", "label": "8M" }
+            ]
+          },
+          {
+            "key": "puae_z3mem_size",
+            "title": "Z3 Fast RAM",
+            "defaultValue": "auto",
+            "note": "设定 Z3 Fast RAM 容量；auto 按预设机型决定。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "0", "label": "无（None）" },
+              { "value": "1", "label": "1M" },
+              { "value": "2", "label": "2M" },
+              { "value": "4", "label": "4M" },
+              { "value": "8", "label": "8M" },
+              { "value": "16", "label": "16M" },
+              { "value": "32", "label": "32M" },
+              { "value": "64", "label": "64M" },
+              { "value": "128", "label": "128M" },
+              { "value": "256", "label": "256M" },
+              { "value": "512", "label": "512M" }
+            ]
+          },
+          {
+            "key": "puae_cpu_model",
+            "title": "CPU 型号",
+            "defaultValue": "auto",
+            "note": "选择模拟的 Motorola 68K CPU 型号；auto 按预设机型决定。改动需重启核心。",
+            "choices": [
+              { "value": "auto", "label": "自动（默认）" },
+              { "value": "68000", "label": "68000" },
+              { "value": "68010", "label": "68010" },
+              { "value": "68020", "label": "68020" },
+              { "value": "68030", "label": "68030" },
+              { "value": "68040", "label": "68040" },
+              { "value": "68060", "label": "68060" }
+            ]
+          },
+          {
+            "key": "puae_cpu_compatibility",
+            "title": "CPU 兼容性",
+            "defaultValue": "memory",
+            "note": "部分游戏在非 Cycle-exact 下会有画面和/或速度问题；Cycle-exact 也可用 (CE) 文件路径标签强制。",
+            "choices": [
+              { "value": "normal", "label": "Normal" },
+              { "value": "compatible", "label": "More compatible（更兼容）" },
+              { "value": "memory", "label": "Cycle-exact (DMA/Memory)（默认）" },
+              { "value": "exact", "label": "Cycle-exact (Full)" }
+            ]
+          },
+          {
+            "key": "puae_video_standard",
+            "title": "视频制式",
+            "defaultValue": "PAL auto",
+            "note": "输出刷新率与画面高度：PAL 50Hz 288/576px；NTSC 60Hz 240/480px；自动模式按文件路径标签切换区域。",
+            "choices": [
+              { "value": "PAL auto", "label": "自动 PAL（默认）" },
+              { "value": "NTSC auto", "label": "自动 NTSC" },
+              { "value": "PAL", "label": "PAL" },
+              { "value": "NTSC", "label": "NTSC" }
+            ]
+          },
+          {
+            "key": "puae_joyport",
+            "title": "摇杆/鼠标端口",
+            "defaultValue": "joystick",
+            "note": "在摇杆端口（Port 1）与鼠标（Port 2）之间切换 D-Pad 控制；热键切换后会禁用此项直到核心重启。",
+            "choices": [
+              { "value": "joystick", "label": "Joystick（Port 1，默认）" },
+              { "value": "mouse", "label": "Mouse（Port 2）" }
+            ]
+          },
+          {
+            "key": "puae_floppy_multidrive",
+            "title": "多驱动器换盘（Floppy MultiDrive）",
+            "defaultValue": "enabled",
+            "note": "将每张软盘插入不同驱动器（最多 4 个）；可用 (MD) 路径标签强制。",
+            "choices": [
+              { "value": "disabled", "label": "关闭" },
+              { "value": "enabled", "label": "开启（默认）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [64, 111, 129, 130, 134, 139]
+    },
+    {
+      "key": "pet",
+      "name": "Commodore PET",
+      "docFile": "Commodore_PET.md",
+      "cores": ["vice_xpet"],
+      "defaultCore": "vice_xpet",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["vice"]
+      },
+      "fkSystemIds": [240]
+    },
+    {
+      "key": "plus4",
+      "name": "Commodore Plus/4",
+      "docFile": "Commodore_Plus4.md",
+      "cores": ["vice_xplus4"],
+      "defaultCore": "vice_xplus4",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["vice"]
+      },
+      "fkSystemIds": [99]
+    },
+    {
+      "key": "vic20",
+      "name": "Commodore VIC-20",
+      "docFile": "Commodore_VIC20.md",
+      "cores": ["vice_xvic"],
+      "defaultCore": "vice_xvic",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["vice"]
+      },
+      "fkSystemIds": [73]
+    },
+    {
+      "key": "mame",
+      "name": "MAME",
+      "docFile": "MAME_2003.md",
+      "cores": ["mame2003_plus", "mame2003"],
+      "defaultCore": "mame2003_plus",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["mame2003_plus", "mame2003"]
+      },
+      "fkSystemIds": []
+    },
+    {
+      "key": "nes",
+      "name": "NES / Famicom",
+      "docFile": "NES-Famicom.md",
+      "cores": ["fceumm", "nestopia"],
+      "defaultCore": "fceumm",
+      "bios": [
+        {
+          "file": "disksys.rom",
+          "desc": "Family Computer Disk System BIOS - Required for Famicom Disk System emulation",
+          "md5": "ca30b50f880eb660a320674ed365ef7a",
+          "requirement": "conditional",
+          "note": "Required for Famicom Disk System emulation"
+        },
+        {
+          "file": "gamegenie.nes",
+          "desc": "Game Genie add-on cartridge - Required for Game Genei Add-on emulation (Only supported on the fceumm core)",
+          "md5": "7f98d77d7a094ad7d069b74bd553ec98",
+          "requirement": "conditional",
+          "note": "Required for Game Genie add-on emulation (Only supported on the fceumm core)",
+          "coreOnly": "fceumm"
+        }
+      ],
+      "settings": {
+        "coreOptions": ["fceumm", "nestopia"]
+      },
+      "fkSystemIds": [3, 106, 278]
+    },
+    {
+      "key": "3ds",
+      "name": "3DS",
+      "docFile": "azahar.md",
+      "cores": ["azahar"],
+      "defaultCore": "azahar",
+      "docNote": "EmulatorJS v4.2.3 发行包尚未包含 azahar 核心，需运行时更新后再安装；在此之前该机种启动会被拦截并提示核心缺失。",
+      "bios": [],
+      "fkSystemIds": [17]
+    },
+    {
+      "key": "n64",
+      "name": "Nintendo 64",
+      "docFile": "Nintendo_64.md",
+      "cores": ["mupen64plus_next", "parallel_n64"],
+      "defaultCore": "mupen64plus_next",
+      "defaultCoreNote": "On iOS mobile, n64 will default to parallel_n64.",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["mupen64plus_next", "parallel_n64"]
+      },
+      "fkSystemIds": [14, 122]
+    },
+    {
+      "key": "nds",
+      "name": "Nintendo DS",
+      "docFile": "Nintendo_DS.md",
+      "cores": ["melonds", "desmume", "desmume2015"],
+      "defaultCore": "melonds",
+      "biosCoreOnly": "melonds",
+      "bios": [
+        { "file": "bios7.bin", "desc": "NDS ARM7 BIOS - Required", "md5": "df692a80a5b1bc90728bc3dfc76cd948", "requirement": "unspecified", "note": "NDS 机型必选，由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "bios9.bin", "desc": "NDS ARM9 BIOS - Required", "md5": "a392174eb3e572fed6447e956bde4b25", "requirement": "unspecified", "note": "NDS 机型必选，由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "firmware.bin", "desc": "NDS Firmware - Required", "md5": "145eaef5bd3037cbc247c213bb3da1b3", "requirement": "unspecified", "note": "NDS 机型必选，由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "dsi_bios7.bin", "desc": "DSi ARM7 BIOS - Optional", "md5": null, "requirement": "optional", "note": "DSi 机型必选（官方文档标 Optional，libretro melonDS 的 DSi 模式必需），由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "dsi_bios9.bin", "desc": "DSi ARM9 BIOS - Optional", "md5": null, "requirement": "optional", "note": "DSi 机型必选（官方文档标 Optional，libretro melonDS 的 DSi 模式必需），由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "dsi_firmware.bin", "desc": "DSi Firmware - Optional", "md5": null, "requirement": "optional", "note": "DSi 机型必选（官方文档标 Optional，libretro melonDS 的 DSi 模式必需），由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "dsi_nand.bin", "desc": "DSi NAND - Optional", "md5": null, "requirement": "optional", "note": "DSi 机型必选（官方文档标 Optional，libretro melonDS 的 DSi 模式必需），由下方「机型（NDS / DSi）」分组约束" },
+        { "file": "dsi_sd_card.bin", "desc": "DSi SD Card - Optional", "md5": null, "requirement": "optional", "note": "DSi 机型可选，已安装时随 DSi 机型一并注入" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "console",
+            "type": "profile",
+            "title": "机型（NDS / DSi）",
+            "required": true,
+            "defaultProfile": "nds",
+            "note": "选择机型后只使用该机型对应的 BIOS，并自动向 melonDS 核心传入 melonds_console_mode 选项（NDS 为 DS、DSi 为 DSi）；切换机型请重新确认下方勾选的 BIOS。desmume / desmume2015 核心不使用 BIOS，切换核心后本分组自动忽略。",
+            "profiles": [
+              {
+                "id": "nds",
+                "title": "Nintendo DS（NDS）",
+                "note": "使用 NDS BIOS：bios7.bin（ARM7）、bios9.bin（ARM9）、firmware.bin（固件），全部必需；启动时向 melonDS 传入 melonds_console_mode=DS。",
+                "items": ["bios7.bin", "bios9.bin", "firmware.bin"],
+                "options": { "melonds_console_mode": "DS" }
+              },
+              {
+                "id": "dsi",
+                "title": "Nintendo DSi（DSi）",
+                "note": "使用 DSi BIOS：dsi_bios7.bin（ARM7）、dsi_bios9.bin（ARM9）、dsi_firmware.bin（固件）、dsi_nand.bin（系统 NAND），全部必需；dsi_sd_card.bin（SD 卡镜像）可选，已安装时一并注入；启动时向 melonDS 传入 melonds_console_mode=DSi。",
+                "items": ["dsi_bios7.bin", "dsi_bios9.bin", "dsi_firmware.bin", "dsi_nand.bin"],
+                "optionalItems": ["dsi_sd_card.bin"],
+                "options": { "melonds_console_mode": "DSi" }
+              }
+            ]
+          }
+        ],
+        "coreOptions": ["melonds", "desmume"]
+      },
+      "fkSystemIds": [15]
+    },
+    {
+      "key": "gb",
+      "name": "Nintendo GameBoy",
+      "docFile": "Nintendo_Game_Boy.md",
+      "cores": ["gambatte"],
+      "defaultCore": "gambatte",
+      "bios": [
+        { "file": "gb_bios.bin", "desc": "Game Boy BIOS - Optional", "md5": "32fbbd84168d3482956eb3c5051637f5", "requirement": "optional", "note": "仅 GB/DMG 游戏（.gb/.dmg）使用；GBC 平台仅有 .gbc 游戏时无需此文件" },
+        { "file": "gbc_bios.bin", "desc": "Game Boy Color BIOS - Optional", "md5": "dbfce9db9deaa2567f6a84fde55f9680", "requirement": "optional", "note": "GBC 游戏使用（gambatte 默认开启 gambatte_gb_bootloader 时读取，用于官方开机动画；缺失时以内置 HLE 启动）" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "main",
+            "type": "one",
+            "title": "启动 BIOS（GB / GBC）",
+            "required": false,
+            "defaultFile": "gbc_bios.bin",
+            "note": "GB/GBC BIOS 仅用于官方开机 bootloader（开机 logo 动画），属于可选项：选择「不使用」或未安装时 gambatte 以内置 HLE 启动，游戏照常运行。gambatte 按游戏机型读取对应文件名：GBC 游戏用 gbc_bios.bin，GB/DMG 游戏用 gb_bios.bin；本页只注入所选中的那一个文件。GBC 平台若只有 .gbc 游戏，选 gbc_bios.bin 即可（gb_bios.bin 仅 GB/DMG 游戏需要）。",
+            "items": ["gbc_bios.bin", "gb_bios.bin"]
+          }
+        ],
+        "coreOptions": [
+          {
+            "key": "gambatte_gb_hwmode",
+            "title": "模拟硬件类型（重启生效）",
+            "defaultValue": "Auto",
+            "note": "指定模拟的硬件类型：Auto 推荐（默认）；选 GBA 可解锁部分 GBA 增强 GBC 游戏的额外功能（如《Shantae》《塞尔达传说 时空之章/大地之章》等）。",
+            "choices": [
+              { "value": "Auto", "label": "自动（默认）" },
+              { "value": "GB", "label": "Game Boy（DMG）" },
+              { "value": "GBC", "label": "Game Boy Color" },
+              { "value": "GBA", "label": "Game Boy Advance（GBA 增强）" }
+            ]
+          },
+          {
+            "key": "gambatte_gb_bootloader",
+            "title": "使用官方 Bootloader（重启生效）",
+            "defaultValue": "enabled",
+            "note": "启用后使用官方 Game Boy / Game Boy Color bootloader 及对应的开机 logo 动画（需已安装 BIOS，缺失时以内置 HLE 启动）。",
+            "choices": [
+              { "value": "enabled", "label": "开启（默认）" },
+              { "value": "disabled", "label": "关闭" }
+            ]
+          },
+          {
+            "key": "gambatte_gb_colorization",
+            "title": "GB 上色（Colorization）",
+            "defaultValue": "disabled",
+            "note": "为 Game Boy 游戏上色：auto 选择最佳调色板；GBC 优先游戏预设 GBC 调色板（无则 GBC - Dark Green）；SGB 优先游戏预设 SGB 调色板（无则 SGB - 1A）；internal 使用下方内部调色板；custom 加载 system 目录下自定义调色板。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "auto", "label": "自动（Auto）" },
+              { "value": "GBC", "label": "GBC" },
+              { "value": "SGB", "label": "SGB" },
+              { "value": "internal", "label": "内部调色板（Internal）" },
+              { "value": "custom", "label": "自定义（Custom）" }
+            ]
+          },
+          {
+            "key": "gambatte_gb_internal_palette",
+            "title": "内部调色板",
+            "defaultValue": "GB - DMG",
+            "note": "当 GB 上色设为 Internal，或设为 Auto 且游戏无预设 SGB/GBC 调色板时使用的调色板：GB 系列还原初代 Game Boy 屏幕，GBC 系列为 Game Boy Color 内置预设，SGB 系列为 Super Game Boy 内置预设。",
+            "choices": [
+              { "value": "GB - DMG", "label": "GB - DMG（默认）" },
+              { "value": "GB - Pocket", "label": "GB - Pocket" },
+              { "value": "GB - Light", "label": "GB - Light" },
+              { "value": "GBC - Blue", "label": "GBC - Blue" },
+              { "value": "GBC - Brown", "label": "GBC - Brown" },
+              { "value": "GBC - Dark Blue", "label": "GBC - Dark Blue" },
+              { "value": "GBC - Dark Brown", "label": "GBC - Dark Brown" },
+              { "value": "GBC - Dark Green", "label": "GBC - Dark Green" },
+              { "value": "GBC - Grayscale", "label": "GBC - Grayscale" },
+              { "value": "GBC - Green", "label": "GBC - Green" },
+              { "value": "GBC - Inverted", "label": "GBC - Inverted" },
+              { "value": "GBC - Orange", "label": "GBC - Orange" },
+              { "value": "GBC - Pastel Mix", "label": "GBC - Pastel Mix" },
+              { "value": "GBC - Red", "label": "GBC - Red" },
+              { "value": "GBC - Yellow", "label": "GBC - Yellow" },
+              { "value": "SGB - 1A", "label": "SGB - 1A" }, { "value": "SGB - 1B", "label": "SGB - 1B" }, { "value": "SGB - 1C", "label": "SGB - 1C" }, { "value": "SGB - 1D", "label": "SGB - 1D" }, { "value": "SGB - 1E", "label": "SGB - 1E" }, { "value": "SGB - 1F", "label": "SGB - 1F" }, { "value": "SGB - 1G", "label": "SGB - 1G" }, { "value": "SGB - 1H", "label": "SGB - 1H" },
+              { "value": "SGB - 2A", "label": "SGB - 2A" }, { "value": "SGB - 2B", "label": "SGB - 2B" }, { "value": "SGB - 2C", "label": "SGB - 2C" }, { "value": "SGB - 2D", "label": "SGB - 2D" }, { "value": "SGB - 2E", "label": "SGB - 2E" }, { "value": "SGB - 2F", "label": "SGB - 2F" }, { "value": "SGB - 2G", "label": "SGB - 2G" }, { "value": "SGB - 2H", "label": "SGB - 2H" },
+              { "value": "SGB - 3A", "label": "SGB - 3A" }, { "value": "SGB - 3B", "label": "SGB - 3B" }, { "value": "SGB - 3C", "label": "SGB - 3C" }, { "value": "SGB - 3D", "label": "SGB - 3D" }, { "value": "SGB - 3E", "label": "SGB - 3E" }, { "value": "SGB - 3F", "label": "SGB - 3F" }, { "value": "SGB - 3G", "label": "SGB - 3G" }, { "value": "SGB - 3H", "label": "SGB - 3H" },
+              { "value": "SGB - 4A", "label": "SGB - 4A" }, { "value": "SGB - 4B", "label": "SGB - 4B" }, { "value": "SGB - 4C", "label": "SGB - 4C" }, { "value": "SGB - 4D", "label": "SGB - 4D" }, { "value": "SGB - 4E", "label": "SGB - 4E" }, { "value": "SGB - 4F", "label": "SGB - 4F" }, { "value": "SGB - 4G", "label": "SGB - 4G" }, { "value": "SGB - 4H", "label": "SGB - 4H" },
+              { "value": "Special 1", "label": "Special 1" },
+              { "value": "Special 2", "label": "Special 2" },
+              { "value": "Special 3", "label": "Special 3" },
+              { "value": "Special 4 (TI-83 Legacy)", "label": "Special 4（TI-83 Legacy）" },
+              { "value": "TWB64 - Pack 1", "label": "TWB64 - Pack 1" },
+              { "value": "TWB64 - Pack 2", "label": "TWB64 - Pack 2" },
+              { "value": "TWB64 - Pack 3", "label": "TWB64 - Pack 3" },
+              { "value": "PixelShift - Pack 1", "label": "PixelShift - Pack 1" }
+            ]
+          },
+          {
+            "key": "gambatte_gbc_color_correction",
+            "title": "色彩校正（Color Correction）",
+            "defaultValue": "GBC only",
+            "note": "调整输出颜色以匹配真实 Game Boy Color 硬件显示：'仅 GBC' 只对 GBC 游戏或使用 GBC 调色板上色的 GB 游戏生效（默认）；'始终' 对所有内容生效，在 GB/SGB 调色板下效果可能不理想。",
+            "choices": [
+              { "value": "GBC only", "label": "仅 GBC 游戏（默认）" },
+              { "value": "always", "label": "始终启用" },
+              { "value": "disabled", "label": "关闭" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [9, 10, 127, 128]
+    },
+    {
+      "key": "gba",
+      "name": "Nintendo GameBoy Advance",
+      "docFile": "Nintendo_Game_Boy_Advance.md",
+      "cores": ["mgba"],
+      "defaultCore": "mgba",
+      "docNote": "EmulatorJS 文档的 mgba BIOS 表还列出 gb_bios.bin / gbc_bios.bin / sgb_bios.bin（Optional）：mGBA 仅在运行 GB/GBC/SGB 游戏时才读取它们；本机种对应 GBA 平台（.gba），只读取 gba_bios.bin，故未列入其余三项。",
+      "bios": [
+        { "file": "gba_bios.bin", "desc": "Game Boy Advance BIOS - Optional", "md5": "a860e8c0b6d573d191e4ec7db1b1e4f6", "requirement": "optional", "note": "GBA 游戏启动时 mgba 读取（默认会自动加载；缺失时以 HLE 方式启动，游戏照常运行）" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "main",
+            "type": "one",
+            "title": "启动 BIOS（GBA）",
+            "required": false,
+            "defaultFile": "gba_bios.bin",
+            "note": "GBA BIOS 为可选项：供 mgba 启动 GBA 游戏时加载（开机 logo 与部分兼容性）；选择「不使用」或未安装时 mgba 以 HLE 方式启动，游戏照常运行。mgba 的 gb/gbc/sgb BIOS 仅在用 mGBA 运行 GB/GBC/SGB 游戏时才读取，GBA 平台不需要。",
+            "items": ["gba_bios.bin"]
+          }
+        ],
+        "coreOptions": [
+          {
+            "key": "mgba_use_bios",
+            "title": "使用 BIOS 文件（重启生效）",
+            "defaultValue": "ON",
+            "note": "若存在官方 BIOS/bootloader（gba_bios.bin）则使用；关闭则以 HLE 启动。",
+            "choices": [
+              { "value": "ON", "label": "开启（默认）" },
+              { "value": "OFF", "label": "关闭（HLE）" }
+            ]
+          },
+          {
+            "key": "mgba_skip_bios",
+            "title": "跳过 BIOS 开机动画（重启生效）",
+            "defaultValue": "OFF",
+            "note": "使用官方 BIOS/bootloader 时跳过开机 logo 动画；未使用 BIOS 时本项被忽略。",
+            "choices": [
+              { "value": "OFF", "label": "关闭（显示开机动画，默认）" },
+              { "value": "ON", "label": "开启（跳过）" }
+            ]
+          },
+          {
+            "key": "mgba_gb_model",
+            "title": "Game Boy 机型（重启生效）",
+            "defaultValue": "Autodetect",
+            "note": "指定运行 Game Boy 内容时模拟的机型；'自动' 按内容选择最合适的型号。",
+            "choices": [
+              { "value": "Autodetect", "label": "自动（默认）" },
+              { "value": "Game Boy", "label": "Game Boy" },
+              { "value": "Super Game Boy", "label": "Super Game Boy" },
+              { "value": "Game Boy Color", "label": "Game Boy Color" },
+              { "value": "Super Game Boy Color", "label": "Super Game Boy Color" },
+              { "value": "Game Boy Advance", "label": "Game Boy Advance" }
+            ]
+          },
+          {
+            "key": "mgba_solar_sensor_level",
+            "title": "太阳能传感器强度",
+            "defaultValue": "0",
+            "note": "设置环境光强度，供带太阳能传感器的卡带使用（如《我们的太阳》系列）；sensor 使用设备传感器。",
+            "choices": [
+              { "value": "sensor", "label": "使用设备传感器（sensor）" },
+              { "value": "0", "label": "0（默认）" },
+              { "value": "1", "label": "1" },
+              { "value": "2", "label": "2" },
+              { "value": "3", "label": "3" },
+              { "value": "4", "label": "4" },
+              { "value": "5", "label": "5" },
+              { "value": "6", "label": "6" },
+              { "value": "7", "label": "7" },
+              { "value": "8", "label": "8" },
+              { "value": "9", "label": "9" },
+              { "value": "10", "label": "10" }
+            ]
+          },
+          {
+            "key": "mgba_idle_optimization",
+            "title": "Idle Loop 优化",
+            "defaultValue": "Remove Known",
+            "note": "优化空闲循环以降低系统负载：Remove Known 移除已知空闲循环（默认）；Detect and Remove 自动检测并移除；Don't Remove 不移除（部分计时相关游戏可能需要）。",
+            "choices": [
+              { "value": "Remove Known", "label": "移除已知空闲循环（默认）" },
+              { "value": "Detect and Remove", "label": "检测并移除" },
+              { "value": "Don't Remove", "label": "不移除" }
+            ]
+          },
+          {
+            "key": "mgba_allow_opposing_directions",
+            "title": "允许相反方向输入",
+            "defaultValue": "no",
+            "note": "允许同时按下或快速交替的左右/上下等相反方向（部分游戏需要）；关闭可避免输入冲突。",
+            "choices": [
+              { "value": "no", "label": "否（默认）" },
+              { "value": "yes", "label": "是" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [12, 119]
+    },
+    {
+      "key": "psx",
+      "name": "PlayStation",
+      "docFile": "PlayStation.md",
+      "cores": ["mednafen_psx_hw", "pcsx_rearmed"],
+      "defaultCore": "pcsx_rearmed",
+      "defaultOptions": {
+        "pcsx_rearmed_show_bios_bootlogo": "enabled"
+      },
+      "docNote": "7 个官方 BIOS 为主机型号/区域差异的互替文件（官方文档无 required 条目），设置页以 one 必选下拉组只选 1 个启动 BIOS，并允许上传汉化专用/自备 .bin 文件。核心行为（EmulatorJS 4.2.3 核心包取证）：pcsx_rearmed 依次查找 PSXONPSP660、scph101、scph5501、scph7001、scph1001，未命中时扫描 system 目录内以 scph/ps 开头的 512KB 文件（scph5502 第一轮即接受，scph5500 在第二轮通用扫描被接受），都没有则回退 HLE；mednafen_psx_hw 按游戏区域读取 scph5500（JP）/scph5501（US）/scph5502（EU），不识别 scph101/scph7001/scph1001。自定义上传文件启动时统一以 scph5501.bin 注入（pcsx_rearmed 可直接加载；mednafen_psx_hw 仅在美版区域使用该名）。开机画面：默认显示 PlayStation 开机画面（pcsx_rearmed 通过 defaultOptions 将 pcsx_rearmed_show_bios_bootlogo 设为 enabled，mednafen_psx_hw 默认不跳过 BIOS），如需跳过开机画面可在「EmulatorJS 附加选项」中写入 {\"pcsx_rearmed_show_bios_bootlogo\": \"disabled\"} 或 {\"beetle_psx_hw_skip_bios\": \"enabled\"}。",
+      "bios": [
+        {
+          "file": "scph5500.bin",
+          "desc": "PS1 JP BIOS - Required for JP games",
+          "md5": "8dd7d5296a650fac7319bce665a6a53c",
+          "requirement": "conditional",
+          "region": "JP",
+          "note": "Required for JP games"
+        },
+        {
+          "file": "scph5501.bin",
+          "desc": "PS1 US BIOS - Required for US games",
+          "md5": "490f666e1afb15b7362b406ed1cea246",
+          "requirement": "conditional",
+          "region": "US",
+          "note": "Required for US games"
+        },
+        {
+          "file": "scph5502.bin",
+          "desc": "PS1 EU BIOS - Required for EU games",
+          "md5": "32736f17079d0b2b7024407c39bd3050",
+          "requirement": "conditional",
+          "region": "EU",
+          "note": "Required for EU games"
+        },
+        { "file": "PSXONPSP660.bin", "desc": "Extracted from a PSP", "md5": "c53ca5908936d412331790f4426c6c33", "requirement": "unspecified" },
+        { "file": "scph101.bin", "desc": "Version 4.4 03/24/00 A", "md5": "6e3735ff4c7dc899ee98981385f6f3d0", "requirement": "unspecified" },
+        { "file": "scph7001.bin", "desc": "Version 4.1 12/16/97 A", "md5": "1e68c231d0896b7eadcad1d7d8e76129", "requirement": "unspecified" },
+        { "file": "scph1001.bin", "desc": "Version 2.0 05/07/95 A", "md5": "924e392ed05558ffdb115408c263dccf", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "main",
+            "type": "one",
+            "title": "启动 BIOS（主机型号）",
+            "required": true,
+            "defaultFile": "scph5501.bin",
+            "allowCustom": true,
+            "customExtensions": [".bin"],
+            "note": "PS1 各型号 BIOS 互为替代，只需选择一个作为启动 BIOS：日版游戏选 scph5500.bin、美版选 scph5501.bin（默认）、欧版选 scph5502.bin；汉化专用或自备 BIOS 可直接点「上传 BIOS」上传 .bin 文件，未命中官方条目时保留原文件名出现在下拉框，启动时以 scph5501.bin 注入并由默认核心 pcsx_rearmed 加载。默认开启 PS 开机画面（附加选项 pcsx_rearmed_show_bios_bootlogo 默认 enabled，改为 disabled 可跳过）；mednafen_psx_hw 默认也显示开机动画（beetle_psx_hw_skip_bios 默认 disabled）。mednafen_psx_hw 核心按游戏区域查找对应区域文件名的 BIOS（日版 scph5500.bin / 美版 scph5501.bin / 欧版 scph5502.bin），且不识别 scph101 / scph7001 / scph1001。",
+            "items": [
+              "scph5500.bin",
+              "scph5501.bin",
+              "scph5502.bin",
+              "PSXONPSP660.bin",
+              "scph101.bin",
+              "scph7001.bin",
+              "scph1001.bin"
+            ]
+          }
+        ],
+        "coreOptions": ["pcsx_rearmed", "mednafen_psx_hw"]
+      },
+      "fkSystemIds": [57]
+    },
+    {
+      "key": "psp",
+      "name": "Playstation Portable (PSP)",
+      "docFile": "PSP.md",
+      "cores": ["ppsspp"],
+      "defaultCore": "ppsspp",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "ppsspp_psp_model",
+            "title": "PSP 机型",
+            "defaultValue": "psp_2000_3000",
+            "note": "模拟的 PSP 硬件型号（core option ppsspp_psp_model）。PSP-2000/3000 内存更大（64MB）、兼容性更好，为核心默认值；仅极少数针对 PSP-1000（32MB）设计的游戏需要切到 PSP-1000。",
+            "choices": [
+              { "value": "psp_1000", "label": "PSP-1000" },
+              { "value": "psp_2000_3000", "label": "PSP-2000/3000（默认）" }
+            ]
+          },
+          {
+            "key": "ppsspp_cpu_core",
+            "title": "CPU 核心类型",
+            "defaultValue": "IR JIT",
+            "note": "PPSSPP 的指令执行方式（core option ppsspp_cpu_core）：Dynarec (JIT) 动态重编译速度最快（原生构建默认）；IR Interpreter 基于中间表示的解释执行，在网页（Emscripten/WASM）构建中为默认值，兼容性更好但较慢；Interpreter 纯解释器最慢、兼容性最好，一般无需选择。",
+            "choices": [
+              { "value": "JIT", "label": "Dynarec (JIT)" },
+              { "value": "IR JIT", "label": "IR Interpreter（网页版默认）" },
+              { "value": "Interpreter", "label": "Interpreter" }
+            ]
+          },
+          {
+            "key": "ppsspp_language",
+            "title": "游戏语言",
+            "defaultValue": "Automatic",
+            "note": "模拟器界面与部分游戏读取的 PSP 系统语言（core option ppsspp_language）。Automatic 跟随宿主环境，为默认值；部分汉化/日文游戏会按系统语言切换文本，可按需指定。",
+            "choices": [
+              { "value": "Automatic", "label": "自动（Automatic）" },
+              { "value": "English", "label": "英语（English）" },
+              { "value": "Japanese", "label": "日语（Japanese）" },
+              { "value": "French", "label": "法语（French）" },
+              { "value": "Spanish", "label": "西班牙语（Spanish）" },
+              { "value": "German", "label": "德语（German）" },
+              { "value": "Italian", "label": "意大利语（Italian）" },
+              { "value": "Dutch", "label": "荷兰语（Dutch）" },
+              { "value": "Portuguese", "label": "葡萄牙语（Portuguese）" },
+              { "value": "Russian", "label": "俄语（Russian）" },
+              { "value": "Korean", "label": "韩语（Korean）" },
+              { "value": "Chinese Traditional", "label": "繁体中文（Chinese Traditional）" },
+              { "value": "Chinese Simplified", "label": "简体中文（Chinese Simplified）" }
+            ]
+          },
+          {
+            "key": "ppsspp_backend",
+            "title": "图形后端",
+            "defaultValue": "auto",
+            "note": "PPSSPP 的图形渲染后端（core option ppsspp_backend）。auto 自动选择（默认）；网页版通常仅有 OpenGL（WebGL），切换其他后端可能无法启动，建议保持 auto。d3d11 仅 Windows 原生构建可用，vulkan 除 Switch 外的原生构建可用。",
+            "choices": [
+              { "value": "auto", "label": "自动（auto）" },
+              { "value": "opengl", "label": "OpenGL" },
+              { "value": "vulkan", "label": "Vulkan" },
+              { "value": "d3d11", "label": "Direct3D 11（仅 Windows 构建）" },
+              { "value": "none", "label": "不使用（none）" }
+            ]
+          },
+          {
+            "key": "ppsspp_memstick_inserted",
+            "title": "记忆棒状态",
+            "defaultValue": "enabled",
+            "note": "是否已插入 Memory Stick（core option ppsspp_memstick_inserted）。默认已插入（enabled）；极少数游戏需要先「弹出再插入」记忆棒才会触发存档识别，可在游戏卡住时尝试。",
+            "choices": [
+              { "value": "enabled", "label": "已插入（enabled）" },
+              { "value": "disabled", "label": "未插入（disabled）" }
+            ]
+          },
+          {
+            "key": "ppsspp_enable_wlan",
+            "title": "启用 WLAN 联网",
+            "defaultValue": "disabled",
+            "note": "启用 PSP 无线网络模拟（core option ppsspp_enable_wlan）。该功能仍处于 Beta 阶段，部分游戏开启后反而会异常或崩溃，默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [61, 172]
+    },
+    {
+      "key": "sega32x",
+      "name": "Sega 32X",
+      "docFile": "Sega_32X.md",
+      "cores": ["picodrive"],
+      "defaultCore": "picodrive",
+      "defaultCoreNote": "PicoDrive 内置 32X BIOS 的 HLE 实现，无需安装 32X BIOS 文件即可运行 32X 游戏。",
+      "docNote": "EmulatorJS 文档 Sega 32X 无 BIOS 表；PicoDrive 在未提供 32X BIOS 时使用内置 HLE（高电平模拟）初始化 32X 主/从 SH-2。",
+      "bios": [],
+      "settings": {
+        "coreOptions": ["picodrive"]
+      },
+      "fkSystemIds": [19]
+    },
+    {
+      "key": "segaCD",
+      "name": "Sega CD",
+      "docFile": "Sega_CD.md",
+      "cores": ["genesis_plus_gx", "picodrive"],
+      "defaultCore": "genesis_plus_gx",
+      "coreNotes": {
+        "picodrive": "已修复 EmulatorJS issue #579（本地 2025-06-14 构建）；支持 MD-CD 镜像（cue/bin、iso、chd、m3u 等），与 genesis_plus_gx 共用区域 BIOS 文件名"
+      },
+      "docNote": "两个核心运行 MD-CD 均需 BIOS，但核心按光盘区域只加载对应的一个文件：美版 bios_CD_U.bin、欧版 bios_CD_E.bin、日版 bios_CD_J.bin（缺对应区域 BIOS 时核心报 Unable to open CD BIOS / Missing BIOS）。biosGroups 以 multi 组表达「至少安装/选择一个区域 BIOS」，可同时选择多个区域文件，启动时全部注入。",
+      "bios": [
+        { "file": "bios_CD_E.bin", "desc": "MegaCD EU BIOS - Required", "md5": "e66fa1dc5820d254611fdcdba0662372", "requirement": "unspecified", "region": "EU", "note": "欧版游戏必需（每个游戏只需对应区域的 1 个 BIOS；官方文档标 Required，由 biosGroups 的 multi 必选组约束至少安装一个）" },
+        { "file": "bios_CD_U.bin", "desc": "SegaCD US BIOS - Required", "md5": "2efd74e3232ff260e371b99f84024f7f", "requirement": "unspecified", "region": "US", "note": "美版/世界版游戏必需（每个游戏只需对应区域的 1 个 BIOS；官方文档标 Required，由 biosGroups 的 multi 必选组约束至少安装一个）" },
+        { "file": "bios_CD_J.bin", "desc": "MegaCD JP BIOS - Required", "md5": "278a9397d192149e84e820ac621a8edd", "requirement": "unspecified", "region": "JP", "note": "日版游戏必需（每个游戏只需对应区域的 1 个 BIOS；官方文档标 Required，由 biosGroups 的 multi 必选组约束至少安装一个）" }
+      ],
+      "settings": {
+        "biosGroups": [
+          {
+            "id": "region",
+            "type": "multi",
+            "title": "MD-CD 区域 BIOS",
+            "required": true,
+            "allowCustom": false,
+            "note": "按游戏区域选择/上传对应 BIOS（至少一个）：美版/世界版用 bios_CD_U.bin，欧版用 bios_CD_E.bin，日版用 bios_CD_J.bin。可同时勾选多个区域 BIOS：启动时会全部注入模拟器，核心按游戏区域自动加载对应文件；只玩单区域游戏时安装/勾选对应那一个即可。",
+            "items": ["bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"]
+          }
+        ],
+        "coreOptions": ["genesis_plus_gx", "picodrive"]
+      },
+      "fkSystemIds": [20]
+    },
+    {
+      "key": "segaGG",
+      "name": "Sega Game Gear",
+      "docFile": "Sega_Game_Gear.md",
+      "cores": ["genesis_plus_gx"],
+      "defaultCore": "genesis_plus_gx",
+      "bios": [
+        { "file": "bios.gg", "desc": "GameGear BIOS (bootrom) - Optional", "md5": "672e104c3be3a238301aceffc3b23fd6", "requirement": "optional" }
+      ],
+      "settings": {
+        "coreOptions": ["genesis_plus_gx"]
+      },
+      "fkSystemIds": [21]
+    },
+    {
+      "key": "segaMS",
+      "name": "Sega Master System",
+      "docFile": "Sega_Master_System.md",
+      "cores": ["smsplus", "genesis_plus_gx", "picodrive"],
+      "defaultCore": "smsplus",
+      "coreNotes": {
+        "picodrive": "已修复 EmulatorJS issue #579（本地 2025-06-14 构建）"
+      },
+      "bios": [
+        { "file": "bios_E.sms", "desc": "MasterSystem EU BIOS", "md5": "840481177270d5642a14ca71ee72844c", "requirement": "unspecified" },
+        { "file": "bios_U.sms", "desc": "MasterSystem US BIOS", "md5": "840481177270d5642a14ca71ee72844c", "requirement": "unspecified" },
+        { "file": "bios_J.sms", "desc": "MasterSystem JP BIOS", "md5": "24a519c53f67b00640d0048ef7089105", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": ["smsplus", "genesis_plus_gx", "picodrive"]
+      },
+      "fkSystemIds": [2]
+    },
+    {
+      "key": "segaMD",
+      "name": "Sega Mega Drive",
+      "docFile": "Sega_Mega_Drive.md",
+      "cores": ["genesis_plus_gx", "picodrive"],
+      "defaultCore": "genesis_plus_gx",
+      "coreNotes": {
+        "picodrive": "已修复 EmulatorJS issue #579（本地 2025-06-14 构建）；无 10MB ROM 上限且 >4MB 自动 SSF2 mapper，可运行 ★阿斯特堡的恶魔 等大容量 ROM（genesis_plus_gx 超过 10MB 时启动会自动切到本核心）"
+      },
+      "bios": [
+        { "file": "bios_MD.bin", "desc": "MegaDrive TMSS startup ROM", "md5": "45e298905a08f9cfb38fd504cd6dbc84", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": ["genesis_plus_gx", "picodrive"]
+      },
+      "fkSystemIds": [1, 203, 301]
+    },
+    {
+      "key": "segaSaturn",
+      "name": "Sega Saturn",
+      "docFile": "Sega_Saturn.md",
+      "cores": ["yabause"],
+      "defaultCore": "yabause",
+      "bios": [
+        { "file": "saturn_bios.bin", "desc": "Saturn BIOS", "md5": "af5828fdff51384f99b3c4926be27762", "requirement": "unspecified" }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "yabause_addon_cartridge",
+            "title": "扩展卡（Add-on Cartridge）",
+            "defaultValue": "none",
+            "note": "模拟插入 Saturn 扩展 RAM 卡（core option yabause_addon_cartridge）：很多游戏必须插入对应容量的 RAM 卡才能运行——Capcom 系格斗游戏（如《X 战警对街头霸王》《恶魔战士》《快打旋风 Zero 3》）需要 4MB RAM 卡，SNK 系游戏（如《拳皇'96/'97》《侍魂 3》《合金弹头》）通常使用 1MB RAM 卡；少数游戏插入后会改善性能。默认「不插入」与核心默认值一致；改动后需重新开始游戏生效。",
+            "choices": [
+              { "value": "none", "label": "不插入（none）" },
+              { "value": "1M_ram", "label": "1MB RAM 卡（1M_ram）" },
+              { "value": "4M_ram", "label": "4MB RAM 卡（4M_ram）" }
+            ]
+          },
+          {
+            "key": "yabause_force_hle_bios",
+            "title": "强制使用 HLE BIOS（需重启）",
+            "defaultValue": "disabled",
+            "note": "使用高层模拟（HLE）BIOS 而不加载真实 saturn_bios.bin（core option yabause_force_hle_bios）。官方说明不推荐，可能引入比解决的问题更多的问题，默认关闭（disabled）；仅在无法提供 BIOS 时尝试。改动后需重新开始游戏生效。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          },
+          {
+            "key": "yabause_multitap_port1",
+            "title": "端口 1 启用 6 人适配器",
+            "defaultValue": "disabled",
+            "note": "在手柄端口 1 启用 6Player Adaptor 多手柄分插（core option yabause_multitap_port1）；仅支持多人分插的游戏需要开启，默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          },
+          {
+            "key": "yabause_multitap_port2",
+            "title": "端口 2 启用 6 人适配器",
+            "defaultValue": "disabled",
+            "note": "在手柄端口 2 启用 6Player Adaptor 多手柄分插（core option yabause_multitap_port2）；仅支持多人分插的游戏需要开启，默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          },
+          {
+            "key": "yabause_frameskip",
+            "title": "跳帧",
+            "defaultValue": "disabled",
+            "note": "跳过部分帧以提升性能（core option yabause_frameskip），代价是画面可能卡顿不流畅；默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          },
+          {
+            "key": "yabause_numthreads",
+            "title": "渲染线程数（需重启）",
+            "defaultValue": "4",
+            "note": "渲染线程数量（core option yabause_numthreads），根据 CPU 调整可改善性能；核心默认 4。仅核心带多线程支持（HAVE_THREADS）的构建生效，改动后需重新开始游戏生效。",
+            "choices": [
+              { "value": "1", "label": "1" },
+              { "value": "2", "label": "2" },
+              { "value": "4", "label": "4（默认）" },
+              { "value": "8", "label": "8" },
+              { "value": "16", "label": "16" },
+              { "value": "32", "label": "32" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [22]
+    },
+    {
+      "key": "snes",
+      "name": "SNES",
+      "docFile": "SNES.md",
+      "cores": ["snes9x"],
+      "defaultCore": "snes9x",
+      "bios": [
+        {
+          "file": "BS-X.bin",
+          "desc": "BS-X - Sore wa Namae o Nusumareta Machi no Monogatari (Japan) (Rev 1) - Optional",
+          "md5": "fed4d8242cfbed61343d53d48432aced",
+          "requirement": "optional"
+        },
+        {
+          "file": "STBIOS.bin",
+          "desc": "Sufami Turbo (Japan) - Optional",
+          "md5": "d3a44ba7d42a74d3ac58cb9c14c6a5ca",
+          "requirement": "optional"
+        }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "snes9x_region",
+            "title": "主机区域",
+            "defaultValue": "auto",
+            "note": "指定模拟主机区域（core option snes9x_region）：NTSC 为 60Hz，PAL 为 50Hz；选错区域游戏会变快或变慢。默认 auto 自动识别游戏区域。",
+            "choices": [
+              { "value": "auto", "label": "自动（auto）" },
+              { "value": "ntsc", "label": "NTSC（60Hz）" },
+              { "value": "pal", "label": "PAL（50Hz）" }
+            ]
+          },
+          {
+            "key": "snes9x_overclock_superfx",
+            "title": "SuperFX 协处理器超频",
+            "defaultValue": "100%",
+            "note": "SuperFX 协处理器频率倍率（core option snes9x_overclock_superfx），可提升《星际火狐》《耀西岛》等 SuperFX 游戏的帧率，过高可能导致时序错误；默认 100%。低于 100% 可在低性能设备上改善速度。",
+            "choices": [
+              { "value": "50%", "label": "50%" },
+              { "value": "60%", "label": "60%" },
+              { "value": "70%", "label": "70%" },
+              { "value": "80%", "label": "80%" },
+              { "value": "90%", "label": "90%" },
+              { "value": "100%", "label": "100%（默认）" },
+              { "value": "150%", "label": "150%" },
+              { "value": "200%", "label": "200%" },
+              { "value": "250%", "label": "250%" },
+              { "value": "300%", "label": "300%" },
+              { "value": "350%", "label": "350%" },
+              { "value": "400%", "label": "400%" },
+              { "value": "450%", "label": "450%" },
+              { "value": "500%", "label": "500%" }
+            ]
+          },
+          {
+            "key": "snes9x_overclock_cycles",
+            "title": "减少卡顿（超频，不安全）",
+            "defaultValue": "disabled",
+            "note": "超频 SNES CPU 以减少掉帧/缩短读盘（core option snes9x_overclock_cycles），可能导致游戏崩溃；Light 适合缩短加载时间，Compatible 适合大多数掉帧游戏，Max 仅用于极少数游戏（如《宇宙巡航机 III》《R-Type 3》）；默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "light", "label": "Light（轻度）" },
+              { "value": "compatible", "label": "Compatible（兼容）" },
+              { "value": "max", "label": "Max（最大）" }
+            ]
+          },
+          {
+            "key": "snes9x_reduce_sprite_flicker",
+            "title": "减少精灵闪烁（不安全）",
+            "defaultValue": "disabled",
+            "note": "提高同屏可同时绘制的精灵数量以减少闪烁（core option snes9x_reduce_sprite_flicker），部分游戏画面可能异常；默认关闭（disabled）。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（disabled）" },
+              { "value": "enabled", "label": "开启（enabled）" }
+            ]
+          },
+          {
+            "key": "snes9x_block_invalid_vram_access",
+            "title": "阻止无效 VRAM 访问",
+            "defaultValue": "enabled",
+            "note": "部分自制游戏/ROM 改版需要关闭此项才能正常运行（core option snes9x_block_invalid_vram_access）；默认开启（enabled）。",
+            "choices": [
+              { "value": "enabled", "label": "开启（enabled，默认）" },
+              { "value": "disabled", "label": "关闭（disabled）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [4, 107, 108, 201, 202, 210]
+    },
+    {
+      "key": "vb",
+      "name": "Virtual Boy",
+      "docFile": "Virtual_Boy.md",
+      "cores": ["beetle_vb"],
+      "defaultCore": "beetle_vb",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "vb_3dmode",
+            "title": "3D 显示模式",
+            "defaultValue": "anaglyph",
+            "note": "选择 3D 画面的显示方式（core option vb_3dmode）：Anaglyph 配合红蓝双色立体眼镜（默认）；CyberScope 用于专用 CyberScope 3D 设备；side-by-side 左右分屏；VLI / HLI 分别为垂直/水平隔行交替左右眼画面。",
+            "choices": [
+              { "value": "anaglyph", "label": "Anaglyph（红蓝立体，默认）" },
+              { "value": "cyberscope", "label": "CyberScope" },
+              { "value": "side-by-side", "label": "并排分屏（side-by-side）" },
+              { "value": "vli", "label": "垂直隔行（VLI）" },
+              { "value": "hli", "label": "水平隔行（HLI）" }
+            ]
+          },
+          {
+            "key": "vb_cpu_emulation",
+            "title": "CPU 模拟精度（需重启）",
+            "defaultValue": "fast",
+            "note": "在速度与精度之间取舍（core option vb_cpu_emulation）；默认 fast（快速），若遇到异常可尝试 accurate（更准确但更慢）。改动后需重新开始游戏生效。",
+            "choices": [
+              { "value": "accurate", "label": "准确（accurate，较慢）" },
+              { "value": "fast", "label": "快速（fast，默认）" }
+            ]
+          },
+          {
+            "key": "vb_color_mode",
+            "title": "调色板",
+            "defaultValue": "black & red",
+            "note": "Virtual Boy 单色画面使用的配色方案（core option vb_color_mode）；默认「black & red（黑红）」。",
+            "choices": [
+              { "value": "black & red", "label": "黑红（默认）" },
+              { "value": "black & white", "label": "黑白" },
+              { "value": "black & blue", "label": "黑蓝" },
+              { "value": "black & cyan", "label": "黑青" },
+              { "value": "black & electric cyan", "label": "黑电青" },
+              { "value": "black & green", "label": "黑绿" },
+              { "value": "black & magenta", "label": "黑品红" },
+              { "value": "black & yellow", "label": "黑黄" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [11]
+    }
+  ]
+}

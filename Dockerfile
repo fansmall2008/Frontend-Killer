@@ -76,11 +76,10 @@ COPY --from=builder /build/target/webGamelistOper-2.0.0.jar app.jar
 COPY rules/export/ /app/default-rules/export/
 COPY rules/import/ /app/default-rules/import/
 
-# Copy seed data (released to /data on first run by entrypoint)
-# NOTE: placed in /app/seed-data (not /app/data) because /app/data is a symlink to /data (see below)
-COPY data/ /app/seed-data/
-
-# Copy rules directory (custom templates, overrides seed rules)
+# Copy rules into seed-data: entrypoint reads rules/translation-config.json from here.
+# NOTE: placed in /app/seed-data (not /app/data) because /app/data is a symlink to /data (see below).
+# data/ is intentionally NOT copied: the default theme is restored from classpath by the app,
+# and BIOS / EmulatorJS cores must never be baked into the image.
 COPY rules/ /app/seed-data/rules/
 
 # Copy entrypoint script
@@ -89,7 +88,7 @@ RUN chmod +x /entrypoint.sh
 
 # Create persistent directories, then link the app's relative paths (./data, ./logs)
 # to the persistent /data volume so data survives container recreation (unRAID/Docker updates)
-RUN mkdir -p /data/logs /data/database /data/backup /data/input /data/output /data/rules/export /data/rules/import /data/scraper/system /data/scraper/games /data/themes /data/roms2 /data/roms3 /data/bios \
+RUN mkdir -p /data/logs /data/database /data/backup /data/input /data/output /data/rules/export /data/rules/import /data/scraper/system /data/scraper/games /data/themes /data/roms2 /data/roms3 /data/bios /data/webplayer/cores \
     /data/rom-db/metadat/generated /data/rom-db/rdb /data/tools \
     && ln -sfn /data /app/data \
     && ln -sfn /data/logs /app/logs

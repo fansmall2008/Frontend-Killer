@@ -4,6 +4,12 @@
 fnos/frontend-killer/cmd/* text eol=lf
 entrypoint.sh text eol=lf
 
+# Docker build files must keep LF so RUN line continuations never break.
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+.dockerignore text eol=lf
+docker-compose*.yml text eol=lf
+
 # Windows launchers keep their native line endings.
 *.bat text eol=crlf
 *.cmd text eol=crlf
