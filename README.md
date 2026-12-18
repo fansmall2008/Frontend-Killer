@@ -19,6 +19,23 @@
 - **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 29 of 31 systems, BIOS profile groups, and BIOS/core status checks
 - **Compatibility fixes**: MAME-family core load-failure detection (avoids being trapped in the RetroArch menu), ZIP entries with GBK filenames on Chinese Windows, and more
 
+<details>
+<summary><b>Supported systems (31)</b> — grouped by vendor; cores &amp; BIOS are player-supplied</summary>
+
+| Vendor / Lineage | Systems |
+|---|---|
+| Atari | Atari 2600, Atari 5200, Atari 7800, Atari Jaguar, Atari Lynx |
+| Commodore | Commodore 64, Commodore 128, Commodore Amiga, Commodore PET, Commodore Plus/4, Commodore VIC-20 |
+| Arcade | Arcade, MAME |
+| Nintendo | NES / Famicom, SNES, Nintendo 64, Nintendo GameBoy, Nintendo GameBoy Advance, Nintendo DS, 3DS, Virtual Boy |
+| Sega | Sega Master System, Sega Mega Drive, Sega Game Gear, Sega CD, Sega 32X, Sega Saturn |
+| Sony | PlayStation, Playstation Portable (PSP) |
+| Other | 3DO, ColecoVision |
+
+Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD); others need no BIOS at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy). A platform becomes playable in Game Mode once its scraper system in Curator Mode is bound to one of these systems.
+
+</details>
+
 ### 🩺 Runtime & environment
 
 - **Runtime form detection**: automatic (or manual) detection of EXE / Docker / JAR deployments, shown on the About page with a diagnostics JSON export and in the startup banner
@@ -221,6 +238,20 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 - **Runtime & environment diagnostics**: automatic EXE / Docker / JAR form detection, real execution checks for external tools (`chdman` / `ffmpeg` / `wit`) and one-click environment pre-check
 - Multi-language support (Chinese, English, Japanese)
 
+### Game Mode — Supported Systems (31)
+
+| Vendor / Lineage | Systems |
+|---|---|
+| Atari | Atari 2600, Atari 5200, Atari 7800, Atari Jaguar, Atari Lynx |
+| Commodore | Commodore 64, Commodore 128, Commodore Amiga, Commodore PET, Commodore Plus/4, Commodore VIC-20 |
+| Arcade | Arcade, MAME |
+| Nintendo | NES / Famicom, SNES, Nintendo 64, Nintendo GameBoy, Nintendo GameBoy Advance, Nintendo DS, 3DS, Virtual Boy |
+| Sega | Sega Master System, Sega Mega Drive, Sega Game Gear, Sega CD, Sega 32X, Sega Saturn |
+| Sony | PlayStation, Playstation Portable (PSP) |
+| Other | 3DO, ColecoVision |
+
+> Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD); others need none at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy). Cores and BIOS are not bundled — import your own via Game Mode → System Settings. A platform becomes playable once its scraper system in Curator Mode is bound to one of these systems.
+
 ### Tech Stack
 - Java 17 + Spring Boot 3.2.x
 - H2 Database (embedded)
@@ -318,6 +349,20 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 - **运行时与环境诊断**：自动识别 EXE / Docker / JAR 运行形态，实际执行验证外部工具（`chdman` / `ffmpeg` / `wit`），一键环境预检
 - 多语言支持（中文、英文、日文）
 
+### 游戏模式支持的机种（31 个）
+
+| 厂商 / 系谱 | 机种 |
+|---|---|
+| Atari | Atari 2600、Atari 5200、Atari 7800、Atari Jaguar、Atari Lynx |
+| Commodore | Commodore 64、Commodore 128、Commodore Amiga、Commodore PET、Commodore Plus/4、Commodore VIC-20 |
+| 街机 | Arcade、MAME |
+| 任天堂 | NES / Famicom、SNES、Nintendo 64、Nintendo GameBoy、Nintendo GameBoy Advance、Nintendo DS、3DS、Virtual Boy |
+| 世嘉 | Sega Master System、Sega Mega Drive、Sega Game Gear、Sega CD、Sega 32X、Sega Saturn |
+| 索尼 | PlayStation、Playstation Portable (PSP) |
+| 其他 | 3DO、ColecoVision |
+
+> 部分机种（如 NES、PlayStation、Sega CD）需要 BIOS 才能启动；另一些机种（如 Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy）完全不需要 BIOS。核心与 BIOS 不随包提供，请在「游戏模式 → 系统设置」中自行导入；平台在整理模式绑定到上述刮削系统后即可在游戏模式中设为可游玩。
+
 ### 技术栈
 - Java 17 + Spring Boot 3.2.x
 - H2 数据库（嵌入式）
@@ -414,6 +459,20 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 - バックグラウンドタスク管理と進捗追跡
 - **ランタイムと環境診断**：EXE / Docker / JAR 形態の自動検出、外部ツール（`chdman` / `ffmpeg` / `wit`）の実実行による検証、ワンクリック環境プリチェック
 - 多言語サポート（中国語、英語、日本語）
+
+### ゲームモード対応機種（31 機種）
+
+| メーカー／系譜 | 機種 |
+|---|---|
+| Atari | Atari 2600、Atari 5200、Atari 7800、Atari Jaguar、Atari Lynx |
+| Commodore | Commodore 64、Commodore 128、Commodore Amiga、Commodore PET、Commodore Plus/4、Commodore VIC-20 |
+| アーケード | Arcade、MAME |
+| 任天堂 | NES / Famicom、SNES、Nintendo 64、Nintendo GameBoy、Nintendo GameBoy Advance、Nintendo DS、3DS、Virtual Boy |
+| セガ | Sega Master System、Sega Mega Drive、Sega Game Gear、Sega CD、Sega 32X、Sega Saturn |
+| ソニー | PlayStation、Playstation Portable (PSP) |
+| その他 | 3DO、ColecoVision |
+
+> 一部の機種（NES、PlayStation、Sega CD など）は BIOS が必要です；Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy などは BIOS 不要です。コアと BIOS は同梱されていません——「ゲームモード → システム設定」からご自身でインポートしてください。整理モードでプラットフォームをこれらのスクレイピングシステムにバインドすると、ゲームモードでプレイ可能に設定できます。
 
 ### 技術スタック
 - Java 17 + Spring Boot 3.2.x
