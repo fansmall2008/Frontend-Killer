@@ -634,7 +634,7 @@
         
         // 返回平台管理页面
         function goBack() {
-            window.location.href = '/platform-management';
+            window.location.href = '/curator/platform-management';
         }
         
         // 获取平台信息
@@ -1353,7 +1353,7 @@
         function openGameEditPage(gameId) {
             // 保存当前搜索状态到 sessionStorage，以便返回时恢复
             saveSearchState();
-            window.location.href = '/game-edit?id=' + gameId + '&platformId=' + (platformId || '');
+            window.location.href = '/curator/game-edit?id=' + gameId + '&platformId=' + (platformId || '');
         }
         
         // 保存搜索状态到 sessionStorage

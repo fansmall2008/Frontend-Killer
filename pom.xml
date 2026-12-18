@@ -6,7 +6,7 @@
 
     <groupId>com.gamelist</groupId>
     <artifactId>webGamelistOper</artifactId>
-    <version>1.4.1</version>
+    <version>2.0.0</version>
 
     <parent>
         <groupId>org.springframework.boot</groupId>
@@ -139,6 +139,8 @@
                     <archive>
                         <manifest>
                             <mainClass>com.gamelist.Application</mainClass>
+                            <!-- 写入 Implementation-Version，供 /api/system/instance 读取 -->
+                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
                         </manifest>
                     </archive>
                 </configuration>

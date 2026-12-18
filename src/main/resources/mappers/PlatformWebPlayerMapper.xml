@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.PlatformWebPlayerMapper">
+
+    <resultMap id="PlatformWebPlayerResultMap" type="com.gamelist.model.PlatformWebPlayer">
+        <id column="platform_id" property="platformId"/>
+        <result column="enabled" property="enabled"/>
+        <result column="core" property="core"/>
+        <result column="bios_mode" property="biosMode"/>
+        <result column="bios_files" property="biosFiles"/>
+        <result column="display_mode" property="displayMode"/>
+        <result column="options" property="options"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectByPlatformId" resultMap="PlatformWebPlayerResultMap">
+        SELECT * FROM platform_web_player WHERE platform_id = #{platformId}
+    </select>
+
+    <select id="selectAll" resultMap="PlatformWebPlayerResultMap">
+        SELECT * FROM platform_web_player ORDER BY platform_id
+    </select>
+
+    <insert id="upsert" parameterType="com.gamelist.model.PlatformWebPlayer">
+        MERGE INTO platform_web_player
+            (platform_id, enabled, core, bios_mode, bios_files, display_mode, options, updated_at)
+        KEY (platform_id)
+        VALUES (#{platformId}, #{enabled}, #{core}, #{biosMode}, #{biosFiles}, #{displayMode}, #{options}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteByPlatformId">
+        DELETE FROM platform_web_player WHERE platform_id = #{platformId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,278 @@
+/* ============================================
+   根路径模式选择页（/）
+   ============================================ */
+.mode-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-base);
+}
+
+.mode-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+}
+
+.mode-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.mode-brand-logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    color: #fff;
+    background: var(--gradient-hero);
+    box-shadow: 0 0 18px var(--accent-primary-glow);
+}
+
+.mode-brand-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: var(--text-primary);
+}
+
+.mode-brand-sub {
+    font-family: var(--font-pixel);
+    font-size: 7px;
+    letter-spacing: 1px;
+    color: var(--text-tertiary);
+}
+
+.mode-theme-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 16px;
+    transition: var(--transition);
+}
+
+.mode-theme-btn:hover {
+    border-color: var(--border-accent);
+    background: var(--bg-elevated);
+}
+
+.mode-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 32px 48px;
+}
+
+.mode-hero {
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.mode-hero-title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 34px;
+    letter-spacing: 4px;
+    background: var(--gradient-hero);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: modeShine 6s linear infinite;
+}
+
+.mode-hero-sub {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    letter-spacing: 1px;
+}
+
+@keyframes modeShine {
+    to { background-position: 200% center; }
+}
+
+.mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(240px, 300px));
+    gap: 24px;
+    width: 100%;
+    max-width: 1020px;
+    justify-content: center;
+}
+
+@media (max-width: 860px) {
+    .mode-grid {
+        grid-template-columns: minmax(240px, 420px);
+    }
+}
+
+.mode-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 288px;
+    padding: 26px 24px 22px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+.mode-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--card-accent, var(--gradient-hero));
+    opacity: .85;
+}
+
+.mode-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 85% 0%, var(--card-glow, transparent) 0%, transparent 55%);
+    pointer-events: none;
+}
+
+.mode-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--card-border, var(--border-accent));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+}
+
+.mode-card-curator {
+    --card-accent: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
+    --card-accent-color: var(--accent-primary);
+    --card-border: var(--border-accent);
+    --card-glow: var(--accent-primary-glow);
+}
+
+.mode-card-gamemode {
+    --card-accent: linear-gradient(90deg, var(--accent-secondary), var(--accent-success));
+    --card-accent-color: var(--accent-secondary);
+    --card-border: rgba(6, 182, 212, .5);
+    --card-glow: var(--accent-secondary-glow);
+}
+
+.mode-card-bigscreen {
+    --card-accent: linear-gradient(90deg, var(--accent-retro-pink), var(--accent-retro-yellow));
+    --card-accent-color: var(--accent-retro-pink);
+    --card-border: rgba(255, 107, 157, .4);
+    --card-glow: rgba(255, 107, 157, .12);
+}
+
+.mode-card-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    margin-bottom: 16px;
+}
+
+.mode-card-en {
+    font-family: var(--font-pixel);
+    font-size: 8px;
+    letter-spacing: 1.5px;
+    color: var(--text-tertiary);
+    margin-bottom: 6px;
+}
+
+.mode-card-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+}
+
+.mode-card-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 18px;
+}
+
+.mode-card-foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+}
+
+.mode-enter {
+    color: var(--card-accent-color, var(--accent-primary));
+    letter-spacing: 1px;
+}
+
+.mode-arrow {
+    color: var(--card-accent-color, var(--accent-primary));
+    transition: transform var(--transition);
+}
+
+.mode-card:hover .mode-arrow {
+    transform: translateX(4px);
+}
+
+.mode-pill {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-overlay);
+    border: 1px solid var(--border-default);
+    font-family: var(--font-pixel);
+    font-size: 7px;
+    color: var(--text-tertiary);
+    letter-spacing: 1px;
+}
+
+.mode-card-disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.mode-card-disabled:hover {
+    transform: none;
+    border-color: var(--border-default);
+    box-shadow: none;
+}
+
+.mode-card-disabled .mode-enter {
+    color: var(--text-tertiary);
+    letter-spacing: 2px;
+}
+
+.mode-footer {
+    text-align: center;
+    padding: 16px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+}

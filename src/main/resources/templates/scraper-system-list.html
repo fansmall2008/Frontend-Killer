@@ -240,11 +240,11 @@
         }
 
         function addSystem() {
-            window.location.href = '/scraper-system-edit';
+            window.location.href = '/curator/scraper-system-edit';
         }
 
         function editSystem(id) {
-            window.location.href = '/scraper-system-edit?id=' + id;
+            window.location.href = '/curator/scraper-system-edit?id=' + id;
         }
 
         function openDeleteModal(id, name) {
@@ -349,7 +349,7 @@
                 .then(data => {
                     if (!data.hasUserCredentials) {
                         const statusDiv = document.getElementById('status-message');
-                        statusDiv.innerHTML = I18n.t('cred_guest_mode_hint', '提示：您正在使用游客模式。如需更高请求限额，请在<a href="/system-settings" class="status-link">系统设置</a>中配置ScreenScraper账号。');
+                        statusDiv.innerHTML = I18n.t('cred_guest_mode_hint', '提示：您正在使用游客模式。如需更高请求限额，请在<a href="/curator/system-settings" class="status-link">系统设置</a>中配置ScreenScraper账号。');
                         statusDiv.className = 'status-message status-error';
                         statusDiv.style.display = 'block';
                     }

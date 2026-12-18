@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend-Killer · Game Mode</title>
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
+    <link rel="stylesheet" th:href="@{/css/gamemode-play.css}">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    <script th:src="@{/js/i18n.js}"></script>
+</head>
+<body class="gmp-page" data-display="fullscreen">
+    <div class="gmp-shell" id="gmpShell">
+        <!-- ====== 顶栏：返回游戏库 + 游戏名/平台/核心徽标 + 全屏/主题 ====== -->
+        <header class="gmp-topbar">
+            <div class="gmp-topbar-left">
+                <a class="gmp-back" href="/gamemode#/games">← <span data-i18n="gm_play_back">返回游戏库</span></a>
+                <div class="gmp-headinfo">
+                    <span class="gmp-game-name" id="gmpGameName"></span>
+                    <span class="gmp-chip" id="gmpPlatformChip" style="display:none"></span>
+                    <span class="gmp-chip gmp-chip-core" id="gmpCoreChip" style="display:none"></span>
+                </div>
+            </div>
+            <div class="gmp-topbar-actions">
+                <button type="button" class="gmp-tool-btn" id="gmpFullscreenBtn"
+                        data-i18n-title="gm_play_fullscreen" title="全屏">⛶</button>
+                <button type="button" class="gmp-tool-btn" onclick="toggleTheme()" title="Toggle Theme">
+                    <span id="themeIcon">☀️</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- ====== 启动警告（可选 BIOS 缺失 / 未验证等，非阻塞） ====== -->
+        <div class="gmp-warnings" id="gmpWarnings" style="display:none"></div>
+
+        <!-- ====== 舞台：EmulatorJS 容器 + 加载提示 + 启动失败面板 ====== -->
+        <main class="gmp-stage" id="gmpStage">
+            <!-- EmulatorJS 会在此元素上添加 ejs_parent 类并注入界面 -->
+            <div id="gmEjsPlayer" class="gmp-player"></div>
+
+            <!-- 自定义加载提示（非阻塞，EmulatorJS 自身进度/错误文本仍可见） -->
+            <div class="gmp-loading" id="gmpLoading">
+                <span class="gmp-spinner" aria-hidden="true"></span>
+                <span class="gmp-loading-text" data-i18n="gm_play_loading_game">正在准备启动游戏...</span>
+            </div>
+
+            <!-- 启动失败面板（由 launch 接口错误码或运行时缺失触发） -->
+            <div class="gmp-error" id="gmpError" style="display:none">
+                <div class="gmp-error-card">
+                    <div class="gmp-error-icon" id="gmpErrorIcon">⚠️</div>
+                    <div class="gmp-error-title" id="gmpErrorTitle"></div>
+                    <div class="gmp-error-hint" id="gmpErrorHint"></div>
+                    <div class="gmp-error-detail" id="gmpErrorDetail"></div>
+                    <div class="gmp-error-actions">
+                        <button type="button" class="gmp-btn gmp-btn-primary" id="gmpErrRetry" data-i18n="gm_retry">重试</button>
+                        <a class="gmp-btn gmp-btn-primary" id="gmpErrPlatforms" href="/gamemode#/platforms"
+                           style="display:none" data-i18n="gm_play_go_platforms">前往选择平台</a>
+                        <a class="gmp-btn gmp-btn-primary" id="gmpErrSettings" href="/gamemode#/settings"
+                           style="display:none" data-i18n="gm_play_go_settings">前往系统设置</a>
+                        <a class="gmp-btn" href="/gamemode#/games" data-i18n="gm_play_back">返回游戏库</a>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script th:inline="javascript">
+        window.GM_GAME_ID = [[${gameId}]];
+    </script>
+    <script th:src="@{/js/sound-engine.js}"></script>
+    <script th:src="@{/js/theme-manager.js}"></script>
+    <script th:src="@{/js/gamemode-play.js}"></script>
+</body>
+</html>

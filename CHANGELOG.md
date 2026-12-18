@@ -1,6 +1,47 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-12-18
+
+> 2.0.0 正式版：新增「游戏模式」——在浏览器中直接运行游戏（内置 EmulatorJS 4.2.3 运行时，**不随软件分发任何核心（core）与 BIOS 文件**，均由玩家自备，本软件提供自动识别、规范命名与导入服务）；同时带来模式选择页与 `/curator/*` 路由迁移、游戏/平台/系统三层设置链路、31 机种目录与核心选项、BIOS 导入与状态检测、运行形态识别与环境预检、游戏卡片悬停预览与媒体 Range 支持等 1.5–1.9 的连续开发成果。
+
+### Added
+- **游戏库卡片悬停预览**：游戏模式「游戏库」的游戏卡片（`.gm-game-card`）支持鼠标悬停弹出预览框（延迟 300ms，固定在卡片右侧，空间不足自动翻转到左侧并夹取到视口内，`pointer-events: none` 不阻挡操作；移出卡片、滚动、触摸、窗口失焦、点击或 ESC 即隐藏并释放视频资源）。媒体按优先级回退：**视频**（`video` / `videoNormalized`，静音循环自动播放，加载失败回退封面）→ **游戏封面**（`box2d` / `steamgrid` / `boxFront` 等，失败再尝试 `/api/media/icon?field=auto`）→ **系统图标**（`/scraper/system/{scraperSystemId}/wor/icon/icon.png`，失败转 `.svg`，仍失败显示 🎮 占位）；下方展示游戏名（优先译名，原名作副标题）、游戏类型 / 发行日期 / 游玩人数 / 开发商 / 发行商 / 评分（有值才显示）与游戏描述（4 行截断，空则显示「暂无游戏描述」，描述中字面 `\n` 还原为换行），三语语言包新增 8 个 `gm_hover_*` 键。
+- **媒体预览视频 Range 支持**：`GET /api/media/view` 新增 `Range` 请求头解析，返回 `206 Partial Content`（`Content-Range` / `Accept-Ranges: bytes` / `Content-Length`，支持 `bytes=start-end`、`bytes=start-`、`bytes=-suffix`），越界或非法范围返回 `416` 与 `Content-Range: bytes */总长度`；完整请求返回 `200` 并带 `Accept-Ranges: bytes`。修复浏览器播放、循环或拖动预览视频时因无法分段读取导致 moov 位于文件末尾的 mp4 无法起播的问题。
+- **网页运行设置三层链路（游戏设置 > 平台设置 > 系统设置 > 内置默认）**：`init.sql` 新增 `system_web_player`、`game_web_player` 表并将 `platform_web_player` 的 `core` / `display_mode` / `bios_mode` 等覆盖列改为可空（NULL 表示继承上级）；新增 `WebPlayerSettingsResolver` 做三级解析（核心须在该机种允许列表内，无效则跳过并告警；BIOS 模式与文件成对继承；options 逐键合并；输出 `own` / `inherited` / `effective` / `sources` / `warnings`），`WebPlayerSettingsMigration` 在启动时对旧数据做一次性归一化（标记 `webplayer_tiers_v1`），`GameLaunchServiceImpl` 启动游戏时接入三级解析结果。
+- **三级设置接口**：`GameModeController` 新增 `GET /api/gamemode/settings/systems`、`GET/PUT/DELETE /api/gamemode/settings/systems/{systemKey}`、`GET/PUT/DELETE /api/gamemode/settings/games/{gameId}` 与 `GET /api/gamemode/settings/games/overrides?platformId=`；平台/系统/游戏保存均只写本层覆盖值（`null`/空串清除继承），全部清空时系统/游戏删除行、平台保留启用状态。
+- **游戏模式三层设置界面**：侧边栏「游戏设置」页改为「系统设置」页（左侧全部支持机种列表 + 右侧统一表单，含继承提示、生效核心/合并选项预览与来源标签）；游戏卡片「开始游戏」按钮收窄并新增齿轮按钮打开「游戏设置」弹窗，存在独立设置的游戏显示「已自定义」徽标；游戏库右上角按钮改为「平台设置」并打开平台设置弹窗（保留平台启用与所属目录）；平台设置/游戏设置弹窗复用同一套三级表单（跟随上级选项、核心选项、schema / 旧版 BIOS、高级选项 JSON、保存与重置）；播放页启动失败提示与链接文案同步改为「系统设置」语义；补充三语语言包键，并修正 `gamemode.js` / `gamemode-play.js` 判断 `window.I18n` 导致动态文案未走翻译的问题。
+- **运行形态识别（M1）**：新增 `InstanceInfoService`，按 `jpackage.app-path` → `FK_DEPLOYMENT` → `/.dockerenv`/cgroup → 兜底 JAR 的顺序自动判断当前是 Windows EXE、Docker 还是普通 JAR；官方 `Dockerfile` / `Dockerfile.cn` 显式写入 `ENV FK_DEPLOYMENT=docker`，第三方镜像仍由容器标识兜底。
+- `GET /api/system/instance` 返回生效形态、自动检测值与依据、版本、OS/Java、数据目录、启动时间和端口；`POST /api/system/instance/override` 支持手动指定运行形态（auto/exe/docker/jar，保存在 `system_settings.instance.form.override`）；`GET /api/system/instance/diagnostics` 下载脱敏诊断 JSON（含平台/游戏计数，不含账号密码）。
+- 关于页新增「运行环境」只读区块，展示形态徽章、识别来源、应用版本、操作系统、Java、数据目录、启动时间，并提供「导出诊断信息」；系统设置页新增「运行环境」区块，可手动覆盖运行形态。应用版本从 jar 清单 `Implementation-Version` 读取（`maven-jar-plugin` 已开启）。
+- 启动完成时打印运行形态横幅（形态、来源、系统、数据目录、访问地址；Docker 下额外提示 `/data` 持久化）。
+- `start.bat` 启动前检测端口占用：8080 被占（如 Steam 调试端口）时依次顺延 8081-8085，并打印实际访问地址。
+- **设置预检（M2）**：新增统一工具探测内核 `ToolSpec` / `ToolLocator` / `ToolCatalog`，chdman / ffmpeg / wit 三个工具类不再各自复制约 150 行定位、试跑与版本解析代码，统一遵循五级定位（界面设置 → 配置文件 → 环境变量 → PATH → 程序目录）并在定位后空跑一次（5 秒超时）判定可用性。
+- `POST /api/system/tools/validate` 对提交的工具路径做隔离试跑（不写库、不污染运行缓存），返回可用性、版本与失败原因；`GET /api/system/tools/health` 返回三工具状态与九个运行目录（data / rules / 导入模板 / 导出规则 / roms / output / variants / tools / data/tools）的存在性、可读写与剩余空间，缺失目录仅报告不自动创建。
+- 体检中的 `tools` / `data/tools` 标记为**可选**：它们是外部工具的候选放置位置（任选其一，都不建也可以），未创建时状态显示「可选」并提示“放入工具可被自动发现”，不再报异常。
+- 工具箱「外部工具」保存按钮改为「保存并检测」：非空路径先试跑，**跑不起来直接拒绝保存**（HTTP 400 + `rejected` 逐项原因）；留空仍表示回到自动探测。
+- 系统设置页新增「环境预检」区块：一键体检外部工具与运行目录，结果区分正常/异常并标注原因（目录不存在、不可读写、剩余空间不足 1GB、路径含非 ASCII 字符）；只读、不落库。
+- **EmulatorJS 系统与 BIOS 种子（阶段二）**：新增 `src/main/resources/data/webplayer-systems.json`，按 EmulatorJS 官方系统文档收录全部 31 个机种（18 个带 BIOS 表 + 13 个无 BIOS 机种：Arcade、Atari 2600、Atari 5200、Atari Jaguar、Commodore PET/Plus4/VIC20、MAME 2003、Nintendo 3DS、Nintendo 64、PSP、Sega 32X、Virtual Boy），共 69 条 BIOS 条目（MD5、必需/可选/条件/未标注、区域、限定核心、同哈希多规范名、无 MD5 文件名匹配等）；仅依据官方文档整理，**不内置任何 EmulatorJS 核心与 BIOS 文件**。
+- **游戏模式数据层**：`init.sql` 新增 `platform_web_player` 表（平台级网页运行设置：`enabled` / `core` / `bios_mode` / `bios_files` / `display_mode` / `options`），配套实体、MyBatis Mapper 与 `WebPlayerCatalogService`；存量数据库启动时经幂等 DDL 自动补建此表。
+- **BIOS 导入服务（`BiosService`）**：支持 ZIP 压缩包与文件夹多文件（multipart）上传，遍历压缩包/文件夹中每个文件识别后**按机种分文件夹写入 `data/bios/{systemKey}/{规范文件名}`**（根目录默认 `./data/bios`，可用 `BIOS_PATH` 覆盖，Docker 为 `/data/bios`；共享 BIOS 写入多个机种文件夹；旧版根目录扁平文件继续兼容识别）；识别分层：**MD5 → 规范文件名/别名（忽略大小写）→ 归一化命名（全角转半角+小写、去分隔符、剥离 `(1)`/`[2]`/`copy`/`副本` 后缀）→ 正则提取命名（括号片段/相邻词段，仅唯一命中才采用，避免歧义误配）**，MD5 优先级最高并可纠正错名；**采用「软 MD5」：MD5 与官方文档不一致（如自定义/汉化 BIOS）仍按识别结果写入并标记 `hashMatch=false`，不拦截使用**；自动跳过 `__MACOSX`、`.DS_Store`、`Thumbs.db`、空文件等无效条目，限制单文件 512MB / ZIP 条目 2000 / 总解压 2GB；返回逐文件导入报告（已写入/已替换/未变化/未识别/跳过/错误，目标路径均带机种前缀如 `psx/scph1001.bin`，含 `md5MatchedCount` / `filenameMatchedCount` / `normalizedMatchedCount` / `regexMatchedCount` / `hashMismatchCount` 统计与逐项 `matchMethod`（`md5` / `filename` / `filename-normalized` / `filename-regex`）/ `hashMatch` / `canonicalFiles`）。
+- **BIOS 状态检测**：`GET /api/gamemode/bios/status` 与 `/api/gamemode/bios/status/{systemKey}` 按机种汇总已安装文件、缺失必需 BIOS、满足数与告警；机种条目优先读取 `data/bios/{systemKey}/` 内文件（旧版根目录扁平文件兼容回退），已安装文件清单新增 `path`（相对路径）与可选 `systemKey`，顶层新增 `biosLayout=system-folders`；**采用「文件存在即已安装」的软校验语义：`verification` 分为 `verified`（存在且 MD5 与官方文档一致）/ `unverified`（存在但 MD5 不一致，可能为自定义/汉化或其它版本，仅告警不拦截）/ `unchecked`（存在但官方文档未提供 MD5）/ `manual`（手动精确指定导入，不验证 MD5，不产生哈希不一致告警）/ `missing`；已安装文件总览另区分 `misnamed`（非规范名但 MD5 命中）与 `unrecognized`；告警新增非拦截的 `BIOS_HASH_MISMATCH`，`MISSING_REQUIRED_BIOS` 仅在文件缺失时触发**，无 BIOS 机种单独标注。
+- **BIOS 按平台精确指定导入线路（手动指定，仅检查扩展名）**：新增 `POST /api/gamemode/bios/assign`（multipart：`systemKey` + `targetFile` + `file`），将文件按所选机种 BIOS 表中的指定规范条目写入 `data/bios/{systemKey}/{规范文件名}`；不匹配 MD5/文件名，仅校验上传文件扩展名属于该机种 BIOS 表（规范名 + 别名）允许的扩展名集合（如 psx 仅 `.bin`，amiga 含 `.a500/.a600/.a1200/.a4000/.cdtv/.cd32/.ext/.rom`），不合规返回 400；不做 MD5 验证（`validation=extension-only`），报告含 `targetPath` / `sourceExtension`；入库文件状态标记 `verification=manual`（手动指定、未验证），不产生 `BIOS_HASH_MISMATCH` 告警、不拦截，并在平台设置中作为可选 BIOS 正常出现；手动标记以「机种/规范文件名→MD5」存于 `data/bios/.manual-bios.properties`，文件内容变化或被自动导入线路替换后自动失效；状态接口新增 `manualCount` / `manualEntryCount`。
+- **平台游戏设置服务（`GameModeSettingsService`）**：平台级网页运行设置的读取、保存、重置与校验（核心、显示模式、BIOS 模式 auto/manual、手动 BIOS 清单须属于该机种且文件已安装——按「存在即已安装」判定，未验证 BIOS 可正常选择，仅缺失文件拦截报错，平台告警透传 `BIOS_HASH_MISMATCH`、核心选项 JSON 对象），自动计算可用/生效 BIOS 清单，并给出 `UNSUPPORTED_SYSTEM`、`CORE_INVALID`、`BIOS_SELECTION_MISSING` 等告警。
+- **游戏模式接口（`GameModeController`，`/api/gamemode`）**：系统目录（`GET /systems`）、BIOS 状态、BIOS 批量上传（`POST /bios/upload`，兼容 `files[]` / `file` / `zip` 字段）、BIOS 按平台精确指定导入（`POST /bios/assign`）、平台设置列表/详情/保存/重置（`/settings/platforms`）全部端点；新增 `/bios/**` 静态文件访问映射（支持 `/bios/{systemKey}/{file}` 子目录路径）。
+- 上传大小上限由 10MB 提升为单文件 512MB / 单请求 1GB；`Dockerfile`、`Dockerfile.cn`、`entrypoint.sh` 新增 `/data/bios` 目录创建与权限设置。
+
+### Changed
+- **模式化路由迁移（阶段一）**：根路径 `/` 改为模式选择页（整理模式 / 游戏模式 / 大屏幕模式占位卡片）；整理模式全部页面迁至 `/curator/*`（原根路径仪表盘改为 `/curator`）；新增 `/gamemode` 游戏模式（游戏库 / 系统设置 / 开始游戏）；侧边栏新增「切换模式」入口返回 `/`；同步修正各页面硬编码跳转、语言包内链、首页导引选择器，并将 `i18n.js` 语言包加载改为绝对路径 `/locales/...`（避免 `/curator/*` 下相对路径 404）。
+- 版本号由 `1.4.1` 升级为 `2.0.0`；首页模式选择页游戏模式卡片与三语语言包移除「开发中」占位文案，关于页与语言包 `version` 键更新为 `2.0.0`。
+
+### Fixed
+- **平台绑定系统后平台显示名被覆盖**：`PlatformServiceImpl.updatePlatform` 原先只要 `system` 非空就把 `name` 强制改成 `system`；绑定刮削系统（`bindSystem` / `/api/platforms/{id}/bind-system`）会把数据库中的完整平台对象交给 `updatePlatform`，导致用户自定义的平台显示名（如 `PS1`、`对战街机`）被导入时的长标识 `export_...` 覆盖。现改为只在 `system` 或 `name` 缺失一侧时互相补齐，两者均已提供时各自保留（内联改名的局部更新仍会同步另一侧）。
+
+### 版本路线图（2026-12-15 公布，2.0.0 发布时更新）
+- **1.5**：系统自动检测（运行形态识别）与外部软件检测（如 chdman 等工具是否可用、运行目录体检）——已包含于 2.0.0。
+- **1.6–1.9**：接入 EmulatorJS 与相关设置、外部文件导入（**不随软件提供任何 EmulatorJS 核心（core）与 BIOS 文件**，均由玩家自备）——已包含于 2.0.0。
+- **2.0**：正式发布游戏运行功能（游戏模式）——本次发布。
+- **2.1**：发布大屏幕模式（规划中，模式选择页已预留占位卡片）。
+- 今后 EXE 版与 Docker 版可能按两条不同路线分别实现。
 
 ## [1.4.1] - 2026-11-22
 

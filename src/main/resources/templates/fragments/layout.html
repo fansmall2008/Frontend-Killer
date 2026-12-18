@@ -11,46 +11,51 @@
         </div>
     </div>
     <nav class="sidebar-nav">
+        <div class="nav-section-label">▸ MODE</div>
+        <a class="nav-item" th:href="@{/}">
+            <span class="icon">🧭</span> <span data-i18n="nav_mode_select">切换模式</span>
+        </a>
+
         <div class="nav-section-label">▸ OVERVIEW</div>
-        <a class="nav-item" th:classappend="${activePage == 'home'} ? 'active'" href="/">
+        <a class="nav-item" th:classappend="${activePage == 'home'} ? 'active'" th:href="@{/curator}">
             <span class="icon">🏠</span> <span data-i18n="nav_home">首页</span>
         </a>
 
         <div class="nav-section-label">▸ DATA</div>
-        <a class="nav-item" th:classappend="${activePage == 'import'} ? 'active'" th:href="@{/data-import}">
+        <a class="nav-item" th:classappend="${activePage == 'import'} ? 'active'" th:href="@{/curator/data-import}">
             <span class="icon">📥</span> <span data-i18n="nav_import">数据导入</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'export'} ? 'active'" th:href="@{/export}">
+        <a class="nav-item" th:classappend="${activePage == 'export'} ? 'active'" th:href="@{/curator/export}">
             <span class="icon">📤</span> <span data-i18n="nav_export">数据导出</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'platform'} ? 'active'" th:href="@{/platform-management}">
+        <a class="nav-item" th:classappend="${activePage == 'platform'} ? 'active'" th:href="@{/curator/platform-management}">
             <span class="icon">🎮</span> <span data-i18n="nav_platform">平台管理</span>
             <span class="badge-count" id="sidebarPlatformCount" style="display:none">-</span>
         </a>
 
         <div class="nav-section-label">▸ TOOLS</div>
-        <a class="nav-item" th:classappend="${activePage == 'media'} ? 'active'" th:href="@{/media-download}">
+        <a class="nav-item" th:classappend="${activePage == 'media'} ? 'active'" th:href="@{/curator/media-download}">
             <span class="icon">🖼️</span> <span data-i18n="nav_media">媒体下载</span>
             <span class="badge-count" id="sidebarMediaCount" style="display:none">-</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'merge'} ? 'active'" th:href="@{/platform-merge}">
+        <a class="nav-item" th:classappend="${activePage == 'merge'} ? 'active'" th:href="@{/curator/platform-merge}">
             <span class="icon">🔀</span> <span data-i18n="nav_merge">数据合并</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'tasks'} ? 'active'" th:href="@{/task-management}">
+        <a class="nav-item" th:classappend="${activePage == 'tasks'} ? 'active'" th:href="@{/curator/task-management}">
             <span class="icon">📋</span> <span data-i18n="nav_tasks">任务管理</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'logs'} ? 'active'" th:href="@{/log-viewer}">
+        <a class="nav-item" th:classappend="${activePage == 'logs'} ? 'active'" th:href="@{/curator/log-viewer}">
             <span class="icon">📊</span> <span data-i18n="nav_logs">日志查看</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'tools'} ? 'active'" th:href="@{/tools}">
+        <a class="nav-item" th:classappend="${activePage == 'tools'} ? 'active'" th:href="@{/curator/tools}">
             <span class="icon">🧰</span> <span data-i18n="nav_tools">工具箱</span>
         </a>
 
         <div class="nav-section-label">▸ SYSTEM</div>
-        <a class="nav-item" th:classappend="${activePage == 'settings'} ? 'active'" th:href="@{/system-settings}">
+        <a class="nav-item" th:classappend="${activePage == 'settings'} ? 'active'" th:href="@{/curator/system-settings}">
             <span class="icon">⚙️</span> <span data-i18n="nav_settings">系统设置</span>
         </a>
-        <a class="nav-item" th:classappend="${activePage == 'about'} ? 'active'" th:href="@{/about}">
+        <a class="nav-item" th:classappend="${activePage == 'about'} ? 'active'" th:href="@{/curator/about}">
             <span class="icon">ℹ️</span> <span data-i18n="nav_about">关于与版权</span>
         </a>
     </nav>
@@ -63,7 +68,7 @@
 <!-- ====== Header Fragment ====== -->
 <header th:fragment="header(pageTitle)" class="top-header">
     <div class="breadcrumb">
-        <a href="/">🏠</a>
+        <a th:href="@{/curator}">🏠</a>
         <span class="sep">›</span>
         <span class="current" th:text="${pageTitle}">首页</span>
     </div>

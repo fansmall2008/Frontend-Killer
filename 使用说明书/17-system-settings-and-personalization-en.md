@@ -10,19 +10,63 @@
 
 The System Settings page is divided from top to bottom into blocks:
 
-1. Language settings
-2. 🎨 Theme pack settings
-3. 🔊 Sound effect settings
-4. ScreenScraper settings
-5. Game info caching
-6. Game list display settings
-7. Database backup ⚠️ (includes the dangerous initialize operation)
+1. Runtime environment
+2. Environment check
+3. Language settings
+4. 🎨 Theme pack settings
+5. 🔊 Sound effect settings
+6. ScreenScraper settings
+7. Game info caching
+8. Game list display settings
+9. Database backup ⚠️ (includes the dangerous initialize operation)
 
 Each block is explained below.
 
 ---
 
-## 17.2 Language Settings
+## 17.2 Runtime Environment
+
+The **Runtime Environment** block at the top of the page confirms **which form the software is running as** and lets you correct auto-detection.
+
+| Control | Description |
+|---|---|
+| **Current detection** | e.g. `DOCKER · Auto-detected · env FK_DEPLOYMENT=docker`, showing the effective form, source and evidence |
+| **Runtime form** | `Auto-detect (recommended)` / `Windows EXE` / `Docker` / `JAR`; only needed when auto-detection is wrong |
+| **Save settings** | Takes effect immediately; subsequent pages and feature gating use the new form |
+
+Detection order:
+
+1. `jpackage.app-path` system property → **EXE** (Windows installer)
+2. `FK_DEPLOYMENT` environment variable → its value (the official image sets `docker`)
+3. `/.dockerenv` or cgroup marker → **Docker**
+4. None of the above → **JAR** (fallback)
+
+> Manual override only affects UI hints and feature gating; it **does not change data directories or the database location**.
+>
+> The About page shows the same **read-only** runtime information and offers **Export diagnostics**; attach that JSON when reporting an issue (it contains no credentials).
+
+---
+
+## 17.3 Environment Check
+
+**Environment Check** confirms that the **external tools and runtime directories** are ready before exporting/converting, so you don't discover a missing tool halfway through.
+
+| Item | Description |
+|---|---|
+| **External tools** | chdman (CHD compression), ffmpeg (APE/FLAC audio restore), wit (Wii ISO→WBFS); shows availability, version and effective path |
+| **Runtime directories** | data / rules / import templates / export rules / roms / output / variants (required); tools / data/tools (optional external tool locations) |
+
+- Click **Run Check**; results are marked OK / Failed / Optional, with the reason for failures (directory not found, not readable/writable, less than 1 GB free, non-ASCII path).
+- tools and data/tools are the two optional locations for external tools (use either one, or neither): the portable Windows build uses tools/ next to the program, Docker/NAS uses data/tools/; when missing they show as Optional, not as a failure.
+- The check is **read-only**: no directories are created and no settings are changed.
+- External tool paths are configured in **Tools → External Tools**; **Save & Verify** runs the tool first and **rejects the save if it cannot run**, showing the reason (clearing the input returns to auto-detect and is always allowed).
+- Availability is based on **actually running the tool**: a present file missing its dependencies (e.g. wit without cygwin1.dll) is still reported as unavailable.
+
+> Export destination directories are not part of this check (each export task validates its own).
+
+---
+
+## 17.4 Language Settings
 
 - **Choose language**: Chinese / English / Japanese (three choices).
 - After switching, **you must refresh the page for it to take effect** (the page hints at this).
@@ -32,7 +76,7 @@ Each block is explained below.
 
 ---
 
-## 17.3 Theme Pack Settings 🎨
+## 17.5 Theme Pack Settings 🎨
 
 - The page shows available theme packs as a **card grid**; click to switch.
 - A theme pack changes the interface's **colors, fonts, and sound effects** together.
@@ -40,7 +84,7 @@ Each block is explained below.
 
 ---
 
-## 17.4 Sound Effect Settings 🔊
+## 17.6 Sound Effect Settings 🔊
 
 - **Enable UI sound effects**: master switch.
 - **Master volume**: slider 0 ~ 100, default 50%.
@@ -49,7 +93,7 @@ Each block is explained below.
 
 ---
 
-## 17.5 ScreenScraper Settings (scraping account)
+## 17.7 ScreenScraper Settings (scraping account)
 
 This is the **key prerequisite** for the scraping feature to work (see `11`):
 
@@ -66,7 +110,7 @@ This is the **key prerequisite** for the scraping feature to work (see `11`):
 
 ---
 
-## 17.6 Game Info Caching (arcade only)
+## 17.8 Game Info Caching (arcade only)
 
 - The **Auto-cache game info** checkbox is **off by default**.
 - When enabled: successfully scraped **arcade** games cache the full info returned by ScreenScraper locally, so export can **automatically find parent ROMs** (clone dependencies) based on it.
@@ -76,7 +120,7 @@ This is the **key prerequisite** for the scraping feature to work (see `11`):
 
 ---
 
-## 17.7 Game List Display Settings
+## 17.9 Game List Display Settings
 
 - **Game list icon field**: decides which image each row in the game list shows. There are many options (~20); common ones:
 
@@ -94,7 +138,7 @@ This is the **key prerequisite** for the scraping feature to work (see `11`):
 
 ---
 
-## 17.8 Database Backup ⚠️ (key section, includes dangerous operations)
+## 17.10 Database Backup ⚠️ (key section, includes dangerous operations)
 
 This block manages your data safety; the three buttons have very different consequences:
 
@@ -117,17 +161,19 @@ The page states clearly:
 
 ---
 
-## 17.9 Typical Uses
+## 17.11 Typical Uses
 
 - **First time**: fill in the ScreenScraper account → test connection → fetch system list (scraping prerequisite).
 - **Want a change of mood**: switch theme pack / adjust sounds / change the list icon field.
 - **Before a big move**: back up the database first.
 - **Messed up and want to roll back**: restore from the backup list (confirm the backup is the version you want first).
 - **Multilingual users**: switch language → refresh.
+- **Before exporting/converting**: run the check in System Settings to confirm tools and directories are ready.
+- **Check the runtime form / report an issue**: see Runtime Environment on the About page, then click Export diagnostics.
 
 ---
 
-## 17.10 Next Steps
+## 17.12 Next Steps
 
 - After configuring the scraping account, how to scrape → `11 Auto Scraping`
 - How backup/restore pairs with merging → `13 Platform Merge`

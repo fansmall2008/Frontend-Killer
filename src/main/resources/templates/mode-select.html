@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend-Killer · Modes</title>
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
+    <link rel="stylesheet" th:href="@{/css/mode-select.css}">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    <script th:src="@{/js/i18n.js}"></script>
+</head>
+<body class="mode-page">
+    <header class="mode-topbar">
+        <div class="mode-brand">
+            <div class="mode-brand-logo">FK</div>
+            <div>
+                <div class="mode-brand-name">FRONTEND-KILLER</div>
+                <div class="mode-brand-sub">METADATA MGR · MODE SELECT</div>
+            </div>
+        </div>
+        <button class="mode-theme-btn" onclick="toggleTheme()" title="Toggle Theme">
+            <span id="themeIcon">☀️</span>
+        </button>
+    </header>
+
+    <main class="mode-main">
+        <div class="mode-hero">
+            <h1 class="mode-hero-title" data-i18n="mode_select_title">选择模式</h1>
+            <p class="mode-hero-sub" data-i18n="mode_select_subtitle">请选择要进入的工作模式</p>
+        </div>
+
+        <div class="mode-grid">
+            <!-- 整理模式 -->
+            <a class="mode-card mode-card-curator" th:href="@{/curator}">
+                <div class="mode-card-icon">🗂️</div>
+                <div class="mode-card-en" data-i18n="mode_curator_en">CURATOR MODE</div>
+                <h2 class="mode-card-name" data-i18n="mode_curator_name">整理模式</h2>
+                <p class="mode-card-desc" data-i18n="mode_curator_desc">管理游戏库：导入数据、刮削元数据、整理媒体与导出</p>
+                <div class="mode-card-foot">
+                    <span class="mode-enter" data-i18n="mode_enter">进入</span>
+                    <span class="mode-arrow">→</span>
+                </div>
+            </a>
+
+            <!-- 游戏模式 -->
+            <a class="mode-card mode-card-gamemode" th:href="@{/gamemode}">
+                <span class="mode-pill">v2.0</span>
+                <div class="mode-card-icon">🕹️</div>
+                <div class="mode-card-en" data-i18n="mode_gamemode_en">GAME MODE</div>
+                <h2 class="mode-card-name" data-i18n="mode_gamemode_name">游戏模式</h2>
+                <p class="mode-card-desc" data-i18n="mode_gamemode_desc">在浏览器中直接运行游戏</p>
+                <div class="mode-card-foot">
+                    <span class="mode-enter" data-i18n="mode_enter">进入</span>
+                    <span class="mode-arrow">→</span>
+                </div>
+            </a>
+
+            <!-- 大屏幕模式（规划中） -->
+            <div class="mode-card mode-card-bigscreen mode-card-disabled" aria-disabled="true">
+                <span class="mode-pill">v2.1</span>
+                <div class="mode-card-icon">📺</div>
+                <div class="mode-card-en" data-i18n="mode_bigscreen_en">BIG SCREEN MODE</div>
+                <h2 class="mode-card-name" data-i18n="mode_bigscreen_name">大屏幕模式</h2>
+                <p class="mode-card-desc" data-i18n="mode_bigscreen_desc">客厅大屏游戏体验（规划中）</p>
+                <div class="mode-card-foot">
+                    <span class="mode-enter" data-i18n="mode_coming_soon">敬请期待</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="mode-footer">
+        <span data-i18n="copyright">© 2023–2026 Frontend Killer | 模拟游戏元数据管理平台</span>
+    </footer>
+
+    <script th:src="@{/js/sound-engine.js}"></script>
+    <script th:src="@{/js/theme-manager.js}"></script>
+    <script>
+        (function () {
+            if (typeof SoundEngine !== 'undefined') SoundEngine.init({ sounds: {} });
+            if (typeof ThemeManager !== 'undefined') ThemeManager.init();
+            var saved = localStorage.getItem('theme');
+            var icon = document.getElementById('themeIcon');
+            if (saved && icon) icon.textContent = saved === 'dark' ? '☀️' : '🌙';
+        })();
+
+        function toggleTheme() {
+            var html = document.documentElement;
+            var next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            var icon = document.getElementById('themeIcon');
+            if (icon) icon.textContent = next === 'dark' ? '☀️' : '🌙';
+            if (typeof ThemeManager !== 'undefined' && ThemeManager.currentTheme) {
+                ThemeManager.applyTheme(ThemeManager.currentTheme);
+            }
+        }
+    </script>
+</body>
+</html>

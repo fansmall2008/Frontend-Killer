@@ -2615,7 +2615,7 @@
 
         // 查看平台游戏列表
         function viewGames(platformId) {
-            window.location.href = '/game-list?platformId=' + platformId;
+            window.location.href = '/curator/game-list?platformId=' + platformId;
         }
         
         // 刮削弹窗相关变量
@@ -4102,7 +4102,7 @@
                             <p>${getI18nText('temp_subset_id')}${result.subsetId}</p>
                             <p>${getI18nText('temp_subset_name')}${result.subsetName}</p>
                             <p>${_pi18n('games_added_count', '添加游戏数量')}: ${result.gameCount}</p>
-                            <p><a href="/temp-subset-edit" class="btn">${_pi18n('go_to_temp_subset_edit', '进入临时子集修改')}</a></p>
+                            <p><a href="/curator/temp-subset-edit" class="btn">${_pi18n('go_to_temp_subset_edit', '进入临时子集修改')}</a></p>
                         `;
                     }
                 } else {
@@ -4260,7 +4260,7 @@
         // 查看平台详情
         function viewPlatformDetails(platformId, platformName) {
             // 跳转到平台详情页面
-            window.location.href = `/platform-details?platformId=${platformId}&platformName=${encodeURIComponent(platformName)}`;
+            window.location.href = `/curator/platform-details?platformId=${platformId}&platformName=${encodeURIComponent(platformName)}`;
         }
         
         // ===== 选项卡切换功能 =====
@@ -4324,7 +4324,7 @@
         // 查看游戏子集详情
         function viewTempSubset(id) {
             // 使用平台的查看页面
-            window.location.href = '/game-list?subsetId=' + id;
+            window.location.href = '/curator/game-list?subsetId=' + id;
         }
         
         // 删除游戏子集
@@ -4347,7 +4347,7 @@
         // 翻译游戏子集（已移除，可在游戏列表页面进行翻译）
         function translateTempSubset(id) {
             alert(_pi18n('subset_translate_moved', '翻译功能已移至游戏列表页面，请先查看游戏子集详情'));
-            window.location.href = '/game-list?subsetId=' + id;
+            window.location.href = '/curator/game-list?subsetId=' + id;
         }
         
         // 同步游戏子集到主集

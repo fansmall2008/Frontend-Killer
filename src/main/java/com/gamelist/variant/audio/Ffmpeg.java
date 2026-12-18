@@ -1,7 +1,6 @@
 package com.gamelist.variant.audio;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -15,10 +14,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.gamelist.variant.ExternalToolSettings;
+import com.gamelist.variant.tool.ToolCatalog;
+import com.gamelist.variant.tool.ToolLocator;
 
 /**
  * ffmpeg 外部进程封装：只用来把压缩音轨还原成 WAV。
@@ -39,44 +39,37 @@ public class Ffmpeg {
     /** 转一条音轨的上限；整轨 APE 再长也够用 */
     private static final long TIMEOUT_MS = 10L * 60L * 1000L;
 
-    /** 配置文件里的路径（gamelist.ffmpeg.path / FFMPEG），界面设置为空时才用它 */
-    private final String defaultPath;
     private final ExternalToolSettings toolSettings;
+    private final ToolCatalog toolCatalog;
+    private final ToolLocator toolLocator;
 
     private volatile Path executable;
     private volatile boolean located;
     private volatile String version = "";
     private volatile String sourceLabel = "";
 
-    public Ffmpeg(@Value("${gamelist.ffmpeg.path:}") String configuredPath,
-                  ExternalToolSettings toolSettings) {
-        this.defaultPath = configuredPath == null ? "" : configuredPath.trim();
+    public Ffmpeg(ExternalToolSettings toolSettings,
+                  ToolCatalog toolCatalog,
+                  ToolLocator toolLocator) {
         this.toolSettings = toolSettings;
+        this.toolCatalog = toolCatalog;
+        this.toolLocator = toolLocator;
     }
 
     public boolean available() {
         return locate() != null;
     }
 
-    /** 按“配置 → 环境变量 → PATH → 程序目录”的顺序找可执行文件，结果只探测一次 */
+    /** 按“界面设置 → 配置文件 → 环境变量 → PATH → 程序目录”定位并空跑，结果只探测一次 */
     public synchronized Path locate() {
         if (located) {
             return executable;
         }
         located = true;
-        try {
-            executable = resolveExecutable();
-        } catch (RuntimeException e) {
-            // 探测只是辅助信息，不能让一条异常路径把接口整成 500
-            executable = null;
-            sourceLabel = "探测失败：" + e.getMessage();
-            logger.warn("探测 ffmpeg 失败", e);
-        }
-        // 文件在≠能跑：空跑一次主程序，跑不动（缺依赖 dll、文件损坏）就判不可用
-        if (executable != null && !smokeTest(executable)) {
-            executable = null;
-            sourceLabel = "主程序能找到但无法运行（可能是缺依赖库或文件损坏）";
-        }
+        ToolLocator.Located found = toolLocator.locate(toolCatalog.ffmpeg(),
+                toolSettings.get(ExternalToolSettings.FFMPEG_PATH));
+        executable = found.path();
+        sourceLabel = found.source();
         if (executable == null) {
             logger.info("未找到 ffmpeg，APE/FLAC 音轨无法还原为 WAV（可在工具箱 → 外部工具里指定路径，或配置 gamelist.ffmpeg.path）{}",
                     sourceLabel.isEmpty() ? "" : "｜" + sourceLabel);
@@ -104,15 +97,7 @@ public class Ffmpeg {
         if (!version.isEmpty() || locate() == null) {
             return version;
         }
-        try {
-            Capture capture = exec(List.of("-hide_banner", "-version"), 5_000L);
-            String first = capture.firstLine();
-            // `ffmpeg version 4.2 Copyright ...` → `4.2`
-            int at = first.indexOf("version ");
-            version = at >= 0 ? first.substring(at + "version ".length()).split("\\s+")[0] : first;
-        } catch (IOException e) {
-            logger.debug("读取 ffmpeg 版本失败: {}", e.getMessage());
-        }
+        version = toolLocator.version(toolCatalog.ffmpeg(), executable);
         return version;
     }
 
@@ -199,105 +184,6 @@ public class Ffmpeg {
         return thread;
     }
 
-    // ------------------------------------------------------------------ 可执行文件定位
-
-    private Path resolveExecutable() {
-        String name = isWindows() ? "ffmpeg.exe" : "ffmpeg";
-
-        // 明确写了路径就只认它：填错时报不可用，而不是悄悄换成 PATH 里的另一个版本
-        String fromUi = toolSettings.get(ExternalToolSettings.FFMPEG_PATH);
-        if (!fromUi.isEmpty()) {
-            Path path = probe(fromUi);
-            sourceLabel = path != null ? "界面设置" : "界面设置（找不到该文件）";
-            return path;
-        }
-        if (!defaultPath.isEmpty()) {
-            Path path = probe(defaultPath);
-            sourceLabel = path != null ? "gamelist.ffmpeg.path" : "gamelist.ffmpeg.path（找不到该文件）";
-            return path;
-        }
-        Path fromEnv = probe(System.getenv("FFMPEG"));
-        if (fromEnv != null) {
-            sourceLabel = "环境变量 FFMPEG";
-            return fromEnv;
-        }
-        Path fromPathEnv = scanPath(name);
-        if (fromPathEnv != null) {
-            sourceLabel = "PATH";
-            return fromPathEnv;
-        }
-        Path appDir = Path.of(System.getProperty("user.dir", "."));
-        for (String sub : new String[]{"", "tools", "data" + File.separator + "tools", "bin"}) {
-            Path dir = sub.isEmpty() ? appDir : appDir.resolve(sub);
-            Path candidate = probe(dir.resolve(name).toString());
-            if (candidate != null) {
-                sourceLabel = dir.toAbsolutePath().toString();
-                return candidate;
-            }
-        }
-        sourceLabel = "";
-        return null;
-    }
-
-    private static Path scanPath(String name) {
-        String raw = System.getenv("PATH");
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        for (String dir : raw.split(File.pathSeparator)) {
-            if (dir == null || dir.isBlank()) {
-                continue;
-            }
-            // PATH 里偶尔混进用空格拼起来的多目录串，Path.of 会抛 InvalidPathException
-            String candidatePath;
-            try {
-                candidatePath = Path.of(dir.trim(), name).toString();
-            } catch (RuntimeException e) {
-                continue;
-            }
-            Path candidate = probe(candidatePath);
-            if (candidate != null) {
-                return candidate;
-            }
-        }
-        return null;
-    }
-
-    private static Path probe(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(raw.trim());
-            return Files.isRegularFile(path) && Files.isExecutable(path) ? path.toAbsolutePath() : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 空跑一次主程序验证真能启动；进程拉不起来或 5 秒退不出都算不可用 */
-    private static boolean smokeTest(Path tool) {
-        try {
-            Process process = new ProcessBuilder(tool.toString(), "-hide_banner", "-version").start();
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return false;
-            }
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            return true;
-        } catch (IOException e) {
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-    }
-
     private static String extension(Path path) {
         String name = path == null ? "" : path.getFileName().toString();
         int dot = name.lastIndexOf('.');
@@ -306,15 +192,6 @@ public class Ffmpeg {
 
     /** 一次命令的原始返回 */
     private record Capture(int exit, String stdout, String stderr) {
-
-        String firstLine() {
-            for (String line : (stdout + "\n" + stderr).split("\\R")) {
-                if (!line.isBlank()) {
-                    return line.trim();
-                }
-            }
-            return "";
-        }
 
         /** 失败时给用户看的摘要：优先 stderr 末尾几行 */
         String tail() {

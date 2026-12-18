@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.SystemWebPlayerMapper">
+
+    <resultMap id="SystemWebPlayerResultMap" type="com.gamelist.model.SystemWebPlayer">
+        <id column="system_key" property="systemKey"/>
+        <result column="core" property="core"/>
+        <result column="bios_mode" property="biosMode"/>
+        <result column="bios_files" property="biosFiles"/>
+        <result column="display_mode" property="displayMode"/>
+        <result column="options" property="options"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectBySystemKey" resultMap="SystemWebPlayerResultMap">
+        SELECT * FROM system_web_player WHERE system_key = #{systemKey}
+    </select>
+
+    <select id="selectAll" resultMap="SystemWebPlayerResultMap">
+        SELECT * FROM system_web_player ORDER BY system_key
+    </select>
+
+    <insert id="upsert" parameterType="com.gamelist.model.SystemWebPlayer">
+        MERGE INTO system_web_player
+            (system_key, core, bios_mode, bios_files, display_mode, options, updated_at)
+        KEY (system_key)
+        VALUES (#{systemKey}, #{core}, #{biosMode}, #{biosFiles}, #{displayMode}, #{options}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteBySystemKey">
+        DELETE FROM system_web_player WHERE system_key = #{systemKey}
+    </delete>
+
+</mapper>

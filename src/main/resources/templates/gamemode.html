@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend-Killer · Game Mode</title>
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
+    <link rel="stylesheet" th:href="@{/css/gamemode.css}">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    <script th:src="@{/js/i18n.js}"></script>
+</head>
+<body class="gm-page">
+    <div class="gm-shell">
+        <!-- ====== 侧边栏：导航 + 仅显示已选中的可游玩平台（与整理模式上下文隔离） ====== -->
+        <aside class="gm-sidebar">
+            <div class="gm-sidebar-brand">
+                <div class="gm-logo">FK</div>
+                <div>
+                    <div class="gm-brand-title">FRONTEND-KILLER</div>
+                    <div class="gm-brand-sub">GAME MODE · <span data-i18n="mode_gamemode_name">游戏模式</span></div>
+                </div>
+            </div>
+
+            <nav class="gm-sidebar-nav">
+                <div class="gm-nav-label" data-i18n="gm_nav_section">导航</div>
+                <a class="gm-nav-item" data-nav="games" href="#/games">
+                    <span class="gm-nav-icon">🎮</span><span data-i18n="gm_nav_library">游戏库</span>
+                </a>
+                <a class="gm-nav-item" data-nav="settings" href="#/settings">
+                    <span class="gm-nav-icon">⚙️</span><span data-i18n="gm_nav_settings">系统设置</span>
+                </a>
+                <a class="gm-nav-item" data-nav="platforms" href="#/platforms">
+                    <span class="gm-nav-icon">🧩</span><span data-i18n="gm_nav_platforms">选择平台</span>
+                </a>
+
+                <div class="gm-nav-label gm-nav-label-sub">
+                    <span data-i18n="gm_my_platforms">我的平台</span>
+                    <a class="gm-nav-manage" href="#/platforms" title="选择平台" data-i18n-title="gm_nav_platforms">＋</a>
+                </div>
+                <div id="gmSidebarPlatforms" class="gm-side-platforms"></div>
+            </nav>
+
+            <div class="gm-sidebar-footer">
+                <a class="gm-back" th:href="@{/}">← <span data-i18n="gamemode_back">返回模式选择</span></a>
+            </div>
+        </aside>
+
+        <div class="gm-main">
+            <header class="gm-topbar">
+                <div class="gm-topbar-title" id="gmTopbarTitle">GAME MODE</div>
+                <div class="gm-topbar-actions">
+                    <a class="gm-topbar-link" th:href="@{/curator}" data-i18n="gamemode_to_curator">前往整理模式</a>
+                    <button class="gm-theme-btn" onclick="toggleTheme()" title="Toggle Theme">
+                        <span id="themeIcon">☀️</span>
+                    </button>
+                </div>
+            </header>
+
+            <main class="gm-content">
+                <!-- ========== 视图 1：选择可游玩平台 ========== -->
+                <section id="gmViewPlatforms" class="gm-view">
+                    <div class="gm-view-head">
+                        <h1 class="gm-view-title" data-i18n="gm_platforms_title">选择可游玩的平台</h1>
+                        <p class="gm-view-desc" data-i18n="gm_platforms_desc">选中的平台将显示在左侧「我的平台」中；若平台需要 BIOS 而尚未就绪，会给出提醒。Frontend-Killer 不提供任何 BIOS 文件，请自备并在系统设置或平台设置中导入。</p>
+                    </div>
+                    <div id="gmPlatformGrid" class="gm-platform-groups"></div>
+                </section>
+
+                <!-- ========== 视图 2：游戏库（游戏列表） ========== -->
+                <section id="gmViewGames" class="gm-view">
+                    <div class="gm-view-head gm-games-head">
+                        <div class="gm-games-title-wrap">
+                            <h1 class="gm-view-title" id="gmGamesTitle"></h1>
+                            <p class="gm-view-desc" id="gmGamesSubtitle"></p>
+                        </div>
+                        <div class="gm-games-tools" id="gmGamesTools">
+                            <div class="gm-search">
+                                <span class="gm-search-icon">🔍</span>
+                                <input id="gmGameSearch" type="text" autocomplete="off"
+                                       placeholder="搜索游戏名称..." data-i18n-placeholder="gm_search_placeholder">
+                            </div>
+                            <div class="gm-limit-select">
+                                <label for="gmGameLimit" data-i18n="gm_games_limit_label">最多显示</label>
+                                <select id="gmGameLimit" class="gm-select"></select>
+                            </div>
+                            <button class="gm-btn" data-action="open-platform-settings" data-i18n="gm_platform_settings">平台设置</button>
+                        </div>
+                    </div>
+                    <div id="gmGamesBanner"></div>
+                    <div id="gmGamesBody" class="gm-games-body"></div>
+                    <div id="gmGamesPager" class="gm-pager"></div>
+                </section>
+
+                <!-- ========== 视图 3：系统设置 ========== -->
+                <section id="gmViewSettings" class="gm-view">
+                    <div class="gm-view-head">
+                        <h1 class="gm-view-title" data-i18n="gm_settings_title">系统设置</h1>
+                        <p class="gm-view-desc" data-i18n="gm_settings_desc">配置各机种（系统）的默认网页运行核心（Core）、BIOS 与显示模式，并管理自备的核心（Core）与 BIOS 文件。设置优先级：游戏设置 > 平台设置 > 系统设置 > 内置默认。</p>
+                    </div>
+                    <div class="gm-settings-layout">
+                        <aside class="gm-settings-side">
+                            <div class="gm-settings-side-head">
+                                <div class="gm-settings-side-title" data-i18n="gm_settings_systems_list">系统列表</div>
+                            </div>
+                            <div id="gmSettingsSystemList" class="gm-settings-platform-list"></div>
+                        </aside>
+                        <div id="gmSettingsDetail" class="gm-settings-detail"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：BIOS 尚未就绪提醒 ========== -->
+    <div class="gm-modal-overlay" id="gmBiosWarnModal">
+        <div class="gm-modal gm-modal-sm">
+            <div class="gm-modal-head">
+                <h3 data-i18n="gm_bios_warn_title">BIOS 尚未就绪</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmBiosWarnModal">×</button>
+            </div>
+            <div class="gm-modal-body">
+                <p id="gmBiosWarnMsg"></p>
+            </div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-gm-close="gmBiosWarnModal" data-i18n="gm_cancel">取消</button>
+                <button type="button" class="gm-btn gm-btn-warn" id="gmBiosWarnContinue" data-i18n="gm_bios_warn_continue">仍然启用</button>
+                <button type="button" class="gm-btn gm-btn-primary" id="gmBiosWarnSettings" data-i18n="gm_bios_warn_go_settings">前往设置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：导入 BIOS 文件 ========== -->
+    <div class="gm-modal-overlay" id="gmBiosImportModal">
+        <div class="gm-modal">
+            <div class="gm-modal-head">
+                <h3 data-i18n="gm_settings_bios_import_title">导入 BIOS 文件</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmBiosImportModal">×</button>
+            </div>
+            <div class="gm-modal-body">
+                <p class="gm-modal-desc" data-i18n="gm_settings_bios_import_desc">支持多文件、文件夹与 ZIP 压缩包。按 MD5 → 规范文件名/别名 → 归一化命名 → 正则命名识别，并归档到 data/bios/{机种}/，文件内容由您自行提供。</p>
+                <input type="file" id="gmBiosImportInput" class="gm-file-input" multiple>
+                <div id="gmBiosImportResult" class="gm-import-result" style="display:none"></div>
+            </div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-gm-close="gmBiosImportModal" data-i18n="gm_close">关闭</button>
+                <button type="button" class="gm-btn gm-btn-primary" id="gmBiosImportSubmit" data-i18n="gm_settings_bios_import_btn">开始导入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：导入核心（Core） ========== -->
+    <div class="gm-modal-overlay" id="gmCoreImportModal">
+        <div class="gm-modal">
+            <div class="gm-modal-head">
+                <h3 data-i18n="gm_settings_core_import_title">导入核心（Core）</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmCoreImportModal">×</button>
+            </div>
+            <div class="gm-modal-body">
+                <p class="gm-modal-desc" data-i18n="gm_settings_core_import_desc">支持多文件与 ZIP 压缩包。按 EmulatorJS 规范命名识别 {core}[-thread][-legacy]-wasm.data、reports/{core}.json 与 ppsspp-assets.zip，并归档到 data/webplayer/cores/；核心文件由您自行提供，本软件不提供任何核心内容。</p>
+                <input type="file" id="gmCoreImportInput" class="gm-file-input" multiple>
+                <div id="gmCoreImportResult" class="gm-import-result" style="display:none"></div>
+            </div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-gm-close="gmCoreImportModal" data-i18n="gm_close">关闭</button>
+                <button type="button" class="gm-btn gm-btn-primary" id="gmCoreImportSubmit" data-i18n="gm_settings_core_import_btn">开始导入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：按条目手动指定导入 BIOS ========== -->
+    <div class="gm-modal-overlay" id="gmBiosAssignModal">
+        <div class="gm-modal gm-modal-sm">
+            <div class="gm-modal-head">
+                <h3 data-i18n="gm_settings_bios_assign_title">手动指定导入 BIOS</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmBiosAssignModal">×</button>
+            </div>
+            <div class="gm-modal-body">
+                <p class="gm-modal-desc" id="gmBiosAssignDesc"></p>
+                <input type="file" id="gmBiosAssignInput" class="gm-file-input">
+            </div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-gm-close="gmBiosAssignModal" data-i18n="gm_cancel">取消</button>
+                <button type="button" class="gm-btn gm-btn-primary" id="gmBiosAssignSubmit" data-i18n="gm_settings_bios_assign">指定导入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：新建 / 编辑平台目录 ========== -->
+    <div class="gm-modal-overlay" id="gmFolderModal">
+        <div class="gm-modal gm-modal-sm">
+            <div class="gm-modal-head">
+                <h3 id="gmFolderModalTitle" data-i18n="gm_folder_new">新建目录</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmFolderModal">×</button>
+            </div>
+            <div class="gm-modal-body">
+                <div class="gm-field">
+                    <label for="gmFolderNameInput" data-i18n="gm_folder_name">目录名称</label>
+                    <input type="text" id="gmFolderNameInput" class="gm-input" maxlength="100" autocomplete="off"
+                           placeholder="例如：FBA、MAME" data-i18n-placeholder="gm_folder_name_placeholder">
+                </div>
+                <div class="gm-field">
+                    <label for="gmFolderParentSelect" data-i18n="gm_folder_parent">上级目录</label>
+                    <select id="gmFolderParentSelect" class="gm-select"></select>
+                    <div class="gm-hint" data-i18n="gm_folder_parent_hint">选择「顶层」则创建为第一层目录；也可以选择已有目录作为上一级。</div>
+                </div>
+            </div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-gm-close="gmFolderModal" data-i18n="gm_cancel">取消</button>
+                <button type="button" class="gm-btn gm-btn-primary" id="gmFolderSaveBtn" data-i18n="gm_save">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 弹窗：平台设置 / 游戏设置（三层链路统一表单） ========== -->
+    <div class="gm-modal-overlay" id="gmScopeModal">
+        <div class="gm-modal gm-modal-xl">
+            <div class="gm-modal-head">
+                <h3 id="gmScopeModalTitle"></h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmScopeModal">×</button>
+            </div>
+            <div class="gm-modal-body" id="gmScopeModalBody"></div>
+            <div class="gm-modal-foot" id="gmScopeModalFoot">
+                <button type="button" class="gm-btn" data-gm-close="gmScopeModal" data-i18n="gm_close">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script th:src="@{/js/sound-engine.js}"></script>
+    <script th:src="@{/js/theme-manager.js}"></script>
+    <script th:src="@{/js/gamemode.js}"></script>
+</body>
+</html>

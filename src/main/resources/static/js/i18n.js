@@ -5,7 +5,7 @@ const I18n = {
 
   async loadLanguage(lang) {
     try {
-      const response = await fetch(`locales/${lang}.json`);
+      const response = await fetch(`/locales/${lang}.json`);
       if (!response.ok) {
         throw new Error(`Failed to load language file: ${lang}`);
       }

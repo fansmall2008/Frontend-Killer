@@ -11,7 +11,7 @@ public class PathUtil {
      * 检测是否运行在 Docker 容器中
      * 通过检查 /.dockerenv 文件或 /proc/1/cgroup 中的 docker 标识
      */
-    private static boolean isRunningInDocker() {
+    public static boolean isRunningInDocker() {
         // 最可靠的方式：检查 /.dockerenv 文件
         if (new File("/.dockerenv").exists()) {
             return true;

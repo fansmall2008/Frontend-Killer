@@ -1,7 +1,6 @@
 package com.gamelist.variant.module;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -22,11 +21,12 @@ import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.gamelist.variant.ConversionModule;
 import com.gamelist.variant.ExternalToolSettings;
+import com.gamelist.variant.tool.ToolCatalog;
+import com.gamelist.variant.tool.ToolLocator;
 
 /**
  * wit（Wiimms ISO Tools）外部进程封装：定位可执行文件、跑 {@code wit copy}、把 ISO 转成 WBFS。
@@ -52,45 +52,37 @@ public class Wit {
     /** 进度行里的百分比：wit 输出形如 `... 42 %` 或 `42.5%` */
     private static final Pattern PROGRESS = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*%");
 
-    /** 配置文件里的路径（gamelist.wit.path），界面设置为空时才用它 */
-    private final String defaultPath;
     private final ExternalToolSettings toolSettings;
+    private final ToolCatalog toolCatalog;
+    private final ToolLocator toolLocator;
 
     private volatile Path executable;
     private volatile boolean located;
     private volatile String version = "";
     private volatile String sourceLabel = "";
 
-    public Wit(@Value("${gamelist.wit.path:}") String configuredPath,
-               ExternalToolSettings toolSettings) {
-        this.defaultPath = configuredPath == null ? "" : configuredPath.trim();
+    public Wit(ExternalToolSettings toolSettings,
+               ToolCatalog toolCatalog,
+               ToolLocator toolLocator) {
         this.toolSettings = toolSettings;
+        this.toolCatalog = toolCatalog;
+        this.toolLocator = toolLocator;
     }
 
     public boolean available() {
         return locate() != null;
     }
 
-    /** 按“界面 → 配置 → 环境变量 → PATH → 程序目录”的顺序找可执行文件，结果只探测一次 */
+    /** 按“界面设置 → 配置文件 → 环境变量 → PATH → 程序目录”定位并空跑，结果只探测一次 */
     public synchronized Path locate() {
         if (located) {
             return executable;
         }
         located = true;
-        try {
-            executable = resolveExecutable();
-        } catch (RuntimeException e) {
-            executable = null;
-            sourceLabel = "探测失败：" + e.getMessage();
-            logger.warn("探测 wit 失败", e);
-        }
-        // 文件在≠能跑：Windows 下只拷 wit.exe 缺 cygwin1.dll 时进程根本拉不起来，
-        // 空跑一次主程序，跑不动就判不可用（只测主文件，不逐项校验随附 dll）
-        if (executable != null && !smokeTest(executable)) {
-            executable = null;
-            sourceLabel = "主程序能找到但无法运行（常见原因：只拷了 wit.exe 没带同目录的 cygwin1.dll 等随附文件；"
-                    + "应解压整个包而不是只拿单个 exe）";
-        }
+        ToolLocator.Located found = toolLocator.locate(toolCatalog.wit(),
+                toolSettings.get(ExternalToolSettings.WIT_PATH));
+        executable = found.path();
+        sourceLabel = found.source();
         if (executable == null) {
             logger.info("未找到 wit，WBFS 产线不可用（可在工具箱 → 外部工具里指定路径，或配置 gamelist.wit.path）{}",
                     sourceLabel.isEmpty() ? "" : "｜" + sourceLabel);
@@ -118,17 +110,7 @@ public class Wit {
         if (!version.isEmpty() || locate() == null) {
             return version;
         }
-        try {
-            Result result = execRaw(executable, List.of("--version"), null, 5_000L, 0L,
-                    ConversionModule.ProgressSink.NOOP);
-            String first = firstLine(result.stdout());
-            if (first.isEmpty()) {
-                first = firstLine(result.stderr());
-            }
-            version = first.trim();
-        } catch (IOException e) {
-            version = "";
-        }
+        version = toolLocator.version(toolCatalog.wit(), executable);
         return version;
     }
 
@@ -374,104 +356,6 @@ public class Wit {
         }
     }
 
-    // ------------------------------------------------------------------ 可执行文件定位
-
-    private Path resolveExecutable() {
-        String name = isWindows() ? "wit.exe" : "wit";
-
-        String fromUi = toolSettings.get(ExternalToolSettings.WIT_PATH);
-        if (!fromUi.isEmpty()) {
-            Path path = probe(fromUi);
-            sourceLabel = path != null ? "界面设置" : "界面设置（找不到该文件）";
-            return path;
-        }
-        if (!defaultPath.isEmpty()) {
-            Path path = probe(defaultPath);
-            sourceLabel = path != null ? "gamelist.wit.path" : "gamelist.wit.path（找不到该文件）";
-            return path;
-        }
-        Path fromEnv = probe(System.getenv("WIT"));
-        if (fromEnv != null) {
-            sourceLabel = "环境变量 WIT";
-            return fromEnv;
-        }
-        Path fromPathEnv = scanPath(name);
-        if (fromPathEnv != null) {
-            sourceLabel = "PATH";
-            return fromPathEnv;
-        }
-        Path appDir = Path.of(System.getProperty("user.dir", "."));
-        for (String sub : new String[]{"", "tools", "data" + File.separator + "tools", "bin"}) {
-            Path dir = sub.isEmpty() ? appDir : appDir.resolve(sub);
-            Path candidate = probe(dir.resolve(name).toString());
-            if (candidate != null) {
-                sourceLabel = dir.toAbsolutePath().toString();
-                return candidate;
-            }
-        }
-        sourceLabel = "";
-        return null;
-    }
-
-    private static Path scanPath(String name) {
-        String raw = System.getenv("PATH");
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        for (String dir : raw.split(File.pathSeparator)) {
-            if (dir == null || dir.isBlank()) {
-                continue;
-            }
-            String candidatePath;
-            try {
-                candidatePath = Path.of(dir.trim(), name).toString();
-            } catch (RuntimeException e) {
-                continue;
-            }
-            Path candidate = probe(candidatePath);
-            if (candidate != null) {
-                return candidate;
-            }
-        }
-        return null;
-    }
-
-    private static Path probe(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            Path path = Path.of(raw.trim());
-            return Files.isRegularFile(path) && Files.isExecutable(path) ? path.toAbsolutePath() : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 空跑一次主程序（--version）验证真能启动；进程拉不起来或 5 秒退不出都算不可用 */
-    private static boolean smokeTest(Path tool) {
-        try {
-            Process process = new ProcessBuilder(tool.toString(), "--version").start();
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return false;
-            }
-            // 输出丢弃即可，只要进程能正常起来并退出
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            return true;
-        } catch (IOException e) {
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-    }
-
     // ------------------------------------------------------------------ 路径与临时目录
 
     /** 选一个路径全为 ASCII 的临时根目录，找不到就退回系统临时目录（多数部署为 ASCII） */
@@ -523,14 +407,6 @@ public class Wit {
         } catch (IOException e) {
             return 0L;
         }
-    }
-
-    private static String firstLine(String text) {
-        if (text == null || text.isEmpty()) {
-            return "";
-        }
-        int nl = text.indexOf('\n');
-        return (nl >= 0 ? text.substring(0, nl) : text).trim();
     }
 
     /** wit 的原始返回：退出码 + 两条流文本 */

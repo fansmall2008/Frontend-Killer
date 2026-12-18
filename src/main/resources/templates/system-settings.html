@@ -22,6 +22,39 @@
         
 
         
+        <!-- 运行环境 -->
+        <div class="settings-section">
+            <h2 data-i18n="instance_settings_title">运行环境</h2>
+            <div class="setting-item">
+                <label data-i18n="instance_current_label">当前识别结果</label>
+                <div id="instanceCurrent" style="color:var(--text-secondary);font-size:13px;padding:4px 0;">—</div>
+            </div>
+            <div class="setting-item">
+                <label for="instanceFormOverride" data-i18n="instance_override_label">运行方式</label>
+                <select id="instanceFormOverride">
+                    <option value="auto" data-i18n="instance_override_auto">自动识别（推荐）</option>
+                    <option value="exe" data-i18n="instance_override_exe">Windows EXE</option>
+                    <option value="docker" data-i18n="instance_override_docker">Docker</option>
+                    <option value="jar" data-i18n="instance_override_jar">JAR</option>
+                </select>
+            </div>
+            <div class="button-group">
+                <button class="btn" id="saveInstanceFormBtn" data-i18n="save_settings">保存设置</button>
+            </div>
+            <p class="section-tip" data-i18n="instance_override_tip">默认按启动方式自动识别，无需修改。如自动识别有误（例如自建容器），可在此手动指定；该设置只影响界面提示与功能门控，不会改变数据目录。</p>
+        </div>
+
+        <!-- 环境预检 -->
+        <div class="settings-section">
+            <h2 data-i18n="health_title">环境预检</h2>
+            <div class="button-group">
+                <button class="btn" id="runHealthCheckBtn" data-i18n="health_run">立即体检</button>
+            </div>
+            <p class="section-tip" data-i18n="health_tip">检查外部工具（chdman / ffmpeg / wit）与运行目录的存在性、可写性与剩余空间。预检只读，不会创建目录或修改设置。</p>
+            <div id="healthCheckedAt" class="section-tip" style="display:none;"></div>
+            <div id="healthResult" style="margin-top:10px;"></div>
+        </div>
+
         <!-- 语言设置 -->
         <div class="settings-section">
             <h2 data-i18n="language_settings">语言设置</h2>
@@ -633,6 +666,172 @@
             }
         }
 
+        // ========== 运行环境 ==========
+        async function loadInstanceSettings() {
+            try {
+                const resp = await fetch('/api/system/instance', { cache: 'no-store' });
+                if (!resp.ok) return;
+                renderInstanceSettings(await resp.json());
+            } catch (error) {
+                console.error('加载运行环境失败:', error);
+            }
+        }
+
+        function renderInstanceSettings(info) {
+            const el = document.getElementById('instanceCurrent');
+            if (!el) return;
+            const form = String(info.form || '—').toUpperCase();
+            const source = info.source === 'manual'
+                ? I18n.t('instance_source_manual', '手动指定')
+                : I18n.t('instance_source_auto', '自动识别');
+            let text = form + ' · ' + source;
+            if (info.source === 'manual') {
+                text += '（' + I18n.t('instance_detected_prefix', '自动检测：') +
+                        String(info.detected || '').toUpperCase() +
+                        (info.evidence ? ' · ' + info.evidence : '') + '）';
+            } else if (info.evidence) {
+                text += ' · ' + info.evidence;
+            }
+            el.textContent = text;
+            const sel = document.getElementById('instanceFormOverride');
+            if (sel) sel.value = info.override || 'auto';
+        }
+
+        async function saveInstanceSettings() {
+            const sel = document.getElementById('instanceFormOverride');
+            if (!sel) return;
+            try {
+                const resp = await fetch('/api/system/instance/override', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ value: sel.value })
+                });
+                if (resp.ok) {
+                    renderInstanceSettings(await resp.json());
+                    showMessage(I18n.t('instance_override_saved', '运行方式已保存'), true);
+                } else {
+                    const data = await resp.json().catch(() => ({}));
+                    showMessage(data.message || I18n.t('error', '操作失败'), false);
+                }
+            } catch (error) {
+                console.error('保存运行方式失败:', error);
+                showMessage(I18n.t('error', '操作失败'), false);
+            }
+        }
+
+        // ========== 环境预检 ==========
+        var lastHealthData = null;
+        var HEALTH_DIR_LABELS = {
+            data: 'health_dir_data',
+            rules: 'health_dir_rules',
+            importTemplates: 'health_dir_import_templates',
+            exportRules: 'health_dir_export_rules',
+            roms: 'health_dir_roms',
+            output: 'health_dir_output',
+            variants: 'health_dir_variants',
+            tools: 'health_dir_tools',
+            dataTools: 'health_dir_data_tools'
+        };
+        var HEALTH_WARNINGS = {
+            not_found: 'health_warn_not_found',
+            not_readable: 'health_warn_not_readable',
+            not_writable: 'health_warn_not_writable',
+            low_space: 'health_warn_low_space',
+            non_ascii: 'health_warn_non_ascii'
+        };
+
+        function escHealth(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        async function runHealthCheck() {
+            var box = document.getElementById('healthResult');
+            if (!box) return;
+            box.innerHTML = '<span class="section-tip">' + escHealth(I18n.t('health_checking', '正在体检…')) + '</span>';
+            try {
+                var resp = await fetch('/api/system/tools/health', { cache: 'no-store' });
+                var data = await resp.json();
+                if (!data.success) throw new Error(data.error || 'health failed');
+                lastHealthData = data;
+                renderHealth(data);
+            } catch (e) {
+                box.innerHTML = '<span style="color:#ff6b6b;">' + escHealth(e.message) + '</span>';
+            }
+        }
+
+        function renderHealth(data) {
+            var box = document.getElementById('healthResult');
+            if (!box) return;
+            var tools = data.tools || {};
+            var dirs = data.directories || [];
+            var cell = 'padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top;';
+            var okText = I18n.t('health_ok', '正常');
+            var failText = I18n.t('health_fail', '异常');
+            var html = '<table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr>'
+                + '<th style="' + cell + 'text-align:left;">' + escHealth(I18n.t('health_col_item', '项目')) + '</th>'
+                + '<th style="' + cell + 'text-align:left;">' + escHealth(I18n.t('health_col_status', '状态')) + '</th>'
+                + '<th style="' + cell + 'text-align:left;">' + escHealth(I18n.t('health_col_detail', '详情')) + '</th>'
+                + '</tr></thead><tbody>';
+
+            ['chdman', 'ffmpeg', 'wit'].forEach(function(key) {
+                var row = tools[key] || {};
+                var ok = !!row.available;
+                var detail;
+                if (ok) {
+                    detail = (row.version ? escHealth(I18n.t('tools_version_prefix', '版本') + ' ' + row.version) + ' · ' : '')
+                        + escHealth(row.path || '');
+                } else {
+                    detail = escHealth(row.source || I18n.t('tools_exec_not_found', '没有找到可执行文件'));
+                }
+                html += '<tr><td style="' + cell + '"><strong>' + key + '</strong></td>'
+                    + '<td style="' + cell + 'color:' + (ok ? '#44ff88' : '#ff6b6b') + ';white-space:nowrap;">'
+                    + (ok ? '● ' + okText : '● ' + failText) + '</td>'
+                    + '<td style="' + cell + 'word-break:break-all;">' + detail + '</td></tr>';
+            });
+
+            dirs.forEach(function(dir) {
+                var warnings = (dir.warnings || []).map(function(code) {
+                    var key = HEALTH_WARNINGS[code];
+                    return key ? I18n.t(key, code) : code;
+                });
+                var ok = warnings.length === 0;
+                // 可选目录（工具候选位置）未创建不算异常
+                var optionalMissing = !!dir.optional && !dir.exists;
+                var label = I18n.t(HEALTH_DIR_LABELS[dir.id] || '', dir.id);
+                var detail = escHealth(dir.path || '');
+                if (optionalMissing) {
+                    detail += '<br><span style="color:var(--text-secondary);">' + escHealth(I18n.t('health_optional_missing', '未创建（可选，放入工具可被自动发现）')) + '</span>';
+                } else if (!ok) {
+                    detail += '<br><span style="color:#ffaa00;">' + escHealth(warnings.join('；')) + '</span>';
+                } else if (dir.usableSpaceMb >= 0) {
+                    detail += '<br><span style="color:var(--text-secondary);">' + escHealth(I18n.t('health_free_space', '剩余') + ' ' + formatHealthSpace(dir.usableSpaceMb)) + '</span>';
+                }
+                var statusColor = optionalMissing ? 'var(--text-secondary)' : (ok ? '#44ff88' : '#ffaa00');
+                var statusText = optionalMissing ? I18n.t('health_optional', '可选') : (ok ? okText : failText);
+                html += '<tr><td style="' + cell + '">' + escHealth(label) + '</td>'
+                    + '<td style="' + cell + 'color:' + statusColor + ';white-space:nowrap;">'
+                    + '● ' + escHealth(statusText) + '</td>'
+                    + '<td style="' + cell + 'word-break:break-all;">' + detail + '</td></tr>';
+            });
+
+            html += '</tbody></table>';
+            box.innerHTML = html;
+
+            var at = document.getElementById('healthCheckedAt');
+            if (at) {
+                at.style.display = '';
+                at.textContent = I18n.t('health_checked_at', '检测时间：') + new Date(data.checkedAt).toLocaleString();
+            }
+        }
+
+        function formatHealthSpace(mb) {
+            if (mb >= 1024 * 1024) return (mb / 1024 / 1024).toFixed(1) + ' TB';
+            if (mb >= 1024) return (mb / 1024).toFixed(1) + ' GB';
+            return mb + ' MB';
+        }
+
         // ========== 主题包设置 ==========
         async function loadThemeSettings() {
             const grid = document.getElementById('themeGrid');
@@ -885,6 +1084,7 @@
             loadScraperSettings();
             loadGameListSettings();
             loadCacheSettings();
+            loadInstanceSettings();
             loadThemeSettings();
             initSoundSettings();
             
@@ -892,6 +1092,8 @@
             document.getElementById('languageSelect').addEventListener('change', async (e) => {
                 setLanguage(e.target.value);
                 loadDatabaseBackups();
+                loadInstanceSettings();
+                if (lastHealthData) renderHealth(lastHealthData);
             });
             
             // 数据库备份按钮
@@ -911,6 +1113,12 @@
 
             // 游戏信息缓存设置按钮
             document.getElementById('saveCacheSettingsBtn').addEventListener('click', saveCacheSettings);
+
+            // 运行环境设置按钮
+            document.getElementById('saveInstanceFormBtn').addEventListener('click', saveInstanceSettings);
+
+            // 环境预检按钮
+            document.getElementById('runHealthCheckBtn').addEventListener('click', runHealthCheck);
 
             // 音效总开关
             document.getElementById('soundEnabledToggle').addEventListener('change', function() {

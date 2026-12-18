@@ -480,13 +480,13 @@
                 <!-- 独立页面入口（点击跳转，非页内面板） -->
                 <div class="tools-group-label"><span>▸</span> <span data-i18n="tools_group_system">系统管理</span></div>
                 <div class="tools-grid">
-                    <a class="tool-card nav-page" href="/scraper-system-list">
+                    <a class="tool-card nav-page" href="/curator/scraper-system-list">
                         <div class="tool-icon">🔍</div>
                         <div class="tool-name" data-i18n="nav_scraper">刮削系统</div>
                         <div class="tool-desc" data-i18n="tool_scraper_desc">维护 ScreenScraper 系统清单与平台方言映射，支持添加、初始化、导入/导出。</div>
                         <div class="tool-open" data-i18n="tool_open_page">打开页面 ↗</div>
                     </a>
-                    <a class="tool-card nav-page" href="/database-manager">
+                    <a class="tool-card nav-page" href="/curator/database-manager">
                         <div class="tool-icon">🗄️</div>
                         <div class="tool-name" data-i18n="nav_database">数据库</div>
                         <div class="tool-desc" data-i18n="tool_database_desc">浏览数据表与字段、执行只读 SQL 查询（最多返回 500 行）。</div>
@@ -1155,7 +1155,7 @@
                     + '<input type="text" id="toolPath_' + def.key + '" value="' + escAttr(row.configured || '') + '" placeholder="' + escAttr(t(def.placeholderKey, '')) + '">'
                     + '</div>'
                     + '<div class="form-field" style="flex:0 0 auto;flex-direction:row;gap:8px;">'
-                    + '<button class="btn btn-primary" onclick="saveExternalTools()">' + esc(t('btn_save', '保存')) + '</button>'
+                    + '<button class="btn btn-primary" onclick="saveExternalTools()">' + esc(t('tools_ext_save_and_validate', '保存并检测')) + '</button>'
                     + '<button class="btn btn-secondary" onclick="clearExternalTool(\'' + def.key + '\')">' + esc(t('btn_clear', '清空')) + '</button>'
                     + '</div>'
                     + '</div>'
@@ -1198,13 +1198,18 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 }).then(r => r.json());
-                if (!res.success) throw new Error(res.error || t('tools_save_fail', '保存失败'));
+                if (!res.success) {
+                    const rejected = res.rejected || {};
+                    const detail = Object.keys(rejected).map(k => k + ': ' + rejected[k]).join('；');
+                    throw new Error(detail || res.error || t('tools_save_fail', '保存失败'));
+                }
                 renderExternalTools(res);
                 // 产线总览里的模块可用性跟着变，下次切过去重新拉取
                 variantPipesLoaded = false;
                 showMsg(t('tools_ext_settings_saved', '外部工具设置已保存'), 'success');
             } catch (e) {
-                showMsg(t('tools_save_fail', '保存失败') + ': ' + e.message, 'error');
+                // 拒绝保存时保留输入框内容，方便就地修正；提示里带上后端给出的具体原因
+                showMsg(t('tools_ext_save_rejected', '保存被拒绝') + ' — ' + e.message, 'error');
             }
         }
 

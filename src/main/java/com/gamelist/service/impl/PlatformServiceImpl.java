@@ -759,15 +759,16 @@ public class PlatformServiceImpl implements PlatformService {
             oldSystemId = existing.getSystemId();
         }
         
-        // 确保 system 和 name 字段同步（保持一致）
+        // system 与 name 仅在缺失一侧时相互补齐；两者都已提供时各自保留。
+        // 绑定系统（bindSystem）等局部更新会携带完整的平台对象，不能把用户自定义的平台显示名 name 覆盖为 system。
         String system = platform.getSystem();
         String name = platform.getName();
-        
-        if (system != null && !system.isEmpty()) {
-            // 如果 system 有值，name 也设置为相同值
+        boolean hasSystem = system != null && !system.isEmpty();
+        boolean hasName = name != null && !name.isEmpty();
+
+        if (hasSystem && !hasName) {
             platform.setName(system);
-        } else if (name != null && !name.isEmpty()) {
-            // 如果只有 name 有值，system 也设置为相同值
+        } else if (hasName && !hasSystem) {
             platform.setSystem(name);
         }
         

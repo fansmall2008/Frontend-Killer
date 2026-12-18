@@ -22,6 +22,10 @@ FROM docker.io/library/eclipse-temurin:17-jre
 # Set timezone
 ENV TZ=Asia/Shanghai
 
+# Deployment marker consumed by InstanceInfoService (M1). Makes the official
+# image report "docker" even on container runtimes without /.dockerenv.
+ENV FK_DEPLOYMENT=docker
+
 # External tools used by the variant pipeline. All are invoked as separate
 # processes, so none becomes part of this MIT-licensed application:
 #   chdman  - CHD compression, part of MAME tools      (GPL-2.0-or-later)
@@ -63,7 +67,7 @@ RUN set -eux; \
 WORKDIR /app
 
 # Copy the built JAR file
-COPY --from=builder /build/target/webGamelistOper-1.4.1.jar app.jar
+COPY --from=builder /build/target/webGamelistOper-2.0.0.jar app.jar
 
 # Copy default rules (from rules/ directory, which contains all v2+v3 templates)
 COPY rules/export/ /app/default-rules/export/
@@ -82,7 +86,7 @@ RUN chmod +x /entrypoint.sh
 
 # Create persistent directories, then link the app's relative paths (./data, ./logs)
 # to the persistent /data volume so data survives container recreation (unRAID/Docker updates)
-RUN mkdir -p /data/logs /data/database /data/backup /data/input /data/output /data/rules/export /data/rules/import /data/scraper/system /data/scraper/games /data/themes /data/roms2 /data/roms3 \
+RUN mkdir -p /data/logs /data/database /data/backup /data/input /data/output /data/rules/export /data/rules/import /data/scraper/system /data/scraper/games /data/themes /data/roms2 /data/roms3 /data/bios \
     /data/rom-db/metadat/generated /data/rom-db/rdb /data/tools \
     && ln -sfn /data /app/data \
     && ln -sfn /data/logs /app/logs

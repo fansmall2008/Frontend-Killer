@@ -20,7 +20,7 @@
         <div class="toolbar">
             <h2 id="reportTitle" data-i18n="conflict_list">冲突列表</h2>
             <div class="toolbar-buttons">
-                <a href="/merge-report-details" class="btn btn-primary" data-i18n="back_to_details">返回详情</a>
+                <a href="/curator/merge-report-details" class="btn btn-primary" data-i18n="back_to_details">返回详情</a>
                 <button id="completeBtn" class="btn btn-success" onclick="completeReport()" data-i18n="complete_report">完成报告</button>
             </div>
         </div>
@@ -202,7 +202,7 @@
 
                 if (result.success) {
                     alert(getI18nText('report_completed'));
-                    window.location.href = `/merge-report-details?id=${reportId}`;
+                    window.location.href = `/curator/merge-report-details?id=${reportId}`;
                 } else {
                     alert(getI18nText('complete_failed') + ': ' + result.message);
                 }

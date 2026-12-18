@@ -19,6 +19,18 @@
         .about-section a { color: #74b9ff; text-decoration: none; }
         .about-section a:hover { text-decoration: underline; }
         .about-section b { color: var(--text-color, #fff); }
+        .instance-grid { display: grid; grid-template-columns: 110px 1fr; gap: 10px 18px; align-items: baseline; }
+        .instance-label { color: var(--text-muted, #9aa0b4); font-size: 14px; }
+        .instance-value { font-size: 14px; color: var(--text-color, #e6e6f0); word-break: break-all; }
+        .instance-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .6px; background: rgba(108,92,231,.18); border: 1px solid rgba(108,92,231,.45); color: #a29bfe; }
+        .instance-source { margin-left: 8px; font-size: 12px; color: var(--text-muted, #9aa0b4); }
+        .instance-detected { margin-top: 12px; font-size: 12px; color: var(--text-muted, #9aa0b4); }
+        .instance-actions { margin-top: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+        .instance-hint { font-size: 12px; color: var(--text-muted, #9aa0b4); }
+        .instance-hint a { color: #74b9ff; text-decoration: none; }
+        .instance-hint a:hover { text-decoration: underline; }
+        .instance-actions .btn { padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: var(--card-bg, #2a2a3e); color: var(--text-color, #e6e6f0); cursor: pointer; font-size: 14px; }
+        .instance-actions .btn:hover { border-color: var(--primary, #6c5ce7); }
     </style>
 </head>
 <body>
@@ -31,7 +43,7 @@
                     <div class="about-header">
                         <div>
                             <div class="about-brand">Frontend Killer</div>
-                            <div class="about-ver" data-i18n="version">版本：1.4.1</div>
+                            <div class="about-ver" data-i18n="version">版本：2.0.0</div>
                         </div>
                         <div class="lang-switch">
                             <select id="aboutLangSelect" onchange="I18n.setLanguage(this.value)">
@@ -39,6 +51,47 @@
                                 <option value="en-US">English</option>
                                 <option value="ja-JP">日本語</option>
                             </select>
+                        </div>
+                    </div>
+
+                    <!-- 运行环境（只读，修改请前往系统设置） -->
+                    <div class="about-section" id="instanceSection">
+                        <h2 data-i18n="about_instance_heading">运行环境</h2>
+                        <div class="instance-grid">
+                            <div class="instance-label" data-i18n="instance_form_label">运行方式</div>
+                            <div class="instance-value">
+                                <span id="instanceFormBadge" class="instance-badge">—</span>
+                                <span id="instanceSourceAuto" class="instance-source" data-i18n="instance_source_auto">自动识别</span>
+                                <span id="instanceSourceManual" class="instance-source" data-i18n="instance_source_manual" style="display:none;">手动指定</span>
+                            </div>
+
+                            <div class="instance-label" data-i18n="instance_version_label">应用版本</div>
+                            <div class="instance-value" id="instanceVersion">—</div>
+
+                            <div class="instance-label" data-i18n="instance_os_label">操作系统</div>
+                            <div class="instance-value" id="instanceOs">—</div>
+
+                            <div class="instance-label" data-i18n="instance_java_label">Java 环境</div>
+                            <div class="instance-value" id="instanceJava">—</div>
+
+                            <div class="instance-label" data-i18n="instance_datadir_label">数据目录</div>
+                            <div class="instance-value" id="instanceDataDir">—</div>
+
+                            <div class="instance-label" data-i18n="instance_started_label">启动时间</div>
+                            <div class="instance-value" id="instanceStartedAt">—</div>
+                        </div>
+
+                        <div class="instance-detected" id="instanceDetectedRow" style="display:none;">
+                            <span data-i18n="instance_detected_prefix">自动检测：</span>
+                            <span id="instanceDetected"></span>
+                        </div>
+
+                        <div class="instance-actions">
+                            <button class="btn" id="downloadDiagnosticsBtn" data-i18n="instance_export_diagnostics">导出诊断信息</button>
+                            <span class="instance-hint">
+                                <span data-i18n="instance_change_hint">如需调整运行方式，请前往</span>
+                                <a href="/curator/system-settings" data-i18n="instance_change_link">系统设置</a>
+                            </span>
                         </div>
                     </div>
 
@@ -95,7 +148,60 @@
                     document.addEventListener('DOMContentLoaded', function() {
                         var sel = document.getElementById('aboutLangSelect');
                         if (sel) sel.value = (localStorage.getItem('language') || 'zh-CN');
+
+                        var btn = document.getElementById('downloadDiagnosticsBtn');
+                        if (btn) {
+                            btn.addEventListener('click', function() {
+                                window.location.href = '/api/system/instance/diagnostics';
+                            });
+                        }
+                        loadInstanceInfo();
                     });
+
+                    async function loadInstanceInfo() {
+                        try {
+                            var resp = await fetch('/api/system/instance', { cache: 'no-store' });
+                            if (!resp.ok) return;
+                            renderInstanceInfo(await resp.json());
+                        } catch (e) {
+                            console.warn('加载运行环境信息失败', e);
+                        }
+                    }
+
+                    function renderInstanceInfo(info) {
+                        var badge = document.getElementById('instanceFormBadge');
+                        if (!badge) return;
+                        badge.textContent = String(info.form || '').toUpperCase();
+
+                        var manual = info.source === 'manual';
+                        document.getElementById('instanceSourceAuto').style.display = manual ? 'none' : '';
+                        document.getElementById('instanceSourceManual').style.display = manual ? '' : 'none';
+
+                        document.getElementById('instanceVersion').textContent = info.version || '—';
+
+                        var os = info.os || {};
+                        document.getElementById('instanceOs').textContent =
+                            [os.name, os.version, os.arch].filter(Boolean).join(' ') || '—';
+
+                        var java = info.java || {};
+                        document.getElementById('instanceJava').textContent =
+                            [java.version, java.vendor].filter(Boolean).join(' · ') || '—';
+
+                        var paths = info.paths || {};
+                        document.getElementById('instanceDataDir').textContent = paths.data || '—';
+                        document.getElementById('instanceStartedAt').textContent =
+                            info.startedAt ? new Date(info.startedAt).toLocaleString() : '—';
+
+                        var row = document.getElementById('instanceDetectedRow');
+                        if (manual) {
+                            row.style.display = '';
+                            var detected = String(info.detected || '').toUpperCase();
+                            document.getElementById('instanceDetected').textContent =
+                                detected + (info.evidence ? ' · ' + info.evidence : '');
+                        } else {
+                            row.style.display = 'none';
+                        }
+                    }
                 </script>
             </main>
         </div>

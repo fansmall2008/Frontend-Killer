@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.GameWebPlayerMapper">
+
+    <resultMap id="GameWebPlayerResultMap" type="com.gamelist.model.GameWebPlayer">
+        <id column="game_id" property="gameId"/>
+        <result column="core" property="core"/>
+        <result column="bios_mode" property="biosMode"/>
+        <result column="bios_files" property="biosFiles"/>
+        <result column="display_mode" property="displayMode"/>
+        <result column="options" property="options"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectByGameId" resultMap="GameWebPlayerResultMap">
+        SELECT * FROM game_web_player WHERE game_id = #{gameId}
+    </select>
+
+    <select id="selectAll" resultMap="GameWebPlayerResultMap">
+        SELECT * FROM game_web_player ORDER BY game_id
+    </select>
+
+    <select id="selectGameIdsByPlatformId" resultType="java.lang.Long">
+        SELECT gwp.game_id
+        FROM game_web_player gwp
+        INNER JOIN game g ON g.id = gwp.game_id
+        WHERE g.platform_id = #{platformId}
+        ORDER BY gwp.game_id
+    </select>
+
+    <insert id="upsert" parameterType="com.gamelist.model.GameWebPlayer">
+        MERGE INTO game_web_player
+            (game_id, core, bios_mode, bios_files, display_mode, options, updated_at)
+        KEY (game_id)
+        VALUES (#{gameId}, #{core}, #{biosMode}, #{biosFiles}, #{displayMode}, #{options}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteByGameId">
+        DELETE FROM game_web_player WHERE game_id = #{gameId}
+    </delete>
+
+</mapper>

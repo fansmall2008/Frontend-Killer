@@ -3,6 +3,7 @@ package com.gamelist.controller;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * 页面路由控制器
@@ -13,18 +14,47 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class PageController {
 
     /**
-     * 首页仪表盘
+     * 根路径：模式选择页
+     * 选择进入整理模式（/curator）、游戏模式（/gamemode）或未来的大屏幕模式
      */
     @GetMapping("/")
-    public String index(Model model) {
+    public String modeSelect(Model model) {
+        model.addAttribute("pageTitle", "MODE_SELECT");
+        return "mode-select";
+    }
+
+    /**
+     * 整理模式：首页仪表盘（原根路径首页）
+     */
+    @GetMapping("/curator")
+    public String curatorIndex(Model model) {
         model.addAttribute("pageTitle", "DASHBOARD");
         return "index";
     }
 
     /**
+     * 游戏模式：占位页（后续阶段实现）
+     */
+    @GetMapping("/gamemode")
+    public String gameMode(Model model) {
+        model.addAttribute("pageTitle", "GAMEMODE");
+        return "gamemode";
+    }
+
+    /**
+     * 游戏模式：播放页（独立页面加载 EmulatorJS 运行时并运行指定游戏）
+     */
+    @GetMapping("/gamemode/play/{gameId}")
+    public String gameModePlay(@PathVariable("gameId") String gameId, Model model) {
+        model.addAttribute("pageTitle", "GAMEMODE_PLAY");
+        model.addAttribute("gameId", gameId);
+        return "gamemode-play";
+    }
+
+    /**
      * 数据导入页面
      */
-    @GetMapping("/data-import")
+    @GetMapping("/curator/data-import")
     public String dataImport(Model model) {
         model.addAttribute("pageTitle", "DATA_IMPORT");
         return "data-import";
@@ -33,7 +63,7 @@ public class PageController {
     /**
      * 平台管理页面
      */
-    @GetMapping("/platform-management")
+    @GetMapping("/curator/platform-management")
     public String platformManagement(Model model) {
         model.addAttribute("pageTitle", "PLATFORM_MANAGEMENT");
         return "platform-management";
@@ -42,7 +72,7 @@ public class PageController {
     /**
      * 游戏列表页面
      */
-    @GetMapping("/game-list")
+    @GetMapping("/curator/game-list")
     public String gameList(Model model) {
         model.addAttribute("pageTitle", "GAME_LIST");
         return "game-list";
@@ -51,7 +81,7 @@ public class PageController {
     /**
      * 游戏编辑页面
      */
-    @GetMapping("/game-edit")
+    @GetMapping("/curator/game-edit")
     public String gameEdit(Model model) {
         model.addAttribute("pageTitle", "GAME_EDIT");
         return "game-edit";
@@ -60,7 +90,7 @@ public class PageController {
     /**
      * 数据导出页面
      */
-    @GetMapping("/export")
+    @GetMapping("/curator/export")
     public String exportPage(Model model) {
         model.addAttribute("pageTitle", "EXPORT");
         return "export";
@@ -69,7 +99,7 @@ public class PageController {
     /**
      * 日志查看器页面
      */
-    @GetMapping("/log-viewer")
+    @GetMapping("/curator/log-viewer")
     public String logViewer(Model model) {
         model.addAttribute("pageTitle", "LOG_VIEWER");
         return "log-viewer";
@@ -78,7 +108,7 @@ public class PageController {
     /**
      * 媒体下载管理页面
      */
-    @GetMapping("/media-download")
+    @GetMapping("/curator/media-download")
     public String mediaDownload(Model model) {
         model.addAttribute("pageTitle", "MEDIA_DOWNLOAD");
         return "media-download";
@@ -87,7 +117,7 @@ public class PageController {
     /**
      * 合并冲突处理页面
      */
-    @GetMapping("/merge-conflicts")
+    @GetMapping("/curator/merge-conflicts")
     public String mergeConflicts(Model model) {
         model.addAttribute("pageTitle", "MERGE_CONFLICTS");
         return "merge-conflicts";
@@ -96,7 +126,7 @@ public class PageController {
     /**
      * 合并报告详情页面
      */
-    @GetMapping("/merge-report-details")
+    @GetMapping("/curator/merge-report-details")
     public String mergeReportDetails(Model model) {
         model.addAttribute("pageTitle", "MERGE_REPORT_DETAILS");
         return "merge-report-details";
@@ -105,7 +135,7 @@ public class PageController {
     /**
      * 合并报告管理页面
      */
-    @GetMapping("/merge-reports")
+    @GetMapping("/curator/merge-reports")
     public String mergeReports(Model model) {
         model.addAttribute("pageTitle", "MERGE_REPORTS");
         return "merge-reports";
@@ -114,7 +144,7 @@ public class PageController {
     /**
      * 平台详情页面
      */
-    @GetMapping("/platform-details")
+    @GetMapping("/curator/platform-details")
     public String platformDetails(Model model) {
         model.addAttribute("pageTitle", "PLATFORM_DETAILS");
         return "platform-details";
@@ -123,7 +153,7 @@ public class PageController {
     /**
      * 平台合并页面
      */
-    @GetMapping("/platform-merge")
+    @GetMapping("/curator/platform-merge")
     public String platformMerge(Model model) {
         model.addAttribute("pageTitle", "PLATFORM_MERGE");
         return "platform-merge";
@@ -132,7 +162,7 @@ public class PageController {
     /**
      * 刮削系统编辑页面
      */
-    @GetMapping("/scraper-system-edit")
+    @GetMapping("/curator/scraper-system-edit")
     public String scraperSystemEdit(Model model) {
         model.addAttribute("pageTitle", "SCRAPER_SYSTEM_EDIT");
         return "scraper-system-edit";
@@ -141,7 +171,7 @@ public class PageController {
     /**
      * 刮削系统管理页面
      */
-    @GetMapping("/scraper-system-list")
+    @GetMapping("/curator/scraper-system-list")
     public String scraperSystemList(Model model) {
         model.addAttribute("pageTitle", "SCRAPER_SYSTEM_LIST");
         return "scraper-system-list";
@@ -150,7 +180,7 @@ public class PageController {
     /**
      * 系统设置页面
      */
-    @GetMapping("/system-settings")
+    @GetMapping("/curator/system-settings")
     public String systemSettings(Model model) {
         model.addAttribute("pageTitle", "SYSTEM_SETTINGS");
         return "system-settings";
@@ -159,7 +189,7 @@ public class PageController {
     /**
      * 任务管理页面
      */
-    @GetMapping("/task-management")
+    @GetMapping("/curator/task-management")
     public String taskManagement(Model model) {
         model.addAttribute("pageTitle", "TASK_MANAGEMENT");
         return "task-management";
@@ -168,7 +198,7 @@ public class PageController {
     /**
      * 临时子集修改页面
      */
-    @GetMapping("/temp-subset-edit")
+    @GetMapping("/curator/temp-subset-edit")
     public String tempSubsetEdit(Model model) {
         model.addAttribute("pageTitle", "TEMP_SUBSET_EDIT");
         return "temp-subset-edit";
@@ -177,7 +207,7 @@ public class PageController {
     /**
      * 数据库管理工具页面
      */
-    @GetMapping("/database-manager")
+    @GetMapping("/curator/database-manager")
     public String databaseManager(Model model) {
         model.addAttribute("pageTitle", "DATABASE_MANAGER");
         return "database-manager";
@@ -186,7 +216,7 @@ public class PageController {
     /**
      * 关于与版权页面
      */
-    @GetMapping("/about")
+    @GetMapping("/curator/about")
     public String about(Model model) {
         model.addAttribute("pageTitle", "ABOUT");
         return "about";
@@ -195,7 +225,7 @@ public class PageController {
     /**
      * 工具箱页面
      */
-    @GetMapping("/tools")
+    @GetMapping("/curator/tools")
     public String tools(Model model) {
         model.addAttribute("pageTitle", "TOOLS");
         return "tools";

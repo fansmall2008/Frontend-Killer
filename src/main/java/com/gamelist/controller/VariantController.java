@@ -38,6 +38,9 @@ import com.gamelist.variant.SystemPipelineLibrary;
 import com.gamelist.variant.audio.Ffmpeg;
 import com.gamelist.variant.module.Chdman;
 import com.gamelist.variant.module.Wit;
+import com.gamelist.variant.tool.ToolCatalog;
+import com.gamelist.variant.tool.ToolLocator;
+import com.gamelist.variant.tool.ToolSpec;
 
 /**
  * ROM 版本管理接口：能力矩阵、生成、查询、删除、导出弹窗选项。
@@ -81,6 +84,12 @@ public class VariantController {
     @Autowired
     private Wit wit;
 
+    @Autowired
+    private ToolCatalog toolCatalog;
+
+    @Autowired
+    private ToolLocator toolLocator;
+
     // ---------------------------------------------------------------- 外部工具
 
     /** 外部工具（chdman / ffmpeg）状态：界面配置值、实际生效路径、来源与版本 */
@@ -89,10 +98,21 @@ public class VariantController {
         return ResponseEntity.ok(toolsStatus());
     }
 
-    /** 保存外部工具路径（空 = 跟随自动探测），保存后立即重新探测 */
+    /**
+     * 保存外部工具路径（空 = 跟随自动探测），保存后立即重新探测。
+     * 非空路径先隔离试跑，跑不起来就拒绝保存并返回原因；空值放行，允许回到自动探测。
+     */
     @PostMapping("/tools")
     public ResponseEntity<Map<String, Object>> saveTools(@RequestBody Map<String, String> body) {
         try {
+            Map<String, String> rejected = validateConfiguredPaths(body);
+            if (!rejected.isEmpty()) {
+                Map<String, Object> error = new LinkedHashMap<>();
+                error.put("success", false);
+                error.put("error", "外部工具无法运行，已拒绝保存");
+                error.put("rejected", rejected);
+                return ResponseEntity.badRequest().body(error);
+            }
             if (body != null && body.containsKey("chdmanPath")) {
                 externalToolSettings.save(ExternalToolSettings.CHDMAN_PATH, body.get("chdmanPath"));
             }
@@ -112,6 +132,29 @@ public class VariantController {
                     "success", false,
                     "error", nvl(e.getMessage())));
         }
+    }
+
+    /** 只验证本次提交里的非空路径；空串表示回到自动探测，放行 */
+    private Map<String, String> validateConfiguredPaths(Map<String, String> body) {
+        Map<String, String> rejected = new LinkedHashMap<>();
+        if (body == null) {
+            return rejected;
+        }
+        for (ToolSpec spec : List.of(toolCatalog.chdman(), toolCatalog.ffmpeg(), toolCatalog.wit())) {
+            String key = spec.id() + "Path";
+            if (!body.containsKey(key)) {
+                continue;
+            }
+            String value = body.get(key);
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            ToolLocator.Located located = toolLocator.locate(spec, value);
+            if (!located.found()) {
+                rejected.put(spec.id(), located.reason());
+            }
+        }
+        return rejected;
     }
 
     private Map<String, Object> toolsStatus() {

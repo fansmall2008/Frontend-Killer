@@ -285,11 +285,11 @@
     function goBack() {
         const platformId = getUrlParameter('platformId');
         if (platformId) {
-            window.location.href = '/game-list?platformId=' + platformId;
+            window.location.href = '/curator/game-list?platformId=' + platformId;
         } else if (document.referrer && document.referrer.includes('game-list')) {
             history.back();
         } else {
-            window.location.href = '/game-list';
+            window.location.href = '/curator/game-list';
         }
     }
 

@@ -57,7 +57,7 @@
       }
     },
     {
-      "selector": "a[href=\"/data-import\"]",
+      "selector": "a[href=\"/curator/data-import\"]",
       "pose": "point",
       "dialogue": {
         "zh-CN": ["最后给个建议：第一次使用本软件，最好从侧边栏的『数据导入』开始。先导入 gamelist.xml 或扫描 ROM 目录，之后的刮削和媒体下载都以它为基础。"],

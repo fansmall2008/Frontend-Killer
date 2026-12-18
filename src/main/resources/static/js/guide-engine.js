@@ -66,6 +66,8 @@
         var p = (location.pathname || '/').replace(/\/+$/, '');
         var seg = p.split('/').pop() || 'home';
         if (!seg || seg === '') seg = 'home';
+        // 整理模式首页路由为 /curator，对应原有的 home 导引
+        if (seg === 'curator') seg = 'home';
         return seg;
     }
 

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.PlatformWebPlayerFolderMapper">
+
+    <resultMap id="FolderResultMap" type="com.gamelist.model.PlatformWebPlayerFolder">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="parent_id" property="parentId"/>
+        <result column="sort_order" property="sortOrder"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <resultMap id="AssignResultMap" type="com.gamelist.model.PlatformWebPlayerFolderAssign">
+        <id column="platform_id" property="platformId"/>
+        <result column="folder_id" property="folderId"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="selectAllFolders" resultMap="FolderResultMap">
+        SELECT * FROM platform_web_player_folder ORDER BY sort_order, id
+    </select>
+
+    <select id="selectFolderById" resultMap="FolderResultMap">
+        SELECT * FROM platform_web_player_folder WHERE id = #{id}
+    </select>
+
+    <insert id="insertFolder" parameterType="com.gamelist.model.PlatformWebPlayerFolder"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO platform_web_player_folder (name, parent_id, sort_order, updated_at)
+        VALUES (#{name}, #{parentId}, #{sortOrder}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="updateFolder" parameterType="com.gamelist.model.PlatformWebPlayerFolder">
+        UPDATE platform_web_player_folder
+        SET name = #{name}, parent_id = #{parentId}, sort_order = #{sortOrder}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteFolder">
+        DELETE FROM platform_web_player_folder WHERE id = #{id}
+    </delete>
+
+    <update id="moveChildFolders">
+        UPDATE platform_web_player_folder
+        SET parent_id = #{toParentId}, updated_at = CURRENT_TIMESTAMP
+        WHERE parent_id = #{fromParentId}
+    </update>
+
+    <update id="moveAssignments">
+        UPDATE platform_web_player_folder_assign
+        SET folder_id = #{toFolderId}, updated_at = CURRENT_TIMESTAMP
+        WHERE folder_id = #{fromFolderId}
+    </update>
+
+    <delete id="deleteAssignmentsByFolderId">
+        DELETE FROM platform_web_player_folder_assign WHERE folder_id = #{folderId}
+    </delete>
+
+    <select id="selectAllAssignments" resultMap="AssignResultMap">
+        SELECT * FROM platform_web_player_folder_assign
+    </select>
+
+    <insert id="upsertAssignment" parameterType="com.gamelist.model.PlatformWebPlayerFolderAssign">
+        MERGE INTO platform_web_player_folder_assign
+            (platform_id, folder_id, updated_at)
+        KEY (platform_id)
+        VALUES (#{platformId}, #{folderId}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteAssignmentByPlatformId">
+        DELETE FROM platform_web_player_folder_assign WHERE platform_id = #{platformId}
+    </delete>
+
+</mapper>

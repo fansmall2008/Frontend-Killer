@@ -525,7 +525,7 @@
                     const mediaType = task.mediaType;
                     html += '<div class="ft-task-row" id="ft-row-' + taskId + '">';
                     html += '<div class="ft-game-name">';
-                    if (gameId) html += '<a href="/game-edit?id=' + gameId + '">' + escapeHtml(gameName) + '</a>';
+                    if (gameId) html += '<a href="/curator/game-edit?id=' + gameId + '">' + escapeHtml(gameName) + '</a>';
                     else html += escapeHtml(gameName);
                     html += '</div>';
                     html += '<div class="ft-platform">' + escapeHtml(platformName);

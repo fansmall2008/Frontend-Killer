@@ -6,6 +6,30 @@
 
 <p align="center">A web-based game list management tool for emulator frontend metadata. Import, manage, export, and scrape game metadata across multiple frontend formats.</p>
 
+## What's New in 2.0.0
+
+> **Game Mode is here** — browse your library and run games directly in the browser. Frontend-Killer bundles the EmulatorJS 4.2.3 runtime but **ships no emulator cores or BIOS files**; players provide their own, and FK recognizes and imports them for you.
+
+### 🕹️ Game Mode (runs in the browser)
+
+- **Mode select & routing**: the root page `/` is now a mode selector (Curator Mode / Game Mode / Big Screen Mode placeholder for 2.1); all curator pages moved to `/curator/*`
+- **Game library**: browse enabled platforms and their games, with platform folders, search/filter and a **hover preview card** on game cards — plays the game video (with HTTP Range support), falls back to cover art then to the system icon, and shows genre / release date / players / developer / publisher / rating / description
+- **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 31 supported systems; multi-threaded cores (e.g. PSP) supported via COOP/COEP cross-origin isolation
+- **Three-tier settings** — Game settings > Platform settings > System settings > Built-in defaults: every game can override its platform, and every platform can override its system, resolved with inheritance hints, merged options preview and source labels; editable from the game card (gear button), the platform settings dialog and the system settings page
+- **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 28 of 31 systems, BIOS profile groups, and BIOS/core status checks
+- **Compatibility fixes**: MAME-family core load-failure detection (avoids being trapped in the RetroArch menu), ZIP entries with GBK filenames on Chinese Windows, and more
+
+### 🩺 Runtime & environment
+
+- **Runtime form detection**: automatic (or manual) detection of EXE / Docker / JAR deployments, shown on the About page with a diagnostics JSON export and in the startup banner
+- **External tool health check**: `chdman` / `ffmpeg` / `wit` are actually executed once to verify they work; the toolbox's Save & Probe rejects a path that cannot run
+- **Environment pre-check**: one-click check of external tools and runtime directories from System Settings
+- **start.bat port fallback**: automatically tries 8080–8085 when 8080 is occupied
+
+### 🐛 Fixes
+
+- Fixed the platform display name being overwritten when binding a scraper system
+
 ## What's New in 1.4.1
 
 ### Wii — USB Loader GX export & WBFS
@@ -247,7 +271,7 @@ Run: `docker compose up -d`
 #### Option 3: JAR File
 Requires Java 17+.
 ```bash
-java -jar webGamelistOper-1.4.1.jar
+java -jar webGamelistOper-2.0.0.jar
 ```
 
 #### Option 4: Windows EXE (No Java Required)
@@ -334,7 +358,7 @@ services:
 #### 方式三：JAR 包运行
 需要 Java 17+。
 ```bash
-java -jar webGamelistOper-1.4.1.jar
+java -jar webGamelistOper-2.0.0.jar
 ```
 
 #### 方式四：Windows EXE（无需 Java）
@@ -421,7 +445,7 @@ services:
 #### オプション3：JARファイル
 Java 17+ が必要です。
 ```bash
-java -jar webGamelistOper-1.4.1.jar
+java -jar webGamelistOper-2.0.0.jar
 ```
 
 #### オプション4：Windows EXE（Java不要）
@@ -452,12 +476,20 @@ http://localhost:8080
 - [x] File existence verification
 - [x] Background task recovery
 - [x] Published to unRAID Community Applications & fnOS app stores
+- [x] Game Mode — run games in the browser (bundled EmulatorJS runtime, player-supplied cores and BIOS)
 
 ### Planned
 - [ ] Folder export configuration with configurable parent directory levels
 - [ ] Advanced game filtering options
 - [ ] Statistics dashboard for game collection analytics
 - [ ] Additional frontend templates: EmuDeck, Recalbox, Batocera
+
+### Version roadmap (updated 2026-12-18)
+- **1.5 (shipped in 2.0.0)** — Automatic runtime detection and external tool detection: check whether external tools such as chdman, ffmpeg and wit are usable, plus environment pre-checks
+- **1.6–1.9 (shipped in 2.0.0)** — EmulatorJS integration with related settings and external file import (e.g. BIOS archives and emulator cores supplied by players, recognized and named automatically); **no emulator cores or BIOS are bundled** — players provide these files, FK only offers the auto-import service
+- **2.0 (released)** — Game Mode: run games in the browser
+- **2.1 (planned)** — Big Screen mode
+- Note: the EXE and Docker editions may follow two separate implementation tracks in the future
 
 ---
 
@@ -469,11 +501,14 @@ http://localhost:8080
 - **🎯 Fuzzy Match + Manual Confirmation** - Near-miss titles get a candidate list the user confirms before write-back, so nothing is force-matched
 - **🐛 Bug Fixes from 1.2** - Including the SsNameNormalizer hang and rich-text i18n flattening that wiped the libretro attribution
 
-## 🔮 Coming in 1.4–1.5
+## ✅ New in 2.0 & Coming in 2.1
 
-- **🧭 Full-Workflow Onboarding Guide** - A step-by-step walkthrough of the import → match → scrape → media → export pipeline for first-time users
-- **❓ Button / Feature Help** - Inline explanations for every action button and dialog, making the feature set self-documenting
-- **📦 Possible: Archive Extraction & Format Conversion** - Decompress packed ROMs and convert between image formats (e.g. ISO ↔ CHD, GDI/BIN ↔ CHD); scope still under evaluation
+- **1.5 — 🩺 Automatic runtime & external tool detection** (shipped in 2.0.0): check at a glance whether external tools such as chdman, ffmpeg and wit are actually usable, alongside environment pre-checks
+- **1.6–1.9 — 🎮 EmulatorJS integration** (shipped in 2.0.0): platform settings and external file import (e.g. BIOS archives); shipped together as 2.0
+- **2.0 — 🕹️ Game Mode** (released): run games directly in the browser
+- **2.1 — 📺 Big Screen mode** (planned)
+- Note: FK does not bundle any emulator cores or BIOS files — players provide their own files, and FK only provides the automatic import service
+- Note: the EXE and Docker editions may follow two separate implementation tracks in the future
 
 ---
 
@@ -607,4 +642,4 @@ Without your effort and support, this idea would never have existed, let alone c
 
 ---
 
-**Version**: 1.4.1
+**Version**: 2.0.0

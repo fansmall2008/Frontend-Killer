@@ -96,6 +96,18 @@ public class DataDirectoryInitializer implements ApplicationListener<Application
                 logger.info("版本库目录创建成功: {}", variantsDir.getAbsolutePath());
             }
 
+            File biosDir = new File("./data/bios");
+            if (!biosDir.exists()) {
+                biosDir.mkdirs();
+                logger.info("BIOS 目录创建成功: {}", biosDir.getAbsolutePath());
+            }
+
+            File coresDir = new File("./data/webplayer/cores");
+            if (!coresDir.exists()) {
+                coresDir.mkdirs();
+                logger.info("核心（Core）目录创建成功: {}", coresDir.getAbsolutePath());
+            }
+
             logger.info("========== 数据目录初始化完成 ==========");
 
         } catch (Exception e) {

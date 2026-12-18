@@ -28,7 +28,7 @@ if [ ! -f "/app/app.jar" ]; then
     error_exit "找不到 app.jar 文件"
 fi
 
-mkdir -p "$RULES_DIR" "$EXPORT_RULES_DIR" "$IMPORT_TEMPLATES_DIR" "$LOG_DIR" "/data/backup" "/data/input" "/data/output" "/data/scraper/system" "/data/scraper/games" "/data/themes"
+mkdir -p "$RULES_DIR" "$EXPORT_RULES_DIR" "$IMPORT_TEMPLATES_DIR" "$LOG_DIR" "/data/backup" "/data/input" "/data/output" "/data/scraper/system" "/data/scraper/games" "/data/themes" "/data/bios"
 
 # 创建附加 ROM 目录（roms2/roms3 现在直接挂载到 /data/romsN，不再通过 /tmp 中转）
 mkdir -p /data/roms2 /data/roms3
@@ -113,7 +113,7 @@ if [ "$PUID" != "0" ]; then
     getent group "$PGID" >/dev/null 2>&1 || groupadd -g "$PGID" appuser >/dev/null 2>&1 || true
     getent passwd "$PUID" >/dev/null 2>&1 || useradd -u "$PUID" -g "$PGID" -M -N -s /usr/sbin/nologin appuser >/dev/null 2>&1 || true
     # 修正应用管理目录归属；roms 仅修正挂载点本身（不递归，避免大目录耗时/改动用户 ROM 归属）
-    chown -R "$PUID":"$PGID" /data/database /data/rules /data/logs /data/backup /data/output /data/input /data/scraper /data/rom-db /data/tools 2>/dev/null || true
+    chown -R "$PUID":"$PGID" /data/database /data/rules /data/logs /data/backup /data/output /data/input /data/scraper /data/rom-db /data/tools /data/bios 2>/dev/null || true
     chown "$PUID":"$PGID" /data /data/roms /data/roms2 /data/roms3 2>/dev/null || true
     if setpriv --reuid "$PUID" --regid "$PGID" --init-groups true 2>/dev/null; then
         exec setpriv --reuid "$PUID" --regid "$PGID" --init-groups java $JAVA_OPTS $STATIC_OPTS -jar /app/app.jar

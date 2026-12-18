@@ -1,0 +1,50 @@
+package com.gamelist.service;
+
+import java.nio.file.Path;
+import java.util.Map;
+
+/**
+ * 游戏模式启动服务：校验平台启用状态、运行核心（Core）、ROM 文件与必需 BIOS，
+ * 组装播放页启动参数，并为 ROM 流接口解析源文件。
+ */
+public interface GameLaunchService {
+
+    /**
+     * 构建游戏启动信息（对应 GET /api/gamemode/games/{gameId}/launch）。
+     * 失败时抛出 {@link GameLaunchException}，错误码：
+     * GAME_NOT_FOUND / PLATFORM_NOT_FOUND / UNSUPPORTED_SYSTEM / PLATFORM_DISABLED /
+     * CORE_MISSING / GAME_FILE_MISSING / BIOS_REQUIRED_MISSING。
+     */
+    Map<String, Object> buildLaunch(Long gameId);
+
+    /**
+     * 解析游戏的 ROM 源文件（用于 /api/gamemode/rom/{gameId} 的 Range 流）。
+     * 失败时抛出 {@link GameLaunchException}（GAME_NOT_FOUND / GAME_FILE_MISSING）。
+     */
+    RomFile resolveRom(Long gameId);
+
+    /** ROM 源文件描述 */
+    class RomFile {
+        private final Path path;
+        private final String fileName;
+        private final long size;
+
+        public RomFile(Path path, String fileName, long size) {
+            this.path = path;
+            this.fileName = fileName;
+            this.size = size;
+        }
+
+        public Path getPath() {
+            return path;
+        }
+
+        public String getFileName() {
+            return fileName;
+        }
+
+        public long getSize() {
+            return size;
+        }
+    }
+}

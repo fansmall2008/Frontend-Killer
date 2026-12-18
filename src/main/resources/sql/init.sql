@@ -796,3 +796,78 @@ CREATE TABLE IF NOT EXISTS system_variant_preference (
     preferred_format  VARCHAR(16) NOT NULL,
     updated_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ============================================================
+-- 游戏模式（EmulatorJS 网页运行）平台配置表
+-- 每个平台最多一条记录：是否启用、核心、BIOS 选择、显示模式、预留选项
+-- ============================================================
+CREATE TABLE IF NOT EXISTS platform_web_player (
+    platform_id     BIGINT       PRIMARY KEY,
+    enabled         BOOLEAN      NOT NULL DEFAULT FALSE,
+    core            VARCHAR(64),
+    bios_mode       VARCHAR(16),
+    bios_files      TEXT,
+    display_mode    VARCHAR(16),
+    options         TEXT,
+    created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 三层设置链路（系统 → 平台 → 游戏）：bios_mode / display_mode 为空表示继承上级。
+-- 旧库中这两列为 NOT NULL + DEFAULT，需升级为可空（幂等执行）。
+ALTER TABLE platform_web_player ALTER COLUMN bios_mode SET NULL;
+ALTER TABLE platform_web_player ALTER COLUMN bios_mode SET DEFAULT NULL;
+ALTER TABLE platform_web_player ALTER COLUMN display_mode SET NULL;
+ALTER TABLE platform_web_player ALTER COLUMN display_mode SET DEFAULT NULL;
+
+-- 系统级网页运行默认设置（systemKey 对应 webplayer-systems.json 的 key；空字段表示使用内置默认）
+CREATE TABLE IF NOT EXISTS system_web_player (
+    system_key      VARCHAR(64)  PRIMARY KEY,
+    core            VARCHAR(64),
+    bios_mode       VARCHAR(16),
+    bios_files      TEXT,
+    display_mode    VARCHAR(16),
+    options         TEXT,
+    created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 游戏级网页运行设置（gameId 对应 game.id；空字段表示继承平台设置）
+CREATE TABLE IF NOT EXISTS game_web_player (
+    game_id         BIGINT       PRIMARY KEY,
+    core            VARCHAR(64),
+    bios_mode       VARCHAR(16),
+    bios_files      TEXT,
+    display_mode    VARCHAR(16),
+    options         TEXT,
+    created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 一次性数据迁移标记（sql/init.sql 每次启动都会执行，用于幂等保护）
+CREATE TABLE IF NOT EXISTS app_schema_migration (
+    id              VARCHAR(100) PRIMARY KEY,
+    applied_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ============================================================
+-- 游戏模式平台目录层次
+--   platform_web_player_folder        : 用户自定义目录（多级层次，parent_id 为空表示顶层）
+--   platform_web_player_folder_assign : 平台所属目录（未归类时无记录，独立于设置行避免重置默认误清）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS platform_web_player_folder (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    parent_id   BIGINT,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pwp_folder_parent ON platform_web_player_folder(parent_id);
+
+CREATE TABLE IF NOT EXISTS platform_web_player_folder_assign (
+    platform_id BIGINT       PRIMARY KEY,
+    folder_id   BIGINT       NOT NULL,
+    updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pwp_folder_assign_folder ON platform_web_player_folder_assign(folder_id);

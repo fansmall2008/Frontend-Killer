@@ -1,6 +1,8 @@
 package com.gamelist.controller;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -21,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -117,7 +120,8 @@ public class MediaController {
     public ResponseEntity<?> viewMediaFile(@RequestParam String localPath,
                                             @RequestParam(required = false) Long platformId,
                                             @RequestParam(required = false) Long gameId,
-                                            @RequestParam(required = false) String platformPath) {
+                                            @RequestParam(required = false) String platformPath,
+                                            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader) {
         try {
             logger.debug("媒体查看请求: localPath={}, platformId={}, gameId={}", localPath, platformId, gameId);
 
@@ -141,13 +145,36 @@ public class MediaController {
 
             // 检测文件类型
             MediaType mediaType = detectMediaType(sourcePath.getFileName().toString());
+            long fileLength = Files.size(sourcePath);
+
+            // 视频预览需要 Range 支持（否则浏览器无法拖动/循环播放，moov 在文件末尾的 mp4 甚至无法起播）
+            if (rangeHeader != null && !rangeHeader.isBlank()) {
+                long[] range = parseRangeHeader(rangeHeader, fileLength);
+                if (range == null) {
+                    return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                            .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                            .header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileLength)
+                            .build();
+                }
+                long rangeLength = range[1] - range[0] + 1;
+                HttpHeaders rangeHeaders = new HttpHeaders();
+                rangeHeaders.setCacheControl("max-age=86400, must-revalidate");
+                rangeHeaders.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+                rangeHeaders.set(HttpHeaders.CONTENT_RANGE, "bytes " + range[0] + "-" + range[1] + "/" + fileLength);
+                rangeHeaders.setContentLength(rangeLength);
+                return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+                        .headers(rangeHeaders)
+                        .contentType(mediaType)
+                        .body(rangeResource(sourcePath, range[0], rangeLength));
+            }
 
             // 创建输入流资源
             InputStreamResource resource = new InputStreamResource(Files.newInputStream(sourcePath));
 
-            // 响应头：内联显示 + 浏览器缓存 1 天
+            // 响应头：内联显示 + 浏览器缓存 1 天 + 声明支持 Range
             HttpHeaders headers = new HttpHeaders();
             headers.setCacheControl("max-age=86400, must-revalidate");
+            headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
 
             return ResponseEntity.ok()
                     .headers(headers)
@@ -160,6 +187,72 @@ public class MediaController {
             response.put("success", false);
             response.put("message", "读取文件失败: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    /** 创建只读取 [start, start+count) 区间的输入流资源，用于 206 Range 响应 */
+    private InputStreamResource rangeResource(Path path, long start, long count) throws IOException {
+        InputStream raw = Files.newInputStream(path);
+        try {
+            raw.skipNBytes(start);
+        } catch (IOException e) {
+            raw.close();
+            throw e;
+        }
+        InputStream limited = new FilterInputStream(raw) {
+            private long remaining = count;
+
+            @Override
+            public int read() throws IOException {
+                if (remaining <= 0) return -1;
+                int b = super.read();
+                if (b >= 0) remaining--;
+                return b;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                if (remaining <= 0) return -1;
+                int n = super.read(b, off, (int) Math.min(len, remaining));
+                if (n > 0) remaining -= n;
+                return n;
+            }
+        };
+        return new InputStreamResource(limited);
+    }
+
+    /**
+     * 解析单段 Range 请求头（bytes=start-end / bytes=start- / bytes=-suffix）。
+     *
+     * @return [start, end]（闭区间）；无法解析或越界返回 null
+     */
+    private long[] parseRangeHeader(String rangeHeader, long length) {
+        if (rangeHeader == null || rangeHeader.isBlank() || length <= 0) return null;
+        String header = rangeHeader.trim();
+        if (!header.startsWith("bytes=")) return null;
+        String spec = header.substring("bytes=".length()).split(",")[0].trim();
+        int dash = spec.indexOf('-');
+        if (dash < 0) return null;
+        String startPart = spec.substring(0, dash).trim();
+        String endPart = spec.substring(dash + 1).trim();
+        try {
+            long start;
+            long end;
+            if (startPart.isEmpty()) {
+                if (endPart.isEmpty()) return null;
+                long suffix = Long.parseLong(endPart);
+                if (suffix <= 0) return null;
+                start = Math.max(0, length - suffix);
+                end = length - 1;
+            } else {
+                start = Long.parseLong(startPart);
+                end = endPart.isEmpty() ? length - 1 : Long.parseLong(endPart);
+                if (end >= length) end = length - 1;
+            }
+            if (start < 0 || start >= length || end < start) return null;
+            return new long[] { start, end };
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

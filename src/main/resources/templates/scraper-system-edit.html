@@ -161,7 +161,7 @@
                 if (data.success) {
                     showStatus(isEdit ? I18n.t('update_success', '更新成功') : I18n.t('create_success', '创建成功'), 'success');
                     setTimeout(() => {
-                        window.location.href = '/scraper-system-list';
+                        window.location.href = '/curator/scraper-system-list';
                     }, 1500);
                 } else {
                     showStatus(data.message, 'error');
@@ -173,7 +173,7 @@
         }
 
         function goBack() {
-            window.location.href = '/scraper-system-list';
+            window.location.href = '/curator/scraper-system-list';
         }
 
         function showStatus(message, type) {
