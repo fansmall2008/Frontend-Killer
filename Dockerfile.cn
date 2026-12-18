@@ -79,7 +79,7 @@ RUN set -eux; \
 WORKDIR /app
 
 # Copy the built JAR file
-COPY --from=builder /build/target/webGamelistOper-2.0.0.jar app.jar
+COPY --from=builder /build/target/webGamelistOper-2.0.1.jar app.jar
 
 # Copy default rules (from rules/ directory, which contains all v2+v3 templates)
 COPY rules/export/ /app/default-rules/export/

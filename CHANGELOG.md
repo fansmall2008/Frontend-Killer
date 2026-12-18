@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1] - 2026-12-19
+
+### Added
+- **「强制运行」按钮**：播放页「运行核心未安装」错误面板新增橙色警告样式的「强制运行」按钮。仅在错误码为 `CORE_MISSING` 且该机种存在可用核心时显示；点击后跳过本地核心已安装校验，由 EmulatorJS 4.2.3 运行时内置的 failsafe 从官方 CDN（`cdn.emulatorjs.org`）在线获取核心并缓存到浏览器 IndexedDB（需要能访问外网；由用户在界面上主动触发、风险自负，服务端不会下载或保存任何核心文件）。
+- 启动接口 `GET /api/gamemode/games/{gameId}/launch` 新增可选参数 `force=true`；强制运行时返回 `coreForced: true` 并在警告条中附带 `CORE_CDN_FALLBACK` 警告；必需 BIOS 校验不受影响（仍返回 `BIOS_REQUIRED_MISSING`）；核心为 `null` 时返回 `forceUnavailable`，前端不显示强制按钮。
+- 强制模式下若 EmulatorJS 下载核心失败（如无法访问 CDN），错误面板切换为本地化的「核心下载失败」（`CORE_DOWNLOAD_FAILED`），引导用户导入本地核心；「重试」沿用上次是否处于强制模式。
+- 三语语言包更新 `gm_play_err_core_missing_hint`，新增 `gm_play_force_run`、`gm_play_err_core_download_failed`、`gm_play_err_core_download_failed_hint`；使用说明书第 20 章（中/英/日）同步「强制运行」与「核心下载失败」说明。
+
 ## [2.0.0] - 2026-12-18
 
 > 2.0.0 正式版：新增「游戏模式」——在浏览器中直接运行游戏（内置 EmulatorJS 4.2.3 运行时，**不随软件分发任何核心（core）与 BIOS 文件**，均由玩家自备，本软件提供自动识别、规范命名与导入服务）；同时带来模式选择页与 `/curator/*` 路由迁移、游戏/平台/系统三层设置链路、31 机种目录与核心选项、BIOS 导入与状态检测、运行形态识别与环境预检、游戏卡片悬停预览与媒体 Range 支持等 1.5–1.9 的连续开发成果。

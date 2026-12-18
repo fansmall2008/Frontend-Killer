@@ -14,7 +14,7 @@
 
 - **Mode select & routing**: the root page `/` is now a mode selector (Curator Mode / Game Mode / Big Screen Mode placeholder for 2.1); all curator pages moved to `/curator/*`
 - **Game library**: browse enabled platforms and their games, with platform folders, search/filter and a **hover preview card** on game cards — plays the game video (with HTTP Range support), falls back to cover art then to the system icon, and shows genre / release date / players / developer / publisher / rating / description
-- **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 31 supported systems; multi-threaded cores (e.g. PSP) supported via COOP/COEP cross-origin isolation
+- **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 31 supported systems; multi-threaded cores (e.g. PSP) supported via COOP/COEP cross-origin isolation; **Force Run** (2.0.1) — when a core is not installed, the error panel offers a Force Run button (user-initiated, at your own risk): it skips the local core check and lets EmulatorJS fetch the core from its official CDN (needs internet), while required BIOS checks still apply
 - **Three-tier settings** — Game settings > Platform settings > System settings > Built-in defaults: every game can override its platform, and every platform can override its system, resolved with inheritance hints, merged options preview and source labels; editable from the game card (gear button), the platform settings dialog and the system settings page
 - **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 29 of 31 systems, BIOS profile groups, and BIOS/core status checks
 - **Compatibility fixes**: MAME-family core load-failure detection (avoids being trapped in the RetroArch menu), ZIP entries with GBK filenames on Chinese Windows, and more
@@ -310,7 +310,7 @@ Run: `docker compose up -d`
 #### Option 3: JAR File
 Requires Java 17+.
 ```bash
-java -jar webGamelistOper-2.0.0.jar
+java -jar webGamelistOper-2.0.1.jar
 ```
 
 #### Option 4: Windows EXE (No Java Required)
@@ -421,7 +421,7 @@ services:
 #### 方式三：JAR 包运行
 需要 Java 17+。
 ```bash
-java -jar webGamelistOper-2.0.0.jar
+java -jar webGamelistOper-2.0.1.jar
 ```
 
 #### 方式四：Windows EXE（无需 Java）
@@ -532,7 +532,7 @@ services:
 #### オプション3：JARファイル
 Java 17+ が必要です。
 ```bash
-java -jar webGamelistOper-2.0.0.jar
+java -jar webGamelistOper-2.0.1.jar
 ```
 
 #### オプション4：Windows EXE（Java不要）
@@ -740,4 +740,4 @@ Without your effort and support, this idea would never have existed, let alone c
 
 ---
 
-**Version**: 2.0.0
+**Version**: 2.0.1
