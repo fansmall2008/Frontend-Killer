@@ -58,11 +58,11 @@ Thumbs.db
 *.mv.db
 *.trace.db
 
-# Data directories
-data/
-logs/
-backup/
-database/
+# Data directories (root-anchored so src/main/resources/data is never ignored)
+/data/
+/logs/
+/backup/
+/database/
 
 # Distribution
 distribution/*.jar
@@ -94,9 +94,8 @@ META-INF/
 .qoder/
 
 # Runtime directories
-output/
-roms/
-backup/
+/output/
+/roms/
 
 # EXE build output
 distribution/exe/
@@ -159,6 +158,4 @@ browser_screenshot_*.png
 /scan-out.txt
 /tail-out.txt
 /test-chdman-*.ps1
-
-# 导引精灵转换的中间二进制产物（原图/预览，不随软件分发）
 assets/guide/
