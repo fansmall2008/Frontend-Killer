@@ -103,6 +103,14 @@ distribution/exe/
 # fnOS build artifact
 *.fpk
 
+# fnOS 应用签名材料（绝不入库：私钥/CSR/证书，官方要求私钥不得放入应用项目或代码仓库）
+developer.key
+developer.csr
+developer.crt
+*.key
+*.csr
+*.crt
+
 # Root-level debug scratch files
 /0
 /-w
