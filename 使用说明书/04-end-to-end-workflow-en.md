@@ -14,6 +14,8 @@
  to frontend  ←   fix/translate/merge ←   fill in images/videos
 ```
 
+The main line below all happens inside **Curator Mode** (`/curator`): pick "Curator Mode" on the mode select page to enter it.
+
 Seven stages:
 1. **Prepare**: Get your ROMs or existing frontend data files ready.
 2. **Import**: Read the data into the software, forming "platform + game list".
@@ -22,6 +24,8 @@ Seven stages:
 5. **Download media**: Automatically download box art, screenshots, videos, and other images/videos.
 6. **Edit & organize**: Manually fix errors, translate, merge multi-disc games, batch-adjust.
 7. **Export**: Export in the format required by the target frontend, ready for the emulator.
+
+> 🕹️ Version 2.0 also has an optional side branch: once organizing is done, you can enter **Game Mode** from the mode select page and play directly in the browser with your own cores and BIOS — see `20 Game Mode`.
 
 Let's go through each stage.
 
@@ -132,7 +136,7 @@ Once organized, export the data into a format the target frontend can use:
 
 No matter which stage you're at, these two places keep you in control of the big picture:
 
-- **Home dashboard** 🏠 (details in `05`): total platforms, total games, scrape coverage, scrape grading (scraped/original data/low quality/raw ROM), system status, running tasks.
+- **Curator Mode home dashboard** 🏠 (`/curator`, details in `05`): total platforms, total games, scrape coverage, scrape grading (scraped/original data/low quality/raw ROM), system status, running tasks.
 - **Task Management** 📋 (details in `14`): status and progress of all background tasks; you can stop, cancel, delete, retry, and control media download.
 
 ---
@@ -150,8 +154,10 @@ Suppose you have a batch of Sega Saturn ROMs and want to make an illustrated gam
 7. **Export**: Data Export → select that platform → ES-DE template → check ROMs + media + data → specify directory → export.
 8. Copy the output directory to ES-DE, and on boot you'll see an illustrated game list.
 
+> Want to play directly? Enter **Game Mode**, prepare cores and BIOS per `20 Game Mode`, and mark that platform as playable to launch it in the browser.
+
 ---
 
 ## 4.4 Next Steps
 
-With the main line clear, you can now dive into each feature's detailed chapter (`05`~`19`) as needed. When building import/export templates, be sure to read `18 Template System Guide`.
+With the main line clear, you can now dive into each feature's detailed chapter (`05`~`20`) as needed; if you also want to play games directly in the browser, continue with `20 Game Mode`. When building import/export templates, be sure to read `18 Template System Guide`.

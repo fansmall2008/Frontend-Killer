@@ -20,6 +20,7 @@
 | Language/theme/icon didn't take effect | 19.11 |
 | How to locate problems with logs | 19.12 |
 | What to provide when asking for help | 19.13 |
+| Game Mode won't launch / platform shows "Unsupported" / BIOS prompts | 19.14 |
 
 ---
 
@@ -182,17 +183,38 @@ When reporting a problem to others (community/issue), including these greatly sp
 - **What operation you did**: e.g., "started a scrape on platform XX", "exported to /data/output".
 - **The symptom/error text you saw**: copy it verbatim; don't just say "it failed".
 - **Relevant log excerpt**: a few lines around the ERROR + the time.
-- **Environment**: deployment method (jar/exe/Docker/NAS), version (v1.2), operating system.
+- **Environment**: deployment method (jar/exe/Docker/NAS), version (v2.0), operating system.
 - **Whether a ScreenScraper account is configured** (when scraping is involved).
+- **Game Mode related**: whether the browser address is `localhost`/HTTPS, system and core, related error text (when Game Mode is involved).
 
 > A bare "scraping is broken" is hard to help with; "scraping the PS2 platform, task FAILED, log reports 429 Rate limit" pinpoints it immediately.
 
 ---
 
-## 19.14 Still Not Working?
+## 19.14 Game Mode (Browser Play) FAQ
 
-- Go back to the relevant feature chapter and re-read the operation flow (`05`~`18`).
-- Confirm prerequisites: scraping needs an account + system list; export needs a folder path; import needs the scan level.
+For the complete usage of Game Mode see `20 Game Mode`; here are the most common sticking points:
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A platform shows **Unsupported** on "Select Platform" | The platform isn't bound to a scraper system, or its system isn't supported by EmulatorJS yet | Go to Curator Mode → **Platform Management → edit platform → select scraper system** and save (see `06`), then check again in Game Mode |
+| **"BIOS Not Ready"** prompt when enabling a platform | The system needs BIOS files that aren't imported yet | Click "Go to Settings" to import BIOS in System Settings; or click "Enable anyway" and import before launching games |
+| **Required BIOS missing** at launch | Required BIOS files for this system are missing | Game Mode → System Settings → global BIOS batch import or per-system import (see `20.4`) |
+| **Core not installed** / **This core cannot run the game** at launch | Your core isn't imported yet, or an incompatible core was selected (e.g. arcade romset mismatch) | Use **Import cores (Core)** in System Settings; check the core supports that system/romset (see `20.4`, `20.5`) |
+| **This access method does not support multi-threaded cores** at launch | The browser isn't visiting via `localhost` or HTTPS, so SharedArrayBuffer is unavailable | Use `http://localhost:port` or configure HTTPS for the site and retry; or switch to a non-multi-threaded core |
+| Black screen / can't read ROM after launch | ROM file missing or moved, platform not enabled, etc. | Check the error panel on the play page (Retry / Go to Select Platform / Go to System Settings); common causes in the `20.6` error table |
+| BIOS status light is yellow | The file exists but its MD5 differs from official (custom / translated / another version) | **Still usable** — nothing to do; only red (missing / unrecognized) needs files |
+| Changed settings don't take effect | Three-tier inheritance | Check whether a higher tier (Game Settings > Platform Settings > System Settings) overrides it; watch the source labels (see `20.5`) |
+| Can I drop cores/BIOS straight into the directories? | Yes, but filenames must follow the EmulatorJS convention | The directories live in the data directory: `data/bios/{system}/`, `data/webplayer/cores/`; using the import features in System Settings is recommended for automatic recognition and canonical naming |
+
+> Remember: **this software does not provide core or BIOS files** — prepare them yourself; see `20 Game Mode`.
+
+---
+
+## 19.15 Still Not Working?
+
+- Go back to the relevant feature chapter and re-read the operation flow (`05`~`20`).
+- Confirm prerequisites: scraping needs an account + system list; export needs a folder path; import needs the scan level; Game Mode needs platforms bound to supported systems + your own cores and BIOS.
 - To be safe, **back up the database** before troubleshooting, so you don't make things worse.
 
 ---

@@ -1,8 +1,8 @@
 # 05 · Dashboard
 
-> The home page is the first thing you see when you open the software — like a "cockpit" that shows the state of your whole game library and what the background is doing at a glance. This chapter explains what each block means.
+> The home page is the landing page of Curator Mode (`/curator`) — like a "cockpit" that shows the state of your whole game library and what the background is doing at a glance. This chapter explains what each block means.
 
-**Entry**: sidebar **Home** 🏠 (or click 🏠 in the top breadcrumb)
+**Entry**: mode select page → **Curator Mode** → Enter (path `/curator`); or click **Home** 🏠 in the Curator Mode sidebar (or 🏠 in the top breadcrumb)
 
 ---
 
@@ -97,7 +97,7 @@ If either isn't ready, it pops a yellow **"SCRAPER NOT READY"** warning, clearly
 
 ## 5.8 Footer
 
-Shows copyright info and the current version number (e.g., v1.2).
+Shows copyright info and the current version number (e.g., v2.0).
 
 ---
 
@@ -114,3 +114,4 @@ Shows copyright info and the current version number (e.g., v1.2).
 
 - Create/manage platforms → `06 Platform Management`
 - Full main line → revisit `04 End-to-End Workflow`
+- Want to play games directly in the browser? → `20 Game Mode`

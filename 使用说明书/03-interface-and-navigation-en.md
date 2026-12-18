@@ -6,7 +6,15 @@
 
 ## 3.1 Overall Layout
 
-After opening the software, the UI is divided into three areas:
+Opening the root address (`http://localhost:8080`) first shows the **mode select page** (`/`) — not part of the three-area layout below, but three cards:
+
+| Card | Takes you to | Notes |
+|---|---|---|
+| **Curator Mode** (`/curator`) | Manage your game library: import data, scrape metadata, organize media and export | The UI described in 3.2–3.6 of this chapter |
+| **Game Mode** (`/gamemode`) | Play games directly in the browser | Independent UI, see `20 Game Mode` |
+| **Big Screen Mode** | Coming Soon (planned) | Arriving in a later version |
+
+After clicking **Curator Mode → Enter** on the mode select page, the UI is divided into three areas:
 
 ```
 ┌──────────┬───────────────────────────────────┐
@@ -18,22 +26,24 @@ After opening the software, the UI is divided into three areas:
 └──────────┴───────────────────────────────────┘
 ```
 
-- **Left navigation bar (sidebar)**: entry points to all major features, arranged in groups — where you'll click most often.
+- **Left navigation bar (sidebar)**: entry points to all major features, arranged in groups — where you'll click most often. At the top is **Switch Mode** 🧭 to return to the mode select page at any time.
 - **Top bar**: shows the current location (breadcrumb), a light/dark theme toggle, and the notification bell.
 - **Main content area**: the current page's content and actions.
 
 The sidebar bottom also has a status indicator (showing total game count), and the brand area in the lower-left shows the version number.
 
+> Game Mode has its own sidebar and top bar (Library, System Settings, Select Platform, Back to Mode Select) — see `20 Game Mode`.
+
 ---
 
 ## 3.2 Sidebar Menu Map
 
-The sidebar is divided into 4 groups with 9 main entries total:
+The Curator Mode sidebar has **Switch Mode** 🧭 at the top (returning to the mode select page `/`), and below it 4 groups with 11 main entries total:
 
 ### ▸ OVERVIEW
 | Menu | Icon | Purpose | Chapter |
 |---|---|---|---|
-| **Home** | 🏠 | Dashboard: overall stats, system status, running tasks | `05` |
+| **Home** | 🏠 | Curator Mode dashboard: overall stats, system status, running tasks | `05` |
 
 ### ▸ DATA
 | Menu | Icon | Purpose | Chapter |
@@ -45,18 +55,19 @@ The sidebar is divided into 4 groups with 9 main entries total:
 ### ▸ TOOLS
 | Menu | Icon | Purpose | Chapter |
 |---|---|---|---|
-| **Scraper Systems** | 🔍 | Manage the ScreenScraper system list (scrapable console categories) | `11` |
 | **Media Download** | 🖼️ | Download/manage game images, videos, and other media | `12` |
 | **Data Merge** | 🔀 | Merge data from multiple platforms together | `13` |
 | **Task Management** | 📋 | View and control background tasks (scrape, import, export, download) | `14` |
 | **Log Viewer** | 📊 | View runtime logs in real time to troubleshoot | `16` |
+| **Toolbox** | 🧰 | Offline and general-purpose utilities: Translation Tool, DAT Generator, ROM Variants, Column Operations; the "System Management" group below also holds Scraper Systems and Database | `11`, `17` |
 
 ### ▸ SYSTEM
 | Menu | Icon | Purpose | Chapter |
 |---|---|---|---|
 | **System Settings** | ⚙️ | Language, ScreenScraper account, theme, translation, database backup, etc. | `17` |
+| **About & Copyright** | ℹ️ | Runtime environment, development story, acknowledgements, copyright notice | `17` |
 
-> Note: The Platform Management menu may show a small numeric badge (total platforms) on its right, and Media Download may show a pending-download count badge.
+> Note: The Platform Management menu may show a small numeric badge (total platforms) on its right, and Media Download may show a pending-download count badge. The old "Scraper Systems" menu now lives under **Toolbox → System Management → Scraper Systems**.
 
 ---
 
@@ -70,8 +81,10 @@ Some pages are reached by "clicking into" a main page and don't appear directly 
 | **Game Editing** | Game List → click a game | Edit a single game's details | `08` |
 | **Platform Details** | Platform Management → platform stats/details | View detailed platform statistics | `06` |
 | **Temp Subset Edit** | Platform Management related entry | Filter a temporary subset out of a large platform to handle separately | `15` |
-| **Scraper System Edit** | Scraper Systems → click a system | Edit system info | `11` |
-| **Merge Conflicts / Merge Report** | Within the Data Merge flow | Handle merge conflicts, view the merge result report | `13` |
+| **Merge Conflicts / Merge Report** | Within the Merge flow | Handle merge conflicts, view the merge result report | `13` |
+| **Scraper system list / edit** | Toolbox → System Management → Scraper Systems | Maintain the ScreenScraper system list and platform dialect mapping | `11` |
+| **Database** | Toolbox → System Management → Database | Browse tables and fields, run read-only SQL queries | — |
+| **Game Mode pages** | Mode select page → Game Mode | Select Platform, Library, System Settings, play page | `20` |
 
 ---
 
@@ -80,7 +93,7 @@ Some pages are reached by "clicking into" a main page and don't appear directly 
 The right side of the top bar has three commonly used controls:
 
 ### 1) Breadcrumb (left)
-Shows your current location, e.g. `🏠 › DASHBOARD`. Click 🏠 to return home.
+Shows your current location, e.g. `🏠 › DASHBOARD`. Click 🏠 to return to the Curator Mode home page (`/curator`).
 
 ### 2) Light/Dark theme toggle ☀️ / 🌙
 Click to switch between **dark/light** mode. Your choice is remembered for next time. (Richer theme-pack switching is in "System Settings", see `17`.)
@@ -119,9 +132,10 @@ The UI supports **Chinese / English / Japanese**. Switch via **System Settings �
 
 ## 3.7 Summary
 
-- 90% of daily operations live in the **9 entries of the left sidebar**.
-- Check progress/results → **Task Management** and the top-right **notification bell**.
+- 90% of daily operations live in the **11 entries of the left sidebar** (the top "Switch Mode" returns to the mode select page).
+- Check progress/results → **Tasks** and the top-right **notification bell**.
 - Troubleshoot → **Log Viewer**.
-- Configuration (language, account, theme, backup) → **System Settings**.
+- Configuration (language, account, theme, backup) → **Settings**.
+- Want to play games directly in the browser? → Go back to the mode select page and enter **Game Mode** (see `20 Game Mode`).
 
 Next: `04 End-to-End Workflow` strings these pages into one complete usage pipeline.

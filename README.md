@@ -4,7 +4,7 @@
 
 <h1 align="center">Frontend-Killer</h1>
 
-<p align="center">A web-based game list management tool for emulator frontend metadata. Import, manage, export, and scrape game metadata across multiple frontend formats.</p>
+<p align="center">A one-stop, web-based ROM curation &amp; play tool for retro game frontends — import, manage, scrape and export game metadata across multiple frontend formats, and play your games directly in the browser with Game Mode.</p>
 
 ## What's New in 2.0.0
 
@@ -16,7 +16,7 @@
 - **Game library**: browse enabled platforms and their games, with platform folders, search/filter and a **hover preview card** on game cards — plays the game video (with HTTP Range support), falls back to cover art then to the system icon, and shows genre / release date / players / developer / publisher / rating / description
 - **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 31 supported systems; multi-threaded cores (e.g. PSP) supported via COOP/COEP cross-origin isolation
 - **Three-tier settings** — Game settings > Platform settings > System settings > Built-in defaults: every game can override its platform, and every platform can override its system, resolved with inheritance hints, merged options preview and source labels; editable from the game card (gear button), the platform settings dialog and the system settings page
-- **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 28 of 31 systems, BIOS profile groups, and BIOS/core status checks
+- **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 29 of 31 systems, BIOS profile groups, and BIOS/core status checks
 - **Compatibility fixes**: MAME-family core load-failure detection (avoids being trapped in the RetroArch menu), ZIP entries with GBK filenames on Chinese Windows, and more
 
 ### 🩺 Runtime & environment
@@ -207,6 +207,10 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 ## English
 
 ### Features
+- **Two working modes**: the root page `/` is a mode select page that splits the app into **Curator Mode** (`/curator`) for metadata management and **Game Mode** (`/gamemode`) for playing in the browser (Big Screen Mode planned for 2.1)
+- **Game Mode — play in the browser**: bundled EmulatorJS 4.2.3 runtime with 31 supported systems; **no emulator cores or BIOS files are bundled** — bring your own and FK recognizes, renames and archives them (multi-file / folder / ZIP, MD5-aware)
+- **Game library & play page**: platform folders, search, pagination, **hover preview cards** (video → cover → system icon, with genre / players / developer / publisher / rating / description) and a fullscreen play page with launch diagnostics
+- **Three-tier settings**: Game settings > Platform settings > System settings > Built-in defaults, with inheritance hints, merged core options preview and source labels
 - Game list management (CRUD) with search and filtering
 - Import from multiple frontend templates (Pegasus, RetroBat, ES-DE, EmuELEC, Lakka, Skraper, and more)
 - Export to multiple frontend templates with v3 expression engine
@@ -214,6 +218,7 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 - Media file management (images, videos, manuals)
 - Platform merge and data migration
 - Background task management with progress tracking
+- **Runtime & environment diagnostics**: automatic EXE / Docker / JAR form detection, real execution checks for external tools (`chdman` / `ffmpeg` / `wit`) and one-click environment pre-check
 - Multi-language support (Chinese, English, Japanese)
 
 ### Tech Stack
@@ -221,6 +226,7 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 - H2 Database (embedded)
 - MyBatis + Flyway
 - HTML5 + JavaScript (no frontend framework)
+- Bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`)
 - Docker support
 
 ### Deployment
@@ -244,6 +250,8 @@ docker run -d \
   --restart unless-stopped \
   fansmall/frontendkiller:latest
 ```
+
+> Optional extra ROM folders: mount `-v ./roms2:/data/roms2` / `-v ./roms3:/data/roms3` and add `file:/data/roms2,file:/data/roms3` to `SPRING_RESOURCES_STATIC_LOCATIONS` (the Compose sample below already includes them).
 
 #### Option 2: Docker Compose
 ```yaml
@@ -284,16 +292,22 @@ A manual unRAID template also ships at `unraid/frontend-killer.xml`: install it 
 
 #### External tools
 
-The image bundles `chdman` (from `mame-tools`) and `ffmpeg`, so CHD compression and APE/FLAC track extraction work out of the box. For JAR / EXE builds, drop `chdman.exe` and `ffmpeg.exe` into `data/tools/` under the working directory (Docker: `./data/tools/`), or set the path in the toolbox (ROM variants → External tools). libretro-database data for local matching goes into `./data/rom-db/rdb` and `./data/rom-db/metadat`. See `INSTALL.md` and `THIRD-PARTY-NOTICES.md`.
+The image bundles `chdman` (from `mame-tools`), `ffmpeg` and `wit`, so CHD compression, APE/FLAC track extraction and Wii ISO → WBFS conversion work out of the box. For JAR / EXE builds, drop `chdman.exe`, `ffmpeg.exe` and `wit.exe` into `data/tools/` under the working directory (Docker: `./data/tools/`), or set the path in the toolbox (ROM variants → External tools). libretro-database data for local matching goes into `./data/rom-db/rdb` and `./data/rom-db/metadat`.
+
+**Game Mode**: the EmulatorJS 4.2.3 runtime ships inside the app, but **emulator cores and BIOS files are not provided** — import your own from Game Mode → System Settings. In Docker, BIOS files go to `/data/bios` (override the directory with the `BIOS_PATH` environment variable) and cores to `/data/webplayer/cores`; backing up `/data` persists everything. See `INSTALL.md` and `THIRD-PARTY-NOTICES.md`.
 
 ### Access
-http://localhost:8080
+http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 
 ---
 
 ## 中文
 
 ### 功能特性
+- **双工作模式**：根页面 `/` 为模式选择页，把软件分为 **整理模式**（`/curator`，管理元数据）与 **游戏模式**（`/gamemode`，在浏览器里玩游戏）；大屏幕模式计划于 2.1 推出
+- **游戏模式——浏览器直接游玩**：内置 EmulatorJS 4.2.3 运行时，支持 31 个机种；**不随包分发任何核心（Core）与 BIOS 文件**——由你自备，软件负责识别、规范命名与归档（支持多文件 / 文件夹 / ZIP，带 MD5 校验）
+- **游戏库与播放页**：平台目录、搜索、分页，**悬停预览卡片**（视频 → 封面 → 系统图标，附类型 / 人数 / 开发商 / 发行商 / 评分 / 描述），全屏播放页与启动诊断
+- **三层设置**：游戏设置 > 平台设置 > 系统设置 > 内置默认，带继承提示、核心选项合并预览与来源标签
 - 游戏列表管理（增删改查），支持搜索和过滤
 - 支持多种前端模板导入（Pegasus、RetroBat、ES-DE、EmuELEC、Lakka、Skraper 等）
 - 支持多种前端模板导出，v3 表达式引擎支持
@@ -301,6 +315,7 @@ http://localhost:8080
 - 媒体文件管理（图片、视频、手册）
 - 平台合并与数据迁移
 - 后台任务管理与进度追踪
+- **运行时与环境诊断**：自动识别 EXE / Docker / JAR 运行形态，实际执行验证外部工具（`chdman` / `ffmpeg` / `wit`），一键环境预检
 - 多语言支持（中文、英文、日文）
 
 ### 技术栈
@@ -308,6 +323,7 @@ http://localhost:8080
 - H2 数据库（嵌入式）
 - MyBatis + Flyway
 - HTML5 + JavaScript（无前端框架）
+- 内置 EmulatorJS 4.2.3 运行时（GPL-3.0，见 `THIRD-PARTY-NOTICES.md`）
 - Docker 支持
 
 ### 部署方式
@@ -331,6 +347,8 @@ docker run -d \
   --restart unless-stopped \
   fansmall/frontendkiller:latest
 ```
+
+> 可选的额外 ROM 目录：挂载 `-v ./roms2:/data/roms2`、`-v ./roms3:/data/roms3`，并在 `SPRING_RESOURCES_STATIC_LOCATIONS` 中补上 `file:/data/roms2,file:/data/roms3`（下方 Compose 示例已包含）。
 
 #### 方式二：Docker Compose 部署
 ```yaml
@@ -371,16 +389,22 @@ Frontend-Killer 现已**同时上架 unRAID 应用商店（Community Application
 
 #### 外部工具
 
-镜像已内置 `chdman`（来自 `mame-tools`）与 `ffmpeg`，CHD 压缩与 APE/FLAC 音轨还原开箱可用。JAR / EXE 版请把 `chdman.exe`、`ffmpeg.exe` 放进启动目录的 `data/tools/`（Docker 即 `./data/tools/`），或在「工具箱 → ROM 副本 → 外部工具」里填路径。本地匹配用的 libretro-database 放进 `./data/rom-db/rdb` 与 `./data/rom-db/metadat`。详见 `INSTALL_zh.md` 与 `THIRD-PARTY-NOTICES.md`。
+镜像已内置 `chdman`（来自 `mame-tools`）、`ffmpeg` 与 `wit`，CHD 压缩、APE/FLAC 音轨还原与 Wii ISO → WBFS 转换开箱可用。JAR / EXE 版请把 `chdman.exe`、`ffmpeg.exe`、`wit.exe` 放进启动目录的 `data/tools/`（Docker 即 `./data/tools/`），或在「工具箱 → ROM 副本 → 外部工具」里填路径。本地匹配用的 libretro-database 放进 `./data/rom-db/rdb` 与 `./data/rom-db/metadat`。
+
+**游戏模式**：EmulatorJS 4.2.3 运行时随程序内置，但**不提供任何核心（Core）与 BIOS 文件**——请自行准备并在「游戏模式 → 系统设置」中导入。Docker 下 BIOS 存放在 `/data/bios`（可用环境变量 `BIOS_PATH` 覆盖目录），核心存放在 `/data/webplayer/cores`；备份 `/data` 即可持久化。详见 `INSTALL_zh.md` 与 `THIRD-PARTY-NOTICES.md`。
 
 ### 访问地址
-http://localhost:8080
+http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏模式）
 
 ---
 
 ## 日本語
 
 ### 機能特徴
+- **2つのワークモード**：ルート `/` はモード選択ページで、**整理モード**（`/curator`、メタデータ管理）と **ゲームモード**（`/gamemode`、ブラウザでプレイ）に分かれています。大画面モードは 2.1 で予定
+- **ゲームモード——ブラウザで直接プレイ**：EmulatorJS 4.2.3 ランタイムを内蔵し、31 機種に対応。**コア（Core）と BIOS ファイルは一切同梱しません**——ご自身で用意したファイルを本ソフトが識別・正規命名・アーカイブします（複数ファイル / フォルダ / ZIP 対応、MD5 検証付き）
+- **ライブラリとプレイページ**：プラットフォームフォルダ、検索、ページ送り、**ホバープレビューカード**（動画 → カバー → システムアイコン、ジャンル / 人数 / 開発元 / 発売元 / 評価 / 説明）、全画面プレイページと起動診断
+- **3層設定**：ゲーム設定 > プラットフォーム設定 > システム設定 > 組み込みデフォルト、継承ヒント・コアオプションのマージプレビュー・出所ラベル付き
 - ゲームリスト管理（追加、削除、更新、検索）、フィルタリング対応
 - 複数のフロントエンドテンプレートからのインポート（Pegasus、RetroBat、ES-DE、EmuELEC、Lakka、Skraper など）
 - 複数のフロントエンドテンプレートへのエクスポート、v3 式エンジン対応
@@ -388,6 +412,7 @@ http://localhost:8080
 - メディアファイル管理（画像、動画、マニュアル）
 - プラットフォーム統合とデータ移行
 - バックグラウンドタスク管理と進捗追跡
+- **ランタイムと環境診断**：EXE / Docker / JAR 形態の自動検出、外部ツール（`chdman` / `ffmpeg` / `wit`）の実実行による検証、ワンクリック環境プリチェック
 - 多言語サポート（中国語、英語、日本語）
 
 ### 技術スタック
@@ -395,6 +420,7 @@ http://localhost:8080
 - H2 データベース（組み込み）
 - MyBatis + Flyway
 - HTML5 + JavaScript（フロントエンドフレームワークなし）
+- EmulatorJS 4.2.3 ランタイム内蔵（GPL-3.0、`THIRD-PARTY-NOTICES.md` 参照）
 - Docker サポート
 
 ### デプロイ方法
@@ -418,6 +444,8 @@ docker run -d \
   --restart unless-stopped \
   fansmall/frontendkiller:latest
 ```
+
+> 追加の ROM フォルダ（任意）：`-v ./roms2:/data/roms2` / `-v ./roms3:/data/roms3` をマウントし、`SPRING_RESOURCES_STATIC_LOCATIONS` に `file:/data/roms2,file:/data/roms3` を追加してください（下の Compose 例には既に含まれています）。
 
 #### オプション2：Docker Compose
 ```yaml
@@ -458,10 +486,12 @@ unRAID 用テンプレート `unraid/frontend-killer.xml` も同梱していま�
 
 #### 外部ツール
 
-イメージには `chdman`（`mame-tools` 由来）と `ffmpeg` が同梱されており、CHD 圧縮と APE/FLAC 音声変換はすぐに使えます。JAR / EXE 版では `chdman.exe` と `ffmpeg.exe` を作業ディレクトリの `data/tools/`（Docker では `./data/tools/`）に置くか、ツールボックス（ROM バリアント → 外部ツール）でパスを指定してください。ローカルマッチング用の libretro-database は `./data/rom-db/rdb` と `./data/rom-db/metadat` に置きます。詳細は `INSTALL.md` と `THIRD-PARTY-NOTICES.md` を参照してください。
+イメージには `chdman`（`mame-tools` 由来）、`ffmpeg`、`wit` が同梱されており、CHD 圧縮、APE/FLAC 音声変換、Wii ISO → WBFS 変換はすぐに使えます。JAR / EXE 版では `chdman.exe`、`ffmpeg.exe`、`wit.exe` を作業ディレクトリの `data/tools/`（Docker では `./data/tools/`）に置くか、ツールボックス（ROM バリアント → 外部ツール）でパスを指定してください。ローカルマッチング用の libretro-database は `./data/rom-db/rdb` と `./data/rom-db/metadat` に置きます。
+
+**ゲームモード**：EmulatorJS 4.2.3 ランタイムは同梱されていますが、**エミュレータのコア（Core）と BIOS ファイルは一切提供しません**——ご自身で用意し、「ゲームモード → システム設定」からインポートしてください。Docker では BIOS は `/data/bios`（環境変数 `BIOS_PATH` でディレクトリを上書き可能）、コアは `/data/webplayer/cores` に保存されます。`/data` をバックアップすれば永続化できます。詳細は `INSTALL.md` と `THIRD-PARTY-NOTICES.md` を参照してください。
 
 ### アクセスアドレス
-http://localhost:8080
+http://localhost:8080 —— まずモード選択ページ（整理モード / ゲームモード）が開きます
 
 ---
 
@@ -524,26 +554,29 @@ From late 2025 to early 2026, to give users full control over their own import/e
 
 That same year, I kept polishing the ScreenScraper matching, but was never quite satisfied with its speed and hit rate — not a shortcoming of ScreenScraper, but of reality: ROMs are far too poorly standardized. So I added local matching, letting users import libretro-database and ClrMamePro data, and used every trick I could to raise the hit rate. Meanwhile, I switched my development tool to Qoder — no particular reason, it simply gave me the coolest UI proposals. The software therefore went through its second great migration and was renamed **Frontend-Killer**.
 
-I have always strived to improve readability and guidance, but the features have grown truly convoluted; version 1.4 plans a full re-evaluation and simplification of this logic.
+Then, in the second half of 2026, came the biggest leap yet: Frontend-Killer **2.0** introduced **Game Mode**. By bundling the EmulatorJS runtime, retro emulation moved into the browser itself — a three-tier settings chain (game > platform > system > built-in defaults), core and BIOS import, a library with hover previews and a fullscreen play page. The root page became a mode selector: Curator Mode for organizing, Game Mode for playing, and Big Screen Mode waiting in 2.1. After all these years of organizing other people's game lists, the software finally learned to play games itself.
+
+I have always strived to improve readability and guidance, even though the features have grown truly convoluted; with the pixel-RPG onboarding guides added in 1.4 and the two-mode split in 2.0, I hope it has become a little easier to read and to get started with.
 
 ### Project Scale & Tech Stack
 
-After three rewrites and migrations, as of version 1.2 the codebase looks roughly like this:
+After three rewrites and migrations, as of version 2.0 the codebase looks roughly like this:
 
 | Category | Files | Lines of Code (approx.) |
 |---|---|---|
-| Java backend sources | 165 | 41,000 |
-| HTML / Thymeleaf pages | 20 | 16,700 |
-| CSS stylesheets | 18 | 7,700 |
-| SQL (schema / migrations / seed data) | 25 | 1,400 |
-| Standalone JS scripts | 4 | 600 |
-| v3 import/export templates & rules (JSON) | 40+ | — |
+| Java backend sources | 287 | 70,700 |
+| HTML / Thymeleaf pages | 25 | 20,300 |
+| CSS stylesheets | 24 | 13,700 |
+| SQL (schema / migrations / seed data) | 29 | 1,800 |
+| Standalone JS scripts | 7 | 5,700 |
+| Bundled EmulatorJS 4.2.3 runtime (third-party) | 13 | 8,000 |
+| Built-in v3 import/export templates & rules (JSON) | 18 | — |
 
 Core technologies and tools:
 
 - **Backend**: Java 17, Spring Boot 3.2.x, MyBatis, Flyway, embedded H2 database
 - **Frontend**: Thymeleaf server-side rendering + vanilla HTML/CSS/JavaScript (no frontend framework)
-- **Integrations**: OkHttp (ScreenScraper API), commons-compress / xz (7z, LZMA media extraction), SSE real-time notifications
+- **Integrations**: OkHttp (ScreenScraper API), commons-compress / xz (7z, LZMA media extraction), SSE real-time notifications, bundled EmulatorJS 4.2.3 runtime (GPL-3.0)
 - **Build & Distribution**: Maven; five release forms — Docker image, executable JAR, jpackage native Windows EXE, fnOS fpk, and unRAID template
 - **Development Tools**: Trae (2025 Spring Boot migration) → Qoder (2026 Frontend-Killer rewrite)
 
@@ -567,26 +600,29 @@ Without your effort and support, this idea would never have existed, let alone c
 
 也是在这一年，我一方面持续打磨 ScreenScraper 接口的匹配，但对速度和命中率始终不太满意——这不是 ScreenScraper 的问题，而是 ROM 标准化程度过低等现实所致的——于是增加了本地匹配功能，允许用户导入 libretro-database 以及 ClrMamePro 数据，并用各种手段提升匹配命中率。另一方面，我把开发工具换成了 Qoder：没什么特别针对性的考量，只是它给出的 UI 方案最酷。软件也因此进行了第二次大迁移，名字改成了 **Frontend-Killer**。
 
-我一直致力于增加软件的可读性和引导，但功能实在太过繁杂，计划在 1.4 版对这一状况进行全面评估并简化逻辑。
+2026 年下半年，软件迎来了最大的一次跨越：Frontend-Killer **2.0** 加入了**游戏模式**。我们把 EmulatorJS 运行时内置进来，将复古模拟器搬进了浏览器——三层设置链（游戏 > 平台 > 系统 > 内置默认）、核心与 BIOS 导入、悬停预览游戏库与全屏播放页。根地址变成了模式选择页：整理模式负责整理，游戏模式负责游玩，大屏幕模式则在 2.1 等待登场。折腾了这么多年别人的游戏列表，软件终于也学会自己玩游戏了。
+
+我一直致力于增加软件的可读性和引导，但功能实在太过繁杂；借 1.4 版加入的像素 RPG 引导系统与 2.0 版的双模式拆分，希望它变得好读一点，也好上手一点。
 
 ### 项目规模与技术栈
 
-历经三次重写与迁移，截至 1.2 版本，代码规模大致如下：
+历经三次重写与迁移，截至 2.0 版本，代码规模大致如下：
 
 | 类别 | 文件数 | 代码行数（约） |
 |---|---|---|
-| Java 后端源码 | 165 | 41,000 |
-| HTML / Thymeleaf 页面 | 20 | 16,700 |
-| CSS 样式 | 18 | 7,700 |
-| SQL（Schema / 迁移 / 种子数据） | 25 | 1,400 |
-| 独立 JS 脚本 | 4 | 600 |
-| v3 导入导出模板与规则（JSON） | 40+ | — |
+| Java 后端源码 | 287 | 70,700 |
+| HTML / Thymeleaf 页面 | 25 | 20,300 |
+| CSS 样式 | 24 | 13,700 |
+| SQL（Schema / 迁移 / 种子数据） | 29 | 1,800 |
+| 独立 JS 脚本 | 7 | 5,700 |
+| 内置 EmulatorJS 4.2.3 运行时（第三方） | 13 | 8,000 |
+| 内置 v3 导入导出模板与规则（JSON） | 18 | — |
 
 核心技术与工具：
 
 - **后端**：Java 17、Spring Boot 3.2.x、MyBatis、Flyway、H2 嵌入式数据库
 - **前端**：Thymeleaf 服务端渲染 + 原生 HTML/CSS/JavaScript（无前端框架）
-- **集成**：OkHttp（ScreenScraper API）、commons-compress / xz（7z、LZMA 媒体解压）、SSE 实时通知
+- **集成**：OkHttp（ScreenScraper API）、commons-compress / xz（7z、LZMA 媒体解压）、SSE 实时通知、内置 EmulatorJS 4.2.3 运行时（GPL-3.0）
 - **构建与分发**：Maven；Docker 镜像、可执行 JAR、jpackage 原生 Windows EXE、飞牛 fnOS fpk、unRAID 模板五种形态
 - **开发工具**：Trae（2025 Spring Boot 迁移期）→ Qoder（2026 Frontend-Killer 重构期）
 
@@ -611,26 +647,29 @@ Without your effort and support, this idea would never have existed, let alone c
 
 同年、ScreenScraperのマッチングを継続して磨いていましたが、速度と命中率にはいま一つ納得できませんでした——これはScreenScraperの問題ではなく、ROMの標準化度が低すぎるという現実に起因するものです——そこでローカルマッチング機能を追加し、libretro-databaseやClrMameProのデータをインポートできるようにし、さまざまな手段で命中率を高めました。一方で、開発ツールをQoderに切り替えました：特に戦略的な理由はなく、提示されたUI案が一番かっこよかったからです。ソフトウェアはこれにより二度目の大移行を行い、名前は**Frontend-Killer**に変更されました。
 
-可読性とガイドの向上にずっと努力してきましたが、機能はあまりに複雑になりすぎており、1.4版でこの状況を全面的に見直し、ロジックを簡素化する計画です。
+2026年後半、ソフトウェアは最大の飛躍を遂げました：Frontend-Killer **2.0** で**ゲームモード**を追加。EmulatorJS ランタイムを内蔵し、レトロエミュレーションをブラウザへ持ち込みました——3層の設定チェーン（ゲーム > プラットフォーム > システム > 組み込みデフォルト）、コアと BIOS のインポート、ホバープレビュー付きライブラリ、全画面プレイページ。ルートはモード選択ページとなり、整理モードは整理を、ゲームモードはプレイを担当し、大画面モードは 2.1 で登場予定です。長年他人のゲームリストを整理してきたソフトウェアが、ついに自分でもゲームを遊べるようになりました。
+
+可読性とガイドの向上にずっと努力してきましたが、機能は相変わらず入り組んでいます；1.4版で加わったピクセルRPG風ガイドツアーと 2.0版の2モード分割によって、少しは読みやすく、少しはとっつきやすくなったのではないかと思います。
 
 ### プロジェクト規模と技術スタック
 
-三度の書き直しと移行を経て、1.2時点のコード規模はおよそ下の表のとおりです：
+三度の書き直しと移行を経て、2.0時点のコード規模はおよそ下の表のとおりです：
 
 | 種別 | ファイル数 | コード行数（約） |
 |---|---|---|
-| Java バックエンドソース | 165 | 41,000 |
-| HTML / Thymeleaf ページ | 20 | 16,700 |
-| CSS スタイル | 18 | 7,700 |
-| SQL（スキーマ / マイグレーション / シードデータ） | 25 | 1,400 |
-| 単独JSスクリプト | 4 | 600 |
-| v3 インポート・エクスポートテンプレートとルール（JSON） | 40+ | — |
+| Java バックエンドソース | 287 | 70,700 |
+| HTML / Thymeleaf ページ | 25 | 20,300 |
+| CSS スタイル | 24 | 13,700 |
+| SQL（スキーマ / マイグレーション / シードデータ） | 29 | 1,800 |
+| 単独JSスクリプト | 7 | 5,700 |
+| 内蔵 EmulatorJS 4.2.3 ランタイム（サードパーティ） | 13 | 8,000 |
+| 内蔵 v3 インポート・エクスポートテンプレートとルール（JSON） | 18 | — |
 
 主要な技術とツール：
 
 - **バックエンド**：Java 17、Spring Boot 3.2.x、MyBatis、Flyway、H2組み込みデータベース
 - **フロントエンド**：Thymeleaf サーバーサイドレンダリング + ネイティブ HTML/CSS/JavaScript（フロントエンドフレームワークなし）
-- **統合**：OkHttp（ScreenScraper API）、commons-compress / xz（7z、LZMAメディア展開）、SSEリアルタイム通知
+- **統合**：OkHttp（ScreenScraper API）、commons-compress / xz（7z、LZMAメディア展開）、SSEリアルタイム通知、内蔵 EmulatorJS 4.2.3 ランタイム（GPL-3.0）
 - **ビルドと配布**：Maven。Dockerイメージ、実行可能JAR、jpackageネイティブWindows EXE、fnOS fpk、unRAIDテンプレートの5形態
 - **開発ツール**：Trae（2025年 Spring Boot移行期）→ Qoder（2026年 Frontend-Killer再構築期）
 

@@ -17,6 +17,10 @@ This manual is available in **Chinese, English, and Japanese**, with identical c
 - 语言后缀 / Language suffix / 言語サフィックス：`cn` = 中文，`en` = English，`ja` = 日本語
 - 例 / Example / 例：`06-平台管理-cn.md`、`06-platform-management-en.md`、`06-プラットフォーム管理-ja.md`
 
+> 当前说明书对应 **2.0** 版本：Frontend-Killer 包含「整理模式」（管理并加工游戏库）与「游戏模式」（在浏览器中直接运行游戏）两大工作模式，统一从首页的模式选择页进入。
+> This manual covers version **2.0**: Frontend-Killer has two working modes — Curator Mode (manage and process your game library) and Game Mode (play games directly in the browser) — both entered from the mode select page at the site root.
+> 本取扱説明書は **2.0** 版に対応しています：Frontend-Killer には「整理モード」（ライブラリを管理・加工）と「ゲームモード」（ブラウザで直接プレイ）の 2 つのワークモードがあり、ルートページのモード選択から入ります。
+
 ---
 
 ## 🗂️ 目录 / Table of Contents / 目次
@@ -60,6 +64,12 @@ This manual is available in **Chinese, English, and Japanese**, with identical c
 | 18 | 模板系统详解 | Template System Guide | テンプレートシステム詳解 |
 | 19 | 常见问题与故障排除 | FAQ & Troubleshooting | よくある質問とトラブル対処 |
 
+### 第五部分 · 游戏模式 / Part 5 · Game Mode / パート5 · ゲームモード
+
+| # | 中文 | English | 日本語 |
+|---|------|---------|--------|
+| 20 | 游戏模式 | Game Mode | ゲームモード |
+
 ---
 
 ## 🚀 建议阅读路径 / Suggested Reading Path / おすすめの読み方
@@ -75,6 +85,9 @@ This manual is available in **Chinese, English, and Japanese**, with identical c
 
 **做导入导出模板 / Building import-export templates / インポート・エクスポートテンプレート作成**
 - 必读 `18 模板系统详解`（含全部函数、变量、运算符、示例）/ Must read `18 Template System Guide` / 必読 `18 テンプレートシステム詳解`
+
+**想在浏览器直接玩游戏 / Want to play games in the browser / ブラウザで直接ゲームを遊びたい**
+- 必读 `20 游戏模式`（准备自备的核心与 BIOS、三层设置、开始游戏）/ Must read `20 Game Mode` (prepare your own cores & BIOS, three-tier settings, launch games) / 必読 `20 ゲームモード`（自前のコアと BIOS の準備、3 層設定、ゲーム起動）
 
 **遇到问题 / When something goes wrong / 問題が起きたら**
 - 先查 `19 常见问题与故障排除` / Check `19 FAQ & Troubleshooting` first / まず `19 よくある質問とトラブル対処`
@@ -92,6 +105,12 @@ This manual is available in **Chinese, English, and Japanese**, with identical c
 | 合盘 M3U merge | 把多个单文件游戏合并成一个 m3u 条目 / Merge multi-file games into one m3u entry |
 | 方言映射 Dialect mapping | 把同义词归一化（如英文类型统一成中文）/ Normalize synonyms across languages/frontends |
 | 主题包 Theme | 可切换的界面外观（配色/字体/音效）/ Switchable UI appearance |
+| 整理模式 Curator Mode | 管理并加工游戏库的工作模式：导入、刮削、编辑、导出 / The working mode for managing and processing your library: import, scrape, edit, export |
+| 游戏模式 Game Mode | 在浏览器中直接运行游戏的工作模式（见第 20 章）/ The working mode for playing games directly in the browser (see chapter 20) |
+| 机种 System (WebPlayer) | EmulatorJS 支持的 31 种主机/平台类型（如 PlayStation、SNES）；平台绑定对应刮削系统后映射到机种 / One of the 31 console/platform types supported by EmulatorJS; a platform maps to one via its bound scraper system |
+| 核心 Core | 运行游戏所需的模拟器核心文件，由玩家自备，本软件不提供 / Emulator core files needed to run games; supplied by the player, not provided by this software |
+| BIOS | 部分机种启动所需的固件文件，由玩家自备，本软件不提供 / Firmware files some systems need to boot; supplied by the player, not provided by this software |
+| 三层设置 Three-tier settings | 游戏设置 > 平台设置 > 系统设置 > 内置默认的逐级继承设置 / Game > Platform > System > built-in default, inherited tier by tier |
 
 ---
 

@@ -6,11 +6,11 @@
 
 ## 1.1 What Is This Software
 
-**Frontend-Killer** (internal codename webGamelistOper) is a **web-based emulator game library management tool**.
+**Frontend-Killer** (internal codename webGamelistOper) is a **one-stop ROM curation and play tool**, web-based, with two working modes: **Curator Mode** and **Game Mode**.
 
-In plain terms: if you play emulators (RetroArch, Pegasus, EmulationStation, RetroBat, etc.) and have a big pile of ROM game files, those games often lack nice box art, screenshots, descriptions, and release info. Frontend-Killer helps you organize this "game metadata" in one place, fill it in automatically, and export it for use by various emulator frontends.
+In plain terms: if you play emulators (RetroArch, Pegasus, EmulationStation, RetroBat, etc.) and have a big pile of ROM game files, those games often lack nice box art, screenshots, descriptions, and release info. Frontend-Killer helps you organize this "game metadata" in one place, fill it in automatically, and export it for use by various emulator frontends; since version 2.0, it can also **run games directly in your browser**, with no local emulator to install.
 
-It runs **in your browser** — the software itself runs a service in the background, and you operate it by opening a URL in a browser. No complex client to install.
+It runs **in your browser** — the software itself runs a service in the background, and you operate it by opening a URL in a browser. No complex client to install. Opening the root address takes you to the **mode select page** first: **Curator Mode** manages and processes your game library, while **Game Mode** plays games directly in the browser.
 
 ### The core things it does for you
 
@@ -18,6 +18,7 @@ It runs **in your browser** — the software itself runs a service in the backgr
 2. **Fill in metadata (Scraping)**: Connect to the international game database **ScreenScraper** to automatically look up each game's name, description, publisher, release date, genre, and rating, and download media files such as box art, screenshots, and videos.
 3. **Edit & organize**: Manually correct data, batch-edit, translate, merge multi-disc games, and more.
 4. **Export**: Export the organized data in the format (template) required by your target frontend, ready for your emulator to use.
+5. **Browser play (new in 2.0)**: enter **Game Mode** and run games of supported systems directly in the browser using the cores (Core) and BIOS you supply yourself (see `20 Game Mode`); this software does not provide core or BIOS files.
 
 ---
 
@@ -26,8 +27,7 @@ It runs **in your browser** — the software itself runs a service in the backgr
 - People with a batch of emulator ROMs who want their game list to become "rich with images and complete in information".
 - People migrating a game library between different emulator frontends who need to convert data formats.
 - People who want to batch-fill/translate game metadata without looking up each one by hand.
-
-If you only want to play a single game and don't manage a library, this software won't mean much to you.
+- People who want to play their own ROMs directly in the browser without installing a local emulator (using Game Mode in 2.0, with their own cores and BIOS).
 
 ---
 
@@ -71,6 +71,19 @@ The bell icon in the top-right. When background tasks (scraping, import, export,
 ### Task Pool
 All background work (scraping, downloading, import, export) is queued into a single unified queue for execution. There are priorities: **user-initiated scraping > media download > arcade auto-download**. You can view and control them on the "Task Management" page.
 
+### Curator Mode & Game Mode (Modes)
+Since 2.0 the software has two working modes: **Curator Mode** (`/curator`) manages and processes your game library — abilities 1–4 above; **Game Mode** (`/gamemode`) runs games directly in the browser. Both are entered from the mode select page at the root (`/`), and each has its own sidebar and context.
+
+### Systems, Cores (Core) & BIOS
+- **System**: a standard console/platform type supported by EmulatorJS, 31 in total (such as PlayStation, SNES, NES / Famicom). A platform's scraper system maps to the corresponding system.
+- **Core**: the emulator core file required to run games, stored under `data/webplayer/cores/`.
+- **BIOS**: firmware files required to boot some systems, stored under `data/bios/{system}/`.
+
+⚠️ Both cores and BIOS files must be **supplied by the player** — this software does not bundle or distribute them; it only provides recognition, canonical naming and import services.
+
+### Three-Tier Settings
+Which core, BIOS, display mode and core options a game uses in Game Mode are resolved by inheritance across **Game Settings > Platform Settings > System Settings > built-in defaults** (see `20 Game Mode`).
+
 ---
 
 ## 1.4 How the Software Works Overall
@@ -89,6 +102,8 @@ Your ROMs/data  →  Import into a platform  →  Bind platform to a ScreenScrap
 
 Later, `04 End-to-End Workflow` walks this line step by step.
 
+> Since 2.0 there is also a side branch: once platforms and games are ready in Curator Mode, you can enter **Game Mode** and play directly in the browser with your own cores and BIOS (see `20 Game Mode`).
+
 ---
 
 ## 1.5 Where Data Is Stored
@@ -97,6 +112,7 @@ Later, `04 End-to-End Workflow` walks this line step by step.
 - **Media files**: Downloaded box art, screenshots, etc. are stored under `data/scraper/games/`, in folders by system and game.
 - **Templates/rules**: Import/export templates are in `data/rules/` (two subdirectories: `import/` and `export/`).
 - **Themes**: In `data/themes/`.
+- **Cores & BIOS (Game Mode)**: Self-supplied BIOS files live under `data/bios/{system}/` and cores (Core) under `data/webplayer/cores/`; both are inside the data directory and persist with backups/mounts.
 - **Logs**: Runtime logs are in `logs/application.log`.
 - **Backups**: Database backups default to `data/backup/`.
 
@@ -106,13 +122,12 @@ Later, `04 End-to-End Workflow` walks this line step by step.
 
 ## 1.6 Version & Roadmap (FYI only)
 
-- **Current version**: 1.2
-- Main changes in 1.2: scraping split into "info scraping + media download" two steps; unified task pool; adjusted media storage paths; v2 templates fully deprecated in favor of the **v3 template system**.
-- **Future plans** (roadmap, for reference only):
-  - 1.3: disc-based game scraping rework, **brand-new guidance features**, multi-threading optimization.
-  - 1.4: smart system matching and auto-binding, multi-file game (DOS, multi-disc) support.
+- **Current version**: 2.0
+- Main changes in 2.0: new **Game Mode** (play games directly in the browser with the built-in EmulatorJS 4.2.3 runtime, 31 supported systems; cores and BIOS are supplied by the player, and the software provides automatic recognition, canonical naming and import); the home page is now a **mode select page** and Curator Mode moved to `/curator/*`; the **three-tier settings** chain of game / platform / system; BIOS import and status detection; **runtime form detection** and **environment pre-check**; hover preview on game cards, and more.
+- Earlier major versions: 1.2 split info scraping from media download and moved to v3 templates; 1.3 added local ROM matching and reworked disc recognition; 1.4 added USB Loader GX export, WBFS and more.
+- **Future plans** (roadmap, for reference only): 2.1 plans a **Big Screen Mode** (a placeholder card is already reserved on the mode select page).
 
-> Note: This manual is written for version 1.2. If you use another version, some screens may differ slightly.
+> Note: This manual is written for version 2.0. If you use another version, some screens may differ slightly.
 
 ---
 
@@ -121,3 +136,4 @@ Later, `04 End-to-End Workflow` walks this line step by step.
 - Not installed yet? → See `02 Quick Start`
 - Already able to open it? → See `03 Interface & Navigation` to get to know each page
 - Want to jump straight into the full workflow? → See `04 End-to-End Workflow`
+- Want to play games directly in the browser? → See `20 Game Mode`

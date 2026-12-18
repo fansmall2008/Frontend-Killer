@@ -78,7 +78,7 @@ Key parameters:
 | `PUID`/`PGID` | Container runtime user, common on unRAID/NAS |
 | `TZ` | Time zone |
 
-**Success indicator**: `docker ps` shows `frontend-killer` with status `Up`, and opening `http://localhost:8080` in a browser shows the home page.
+**Success indicator**: `docker ps` shows `frontend-killer` with status `Up`, and opening `http://localhost:8080` in a browser shows the mode select page.
 
 ---
 
@@ -97,10 +97,10 @@ After you see the Spring Boot startup logs exposing port 8080, visit `http://loc
 
 ### Method C: Run from JAR
 
-Prerequisites: **Java 17+** installed, and `webGamelistOper-1.2.jar` downloaded.
+Prerequisites: **Java 17+** installed, and `webGamelistOper-2.0.0.jar` downloaded.
 
 ```bash
-java -jar webGamelistOper-1.2.jar
+java -jar webGamelistOper-2.0.0.jar
 ```
 
 In JAR mode, data directories are relative to the "current working directory": database at `./data/database`, logs at `./logs`, rules at `./data/rules`, input/output at `./data/input` and `./data/output`.
@@ -116,15 +116,15 @@ In JAR mode, data directories are relative to the "current working directory": d
 
 ---
 
-## 2.3 Seven Basic Configuration Steps After First Launch
+## 2.3 Seven Basic Configuration Steps After First Launch (Curator Mode)
 
-Once the service runs and the browser opens the home page, go through the following in order to complete the journey from zero to usable. (Each feature has a dedicated chapter later; here we just walk the main line.)
+Once the service runs and the browser opens the mode select page, go through the following in order to complete the journey from zero to usable. (Each feature has a dedicated chapter later; here we just walk the main line.)
 
 ### Step 1: Visit the home page
-Open `http://localhost:8080` in a browser. You'll see the dashboard with several feature cards (Import, Platform Management, Export, Task Management, etc.), and possibly a notification bell in the top-right.
+Open `http://localhost:8080` in a browser — you'll first see the **mode select page** (Curator Mode / Game Mode / Big Screen Mode "Coming Soon"). Click **Curator Mode → Enter** to enter the Curator Mode dashboard (path `/curator`), with several feature cards (Import, Platform Management, Export, Task Management, etc.) and possibly a notification bell in the top-right.
 
 ### Step 2: Set the language
-Go to **System Settings**, choose 中文 / English / 日本語 under "Select language", save, then refresh the page for it to take effect.
+Go to **System Settings** in the sidebar (SYSTEM group), choose 中文 / English / 日本語 under "Select language", save, then refresh the page for it to take effect.
 
 ### Step 3: Configure ScreenScraper (critical)
 This is the prerequisite for automatic scraping — **strongly configure it now**.
@@ -172,6 +172,8 @@ After import, statistics are shown, and you'll see the new platform in "Platform
 
 After export, the output directory will contain data files (e.g., `gamelist.xml`) and related media, ready for the frontend. Check task status in **Task Management**.
 
+> 🕹️ **Want to play directly in the browser with Game Mode?** First finish steps 1–5 above (import platforms and bind a supported scraper system), then go back to the mode select page and enter **Game Mode**, mark platforms as playable, and prepare your own cores (Core) and BIOS (this software does not provide them). See `20 Game Mode` for details.
+
 ---
 
 ## 2.4 Won't Start? Self-Check These First
@@ -192,3 +194,4 @@ For more complete troubleshooting, see `19 FAQ & Troubleshooting`.
 
 - Get to know each page → `03 Interface & Navigation`
 - Walk the full main line → `04 End-to-End Workflow`
+- Want to play games directly in the browser? → `20 Game Mode`
