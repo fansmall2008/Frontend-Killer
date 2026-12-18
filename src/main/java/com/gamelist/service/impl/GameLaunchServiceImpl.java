@@ -76,6 +76,11 @@ public class GameLaunchServiceImpl implements GameLaunchService {
 
     @Override
     public Map<String, Object> buildLaunch(Long gameId) {
+        return buildLaunch(gameId, false);
+    }
+
+    @Override
+    public Map<String, Object> buildLaunch(Long gameId, boolean force) {
         if (gameId == null) {
             throw new GameLaunchException("GAME_NOT_FOUND", 404, "游戏不存在");
         }
@@ -105,9 +110,11 @@ public class GameLaunchServiceImpl implements GameLaunchService {
 
         String core = eff.core;
         if (core == null) {
-            throw new GameLaunchException("CORE_MISSING", 400, "该机种未配置可用的运行核心");
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("forceUnavailable", true);
+            throw new GameLaunchException("CORE_MISSING", 400, "该机种未配置可用的运行核心", details);
         }
-        if (!coreService.isInstalled(core)) {
+        if (!force && !coreService.isInstalled(core)) {
             throw new GameLaunchException("CORE_MISSING", 400,
                     "运行核心 " + core + " 尚未安装，请先在系统设置、平台设置或游戏设置中导入核心文件（data/webplayer/cores）");
         }
@@ -141,6 +148,8 @@ public class GameLaunchServiceImpl implements GameLaunchService {
                         payloadSize / 1048576.0);
             }
         }
+        // 强制运行：本地未安装核心时跳过校验（force=true），由 EmulatorJS 运行时自行尝试从官方 CDN 获取核心
+        boolean forcedCore = !coreService.isInstalled(core);
         // 街机选择 MAME 系核心时 EJS_core 必须为 mame（arcade 机种不识别 MAME 核心）
         WebPlayerSystem effectiveSystem = catalogService.resolveCoreSystem(system, core);
 
@@ -168,6 +177,13 @@ public class GameLaunchServiceImpl implements GameLaunchService {
         }
 
         List<Map<String, Object>> warnings = new ArrayList<>();
+        if (forcedCore) {
+            Map<String, Object> warning = new LinkedHashMap<>();
+            warning.put("code", "CORE_CDN_FALLBACK");
+            warning.put("message", "本地未安装核心 " + core
+                    + "，已强制运行：EmulatorJS 将尝试从官方 CDN（cdn.emulatorjs.org）在线获取核心，需要能访问外网；若获取失败，请到系统设置「导入核心（Core）」导入本地核心文件");
+            warnings.add(warning);
+        }
         if (coreSwitchWarning != null) {
             Map<String, Object> warning = new LinkedHashMap<>();
             warning.put("code", "CORE_AUTO_SWITCHED");
@@ -270,6 +286,7 @@ public class GameLaunchServiceImpl implements GameLaunchService {
         result.put("systemKey", effectiveSystem.getKey());
         result.put("systemName", effectiveSystem.getName());
         result.put("core", core);
+        result.put("coreForced", forcedCore);
         result.put("romFileName", fileName);
         result.put("romUrl", romUrl);
         result.put("romSize", romSize);

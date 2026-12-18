@@ -218,12 +218,13 @@ Click **Start Game** in the library to enter the play page:
 
 ### What to do when launch fails
 
-The play page shows an error panel explaining the cause, with buttons like **Retry**, **Go to Select Platform**, **Go to System Settings** and **Back to Library**. Common errors:
+The play page shows an error panel explaining the cause, with buttons like **Retry**, **Go to Select Platform**, **Go to System Settings** and **Back to Library** (plus **Force Run** when the core isn't installed). Common errors:
 
 | Prompt | Cause | Fix |
 |---|---|---|
 | **Required BIOS missing** | A required BIOS for this system isn't installed (the panel lists the missing file names) | Import the required BIOS in System Settings and retry |
-| **Core not installed** | The selected core file isn't in `data/webplayer/cores/` | Import your own core via "Import cores (Core)" in System Settings |
+| **Core not installed** | The selected core file isn't in `data/webplayer/cores/` | Import your own core via "Import cores (Core)" in System Settings; or click **Force Run** to skip the local check and let EmulatorJS try downloading the core from its official CDN (internet required; needs access to `cdn.emulatorjs.org`) |
+| **Core download failed** | During a forced run, the core couldn't be fetched from the official EmulatorJS CDN (no internet access or the asset is unavailable for this version) | Import a local core file via "Import cores (Core)" in System Settings and retry |
 | **This core cannot run the game** | The core failed to load the ROM — usually a romset mismatch between the ROM and the core | Switch to a matching core (FBA/FBNeo romsets → fbneo family; MAME 0.78/2003 romsets → mame2003_plus/mame2003), or use a standard romset |
 | **ROM file missing** | The game file doesn't exist or was moved | Check the platform folder and game path |
 | **Platform not enabled** | The platform isn't under "My Platforms" | Click **Make Playable** in "Select Platform" |

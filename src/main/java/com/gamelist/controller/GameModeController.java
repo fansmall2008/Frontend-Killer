@@ -424,11 +424,13 @@ public class GameModeController {
     /**
      * 启动链接口：校验平台启用 / 核心已安装 / ROM 文件存在 / 必需 BIOS 已满足，
      * 返回播放页所需的 EmulatorJS 启动参数。
+     * force=true（强制运行）跳过本地核心已安装校验，交由 EmulatorJS 尝试从官方 CDN 获取核心。
      */
     @GetMapping("/games/{gameId}/launch")
-    public ResponseEntity<Map<String, Object>> launchGame(@PathVariable Long gameId) {
+    public ResponseEntity<Map<String, Object>> launchGame(@PathVariable Long gameId,
+            @RequestParam(value = "force", required = false, defaultValue = "false") boolean force) {
         try {
-            return ResponseEntity.ok(gameLaunchService.buildLaunch(gameId));
+            return ResponseEntity.ok(gameLaunchService.buildLaunch(gameId, force));
         } catch (GameLaunchException e) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("success", false);

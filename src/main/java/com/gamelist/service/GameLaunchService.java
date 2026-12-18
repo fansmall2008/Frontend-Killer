@@ -18,6 +18,12 @@ public interface GameLaunchService {
     Map<String, Object> buildLaunch(Long gameId);
 
     /**
+     * 构建游戏启动信息；force=true（强制运行）时跳过本地核心已安装校验，
+     * 交由 EmulatorJS 运行时自行尝试从官方 CDN 获取核心（返回 coreForced=true 与警告）。
+     */
+    Map<String, Object> buildLaunch(Long gameId, boolean force);
+
+    /**
      * 解析游戏的 ROM 源文件（用于 /api/gamemode/rom/{gameId} 的 Range 流）。
      * 失败时抛出 {@link GameLaunchException}（GAME_NOT_FOUND / GAME_FILE_MISSING）。
      */

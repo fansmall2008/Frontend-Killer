@@ -350,6 +350,20 @@ body[data-display="window"] .gmp-player {
     border-color: transparent;
 }
 
+/* 强制运行：本地未安装核心时跳过校验，由 EmulatorJS 尝试从官方 CDN 获取核心 */
+.gmp-btn-warn {
+    background: var(--accent-warning-subtle);
+    border-color: var(--accent-warning);
+    color: var(--accent-warning);
+    font-weight: 600;
+}
+
+.gmp-btn-warn:hover:not(:disabled) {
+    background: var(--accent-warning);
+    border-color: var(--accent-warning);
+    color: #1f1300;
+}
+
 /* ---------------- 响应式 ---------------- */
 @media (max-width: 640px) {
     .gmp-topbar {

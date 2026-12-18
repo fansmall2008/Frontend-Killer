@@ -8,6 +8,8 @@
  *   3. EmulatorJS 自行下载 ROM（/api/gamemode/rom/{gameId}/{filename}）与核心（/emulatorjs/cores/...）
  *
  * 启动失败按后端错误码展示本地化提示，并引导前往「选择平台」/「系统设置」。
+ * 当本地未安装核心时，面板额外提供「强制运行」（launch?force=true）：跳过本地核心校验，
+ * 由 EmulatorJS 运行时自行尝试从官方 CDN（cdn.emulatorjs.org）在线获取核心。
  */
 (function () {
     'use strict';
@@ -36,9 +38,14 @@
             hintKey: 'gm_play_err_platform_disabled_hint', hintFb: '请在「选择平台」中将该平台设为可游玩。'
         },
         CORE_MISSING: {
-            icon: '📦', action: 'settings',
+            icon: '📦', action: 'settings', forceRun: true,
             titleKey: 'gm_play_err_core_missing', titleFb: '运行核心未安装',
-            hintKey: 'gm_play_err_core_missing_hint', hintFb: '请在系统设置的「导入核心（Core）」中导入玩家自备的核心文件。'
+            hintKey: 'gm_play_err_core_missing_hint', hintFb: '请在系统设置的「导入核心（Core）」中导入玩家自备的核心文件；也可点「强制运行」让 EmulatorJS 尝试从官方 CDN 在线下载核心（需联网）。'
+        },
+        CORE_DOWNLOAD_FAILED: {
+            icon: '📦', action: 'settings',
+            titleKey: 'gm_play_err_core_download_failed', titleFb: '核心下载失败',
+            hintKey: 'gm_play_err_core_download_failed_hint', hintFb: '无法从 EmulatorJS 官方 CDN 获取核心（可能无法访问外网或版本资源不存在）。请到系统设置「导入核心（Core）」导入本地核心文件后重试。'
         },
         BIOS_REQUIRED_MISSING: {
             icon: '💾', action: 'settings',
@@ -83,7 +90,9 @@
         launch: null,
         loadWatchTimer: null,
         coreLoadFailed: false,
-        coreLogs: []
+        coreLogs: [],
+        forceAttempt: false,
+        forcedCore: false
     };
 
     // MAME 系核心（mame2003 / mame2003_plus）内置 RetroArch 前端：ROM 无法被核心识别时
@@ -215,6 +224,7 @@
         var detailEl = byId('gmpErrorDetail');
         var platformsLink = byId('gmpErrPlatforms');
         var settingsLink = byId('gmpErrSettings');
+        var forceBtn = byId('gmpErrForce');
         var errBox = byId('gmpError');
 
         if (iconEl) iconEl.textContent = info.icon || '⚠️';
@@ -230,6 +240,7 @@
 
         if (platformsLink) platformsLink.style.display = (info.action === 'platforms') ? '' : 'none';
         if (settingsLink) settingsLink.style.display = (info.action === 'settings') ? '' : 'none';
+        if (forceBtn) forceBtn.style.display = (info.forceRun && !(data && data.forceUnavailable)) ? '' : 'none';
         if (errBox) errBox.style.display = '';
     }
 
@@ -483,6 +494,11 @@
                 if (errText) {
                     stopLoadWatch();
                     setLoading(false);
+                    // 强制运行时核心由 EmulatorJS 从官方 CDN 获取；若仍失败，改为展示本地化错误面板
+                    if (state.forcedCore) {
+                        state.forcedCore = false;
+                        showError('CORE_DOWNLOAD_FAILED', String(errText.textContent || '').trim(), state.launch || {});
+                    }
                 }
             }, 600);
         };
@@ -491,6 +507,7 @@
 
     function applyLaunch(data) {
         state.launch = data;
+        state.forcedCore = data.coreForced === true;
         var displayMode = data.displayMode === 'window' ? 'window' : 'fullscreen';
         document.body.setAttribute('data-display', displayMode);
 
@@ -572,13 +589,16 @@
         loadRuntime(runtimePath);
     }
 
-    async function startLaunch() {
+    async function startLaunch(force) {
+        var forced = force === true;
+        state.forceAttempt = forced;
         hideError();
         setLoading(true);
         clearWarnings();
         stopLoadWatch();
         state.coreLoadFailed = false;
         state.coreLogs = [];
+        state.forcedCore = false;
 
         // 清理上一次尝试的 EmulatorJS 容器与脚本（重试场景）
         var oldScript = byId('gmEjsLoaderScript');
@@ -591,7 +611,8 @@
         }
 
         try {
-            var res = await fetch(API + '/games/' + encodeURIComponent(state.gameId) + '/launch', {
+            var launchUrl = API + '/games/' + encodeURIComponent(state.gameId) + '/launch' + (forced ? '?force=true' : '');
+            var res = await fetch(launchUrl, {
                 headers: { 'Accept': 'application/json' }
             });
             var data = null;
@@ -625,7 +646,10 @@
 
     function bindEvents() {
         var retry = byId('gmpErrRetry');
-        if (retry) retry.addEventListener('click', function () { startLaunch(); });
+        if (retry) retry.addEventListener('click', function () { startLaunch(state.forceAttempt); });
+
+        var forceBtn = byId('gmpErrForce');
+        if (forceBtn) forceBtn.addEventListener('click', function () { startLaunch(true); });
 
         var fullscreen = byId('gmpFullscreenBtn');
         if (fullscreen) fullscreen.addEventListener('click', toggleFullscreen);
