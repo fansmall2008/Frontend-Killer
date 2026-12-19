@@ -75,7 +75,7 @@ All background work (scraping, downloading, import, export) is queued into a sin
 Since 2.0 the software has two working modes: **Curator Mode** (`/curator`) manages and processes your game library — abilities 1–4 above; **Game Mode** (`/gamemode`) runs games directly in the browser. Both are entered from the mode select page at the root (`/`), and each has its own sidebar and context.
 
 ### Systems, Cores (Core) & BIOS
-- **System**: a standard console/platform type supported by EmulatorJS, 31 in total (such as PlayStation, SNES, NES / Famicom). A platform's scraper system maps to the corresponding system.
+- **System**: a standard console/platform type supported by EmulatorJS, 36 in total (such as PlayStation, SNES, NES / Famicom). A platform's scraper system maps to the corresponding system.
 - **Core**: the emulator core file required to run games, stored under `data/webplayer/cores/`.
 - **BIOS**: firmware files required to boot some systems, stored under `data/bios/{system}/`.
 
@@ -123,7 +123,7 @@ Later, `04 End-to-End Workflow` walks this line step by step.
 ## 1.6 Version & Roadmap (FYI only)
 
 - **Current version**: 2.0
-- Main changes in 2.0: new **Game Mode** (play games directly in the browser with the built-in EmulatorJS 4.2.3 runtime, 31 supported systems; cores and BIOS are supplied by the player, and the software provides automatic recognition, canonical naming and import); the home page is now a **mode select page** and Curator Mode moved to `/curator/*`; the **three-tier settings** chain of game / platform / system; BIOS import and status detection; **runtime form detection** and **environment pre-check**; hover preview on game cards, and more.
+- Main changes in 2.0: new **Game Mode** (play games directly in the browser with the built-in EmulatorJS 4.2.3 runtime, 36 supported systems; cores and BIOS are supplied by the player, and the software provides automatic recognition, canonical naming and import); the home page is now a **mode select page** and Curator Mode moved to `/curator/*`; the **three-tier settings** chain of game / platform / system; BIOS import and status detection; **runtime form detection** and **environment pre-check**; hover preview on game cards, and more.
 - Earlier major versions: 1.2 split info scraping from media download and moved to v3 templates; 1.3 added local ROM matching and reworked disc recognition; 1.4 added USB Loader GX export, WBFS and more.
 - **Future plans** (roadmap, for reference only): 2.1 plans a **Big Screen Mode** (a placeholder card is already reserved on the mode select page).
 

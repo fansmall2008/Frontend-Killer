@@ -14,13 +14,13 @@
 
 - **Mode select & routing**: the root page `/` is now a mode selector (Curator Mode / Game Mode / Big Screen Mode placeholder for 2.1); all curator pages moved to `/curator/*`
 - **Game library**: browse enabled platforms and their games, with platform folders, search/filter and a **hover preview card** on game cards — plays the game video (with HTTP Range support), falls back to cover art then to the system icon, and shows genre / release date / players / developer / publisher / rating / description
-- **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 31 supported systems; multi-threaded cores (e.g. PSP) supported via COOP/COEP cross-origin isolation; **Force Run** (2.0.1) — when a core is not installed, the error panel offers a Force Run button (user-initiated, at your own risk): it skips the local core check and lets EmulatorJS fetch the core from its official CDN (needs internet), while required BIOS checks still apply
+- **Launch games in the browser**: bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`) with a catalog of 36 supported systems; multi-threaded cores (e.g. PSP, DOS) supported via COOP/COEP cross-origin isolation; **Force Run** (2.0.1) — when a core is not installed, the error panel offers a Force Run button (user-initiated, at your own risk): it skips the local core check and lets EmulatorJS fetch the core from its official CDN (needs internet), while required BIOS checks still apply
 - **Three-tier settings** — Game settings > Platform settings > System settings > Built-in defaults: every game can override its platform, and every platform can override its system, resolved with inheritance hints, merged options preview and source labels; editable from the game card (gear button), the platform settings dialog and the system settings page
-- **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 29 of 31 systems, BIOS profile groups, and BIOS/core status checks
+- **Cores & BIOS**: player-supplied import for emulator cores and BIOS files (multi-file / folder / ZIP; MD5 → canonical filename → normalized name → regex recognition; soft MD5 verification with green / yellow / red status lights), per-platform exact BIOS assignment, core option presets covering 33 of 36 systems, BIOS profile groups, and BIOS/core status checks
 - **Compatibility fixes**: MAME-family core load-failure detection (avoids being trapped in the RetroArch menu), ZIP entries with GBK filenames on Chinese Windows, and more
 
 <details>
-<summary><b>Supported systems (31)</b> — grouped by vendor; cores &amp; BIOS are player-supplied</summary>
+<summary><b>Supported systems (36)</b> — grouped by vendor; cores &amp; BIOS are player-supplied</summary>
 
 | Vendor / Lineage | Systems |
 |---|---|
@@ -30,9 +30,13 @@
 | Nintendo | NES / Famicom, SNES, Nintendo 64, Nintendo GameBoy, Nintendo GameBoy Advance, Nintendo DS, 3DS, Virtual Boy |
 | Sega | Sega Master System, Sega Mega Drive, Sega Game Gear, Sega CD, Sega 32X, Sega Saturn |
 | Sony | PlayStation, Playstation Portable (PSP) |
+| NEC / Hudson Soft | PC Engine / TurboGrafx-16, PC-FX |
+| SNK | Neo Geo Pocket / Neo Geo Pocket Color |
+| Bandai | WonderSwan / WonderSwan Color |
+| Microsoft | DOS |
 | Other | 3DO, ColecoVision |
 
-Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD); others need no BIOS at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy). A platform becomes playable in Game Mode once its scraper system in Curator Mode is bound to one of these systems.
+Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD, PC-FX; PC Engine CD games need a System Card while HuCard games do not); others need no BIOS at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy, Neo Geo Pocket, WonderSwan). A platform becomes playable in Game Mode once its scraper system in Curator Mode is bound to one of these systems.
 
 </details>
 
@@ -225,7 +229,7 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 
 ### Features
 - **Two working modes**: the root page `/` is a mode select page that splits the app into **Curator Mode** (`/curator`) for metadata management and **Game Mode** (`/gamemode`) for playing in the browser (Big Screen Mode planned for 2.1)
-- **Game Mode — play in the browser**: bundled EmulatorJS 4.2.3 runtime with 31 supported systems; **no emulator cores or BIOS files are bundled** — bring your own and FK recognizes, renames and archives them (multi-file / folder / ZIP, MD5-aware)
+- **Game Mode — play in the browser**: bundled EmulatorJS 4.2.3 runtime with 36 supported systems; **no emulator cores or BIOS files are bundled** — bring your own and FK recognizes, renames and archives them (multi-file / folder / ZIP, MD5-aware)
 - **Game library & play page**: platform folders, search, pagination, **hover preview cards** (video → cover → system icon, with genre / players / developer / publisher / rating / description) and a fullscreen play page with launch diagnostics
 - **Three-tier settings**: Game settings > Platform settings > System settings > Built-in defaults, with inheritance hints, merged core options preview and source labels
 - Game list management (CRUD) with search and filtering
@@ -238,7 +242,7 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 - **Runtime & environment diagnostics**: automatic EXE / Docker / JAR form detection, real execution checks for external tools (`chdman` / `ffmpeg` / `wit`) and one-click environment pre-check
 - Multi-language support (Chinese, English, Japanese)
 
-### Game Mode — Supported Systems (31)
+### Game Mode — Supported Systems (36)
 
 | Vendor / Lineage | Systems |
 |---|---|
@@ -248,9 +252,13 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 | Nintendo | NES / Famicom, SNES, Nintendo 64, Nintendo GameBoy, Nintendo GameBoy Advance, Nintendo DS, 3DS, Virtual Boy |
 | Sega | Sega Master System, Sega Mega Drive, Sega Game Gear, Sega CD, Sega 32X, Sega Saturn |
 | Sony | PlayStation, Playstation Portable (PSP) |
+| NEC / Hudson Soft | PC Engine / TurboGrafx-16, PC-FX |
+| SNK | Neo Geo Pocket / Neo Geo Pocket Color |
+| Bandai | WonderSwan / WonderSwan Color |
+| Microsoft | DOS |
 | Other | 3DO, ColecoVision |
 
-> Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD); others need none at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy). Cores and BIOS are not bundled — import your own via Game Mode → System Settings. A platform becomes playable once its scraper system in Curator Mode is bound to one of these systems.
+> Some systems need BIOS files to boot (e.g. NES, PlayStation, Sega CD, PC-FX; PC Engine CD games need a System Card while HuCard games do not); others need none at all (e.g. Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy, Neo Geo Pocket, WonderSwan). Cores and BIOS are not bundled — import your own via Game Mode → System Settings. A platform becomes playable once its scraper system in Curator Mode is bound to one of these systems.
 
 ### Tech Stack
 - Java 17 + Spring Boot 3.2.x
@@ -336,7 +344,7 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 
 ### 功能特性
 - **双工作模式**：根页面 `/` 为模式选择页，把软件分为 **整理模式**（`/curator`，管理元数据）与 **游戏模式**（`/gamemode`，在浏览器里玩游戏）；大屏幕模式计划于 2.1 推出
-- **游戏模式——浏览器直接游玩**：内置 EmulatorJS 4.2.3 运行时，支持 31 个机种；**不随包分发任何核心（Core）与 BIOS 文件**——由你自备，软件负责识别、规范命名与归档（支持多文件 / 文件夹 / ZIP，带 MD5 校验）
+- **游戏模式——浏览器直接游玩**：内置 EmulatorJS 4.2.3 运行时，支持 36 个机种；**不随包分发任何核心（Core）与 BIOS 文件**——由你自备，软件负责识别、规范命名与归档（支持多文件 / 文件夹 / ZIP，带 MD5 校验）
 - **游戏库与播放页**：平台目录、搜索、分页，**悬停预览卡片**（视频 → 封面 → 系统图标，附类型 / 人数 / 开发商 / 发行商 / 评分 / 描述），全屏播放页与启动诊断
 - **三层设置**：游戏设置 > 平台设置 > 系统设置 > 内置默认，带继承提示、核心选项合并预览与来源标签
 - 游戏列表管理（增删改查），支持搜索和过滤
@@ -349,7 +357,7 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 - **运行时与环境诊断**：自动识别 EXE / Docker / JAR 运行形态，实际执行验证外部工具（`chdman` / `ffmpeg` / `wit`），一键环境预检
 - 多语言支持（中文、英文、日文）
 
-### 游戏模式支持的机种（31 个）
+### 游戏模式支持的机种（36 个）
 
 | 厂商 / 系谱 | 机种 |
 |---|---|
@@ -359,9 +367,13 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 | 任天堂 | NES / Famicom、SNES、Nintendo 64、Nintendo GameBoy、Nintendo GameBoy Advance、Nintendo DS、3DS、Virtual Boy |
 | 世嘉 | Sega Master System、Sega Mega Drive、Sega Game Gear、Sega CD、Sega 32X、Sega Saturn |
 | 索尼 | PlayStation、Playstation Portable (PSP) |
+| NEC / Hudson Soft | PC Engine / TurboGrafx-16、PC-FX |
+| SNK | Neo Geo Pocket / Neo Geo Pocket Color |
+| Bandai | WonderSwan / WonderSwan Color |
+| Microsoft | DOS |
 | 其他 | 3DO、ColecoVision |
 
-> 部分机种（如 NES、PlayStation、Sega CD）需要 BIOS 才能启动；另一些机种（如 Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy）完全不需要 BIOS。核心与 BIOS 不随包提供，请在「游戏模式 → 系统设置」中自行导入；平台在整理模式绑定到上述刮削系统后即可在游戏模式中设为可游玩。
+> 部分机种（如 NES、PlayStation、Sega CD、PC-FX）需要 BIOS 才能启动（PC Engine CD 游戏需要 System Card，HuCard 游戏无需 BIOS）；另一些机种（如 Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy、Neo Geo Pocket、WonderSwan）完全不需要 BIOS。核心与 BIOS 不随包提供，请在「游戏模式 → 系统设置」中自行导入；平台在整理模式绑定到上述刮削系统后即可在游戏模式中设为可游玩。
 
 ### 技术栈
 - Java 17 + Spring Boot 3.2.x
@@ -447,7 +459,7 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 
 ### 機能特徴
 - **2つのワークモード**：ルート `/` はモード選択ページで、**整理モード**（`/curator`、メタデータ管理）と **ゲームモード**（`/gamemode`、ブラウザでプレイ）に分かれています。大画面モードは 2.1 で予定
-- **ゲームモード——ブラウザで直接プレイ**：EmulatorJS 4.2.3 ランタイムを内蔵し、31 機種に対応。**コア（Core）と BIOS ファイルは一切同梱しません**——ご自身で用意したファイルを本ソフトが識別・正規命名・アーカイブします（複数ファイル / フォルダ / ZIP 対応、MD5 検証付き）
+- **ゲームモード——ブラウザで直接プレイ**：EmulatorJS 4.2.3 ランタイムを内蔵し、36 機種に対応。**コア（Core）と BIOS ファイルは一切同梱しません**——ご自身で用意したファイルを本ソフトが識別・正規命名・アーカイブします（複数ファイル / フォルダ / ZIP 対応、MD5 検証付き）
 - **ライブラリとプレイページ**：プラットフォームフォルダ、検索、ページ送り、**ホバープレビューカード**（動画 → カバー → システムアイコン、ジャンル / 人数 / 開発元 / 発売元 / 評価 / 説明）、全画面プレイページと起動診断
 - **3層設定**：ゲーム設定 > プラットフォーム設定 > システム設定 > 組み込みデフォルト、継承ヒント・コアオプションのマージプレビュー・出所ラベル付き
 - ゲームリスト管理（追加、削除、更新、検索）、フィルタリング対応
@@ -460,7 +472,7 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 - **ランタイムと環境診断**：EXE / Docker / JAR 形態の自動検出、外部ツール（`chdman` / `ffmpeg` / `wit`）の実実行による検証、ワンクリック環境プリチェック
 - 多言語サポート（中国語、英語、日本語）
 
-### ゲームモード対応機種（31 機種）
+### ゲームモード対応機種（36 機種）
 
 | メーカー／系譜 | 機種 |
 |---|---|
@@ -470,9 +482,13 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 | 任天堂 | NES / Famicom、SNES、Nintendo 64、Nintendo GameBoy、Nintendo GameBoy Advance、Nintendo DS、3DS、Virtual Boy |
 | セガ | Sega Master System、Sega Mega Drive、Sega Game Gear、Sega CD、Sega 32X、Sega Saturn |
 | ソニー | PlayStation、Playstation Portable (PSP) |
+| NEC / Hudson Soft | PC Engine / TurboGrafx-16、PC-FX |
+| SNK | Neo Geo Pocket / Neo Geo Pocket Color |
+| Bandai | WonderSwan / WonderSwan Color |
+| Microsoft | DOS |
 | その他 | 3DO、ColecoVision |
 
-> 一部の機種（NES、PlayStation、Sega CD など）は BIOS が必要です；Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy などは BIOS 不要です。コアと BIOS は同梱されていません——「ゲームモード → システム設定」からご自身でインポートしてください。整理モードでプラットフォームをこれらのスクレイピングシステムにバインドすると、ゲームモードでプレイ可能に設定できます。
+> 一部の機種（NES、PlayStation、Sega CD、PC-FX など）は BIOS が必要です（PC Engine CD のゲームは System Card が必要ですが、HuCard ゲームは不要です）；Arcade、Atari 2600、Nintendo 64、Sega 32X、Virtual Boy、Neo Geo Pocket、WonderSwan などは BIOS 不要です。コアと BIOS は同梱されていません——「ゲームモード → システム設定」からご自身でインポートしてください。整理モードでプラットフォームをこれらのスクレイピングシステムにバインドすると、ゲームモードでプレイ可能に設定できます。
 
 ### 技術スタック
 - Java 17 + Spring Boot 3.2.x

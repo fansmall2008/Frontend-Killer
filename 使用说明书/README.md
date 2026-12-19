@@ -107,7 +107,7 @@ This manual is available in **Chinese, English, and Japanese**, with identical c
 | 主题包 Theme | 可切换的界面外观（配色/字体/音效）/ Switchable UI appearance |
 | 整理模式 Curator Mode | 管理并加工游戏库的工作模式：导入、刮削、编辑、导出 / The working mode for managing and processing your library: import, scrape, edit, export |
 | 游戏模式 Game Mode | 在浏览器中直接运行游戏的工作模式（见第 20 章）/ The working mode for playing games directly in the browser (see chapter 20) |
-| 机种 System (WebPlayer) | EmulatorJS 支持的 31 种主机/平台类型（如 PlayStation、SNES）；平台绑定对应刮削系统后映射到机种 / One of the 31 console/platform types supported by EmulatorJS; a platform maps to one via its bound scraper system |
+| 机种 System (WebPlayer) | EmulatorJS 支持的 36 种主机/平台类型（如 PlayStation、SNES）；平台绑定对应刮削系统后映射到机种 / One of the 36 console/platform types supported by EmulatorJS; a platform maps to one via its bound scraper system |
 | 核心 Core | 运行游戏所需的模拟器核心文件，由玩家自备，本软件不提供 / Emulator core files needed to run games; supplied by the player, not provided by this software |
 | BIOS | 部分机种启动所需的固件文件，由玩家自备，本软件不提供 / Firmware files some systems need to boot; supplied by the player, not provided by this software |
 | 三层设置 Three-tier settings | 游戏设置 > 平台设置 > 系统设置 > 内置默认的逐级继承设置 / Game > Platform > System > built-in default, inherited tier by tier |

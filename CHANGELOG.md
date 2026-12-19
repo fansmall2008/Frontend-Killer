@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **新增 5 个游戏模式机种（目录共 36 机种）**：`src/main/resources/data/webplayer-systems.json` 追加 `ngp`（Neo Geo Pocket / Neo Geo Pocket Color）、`pce`（PC Engine / TurboGrafx-16，合并 HuCard 与 PC/CD-ROM²）、`pcfx`（PC-FX）、`ws`（WonderSwan / WonderSwan Color）、`dos`（DOS）5 个机种，依据 EmulatorJS 4.2.3 运行时核心（`mednafen_ngp` / `mednafen_pce` / `mednafen_pcfx` / `mednafen_wswan` / `dosbox_pure`）与各核心包 `core.json` / 源码整理；官方系统文档暂无对应页面，故省略 `docFile`（前端不显示文档链接）、以 `docNote` 备注来源。刮削映射：`ngp`→[25, 82]、`pce`→[31, 50, 105, 114]（TurboGrafx-16 / CoreGrafX / SuperGrafx / PC Engine-CD）、`pcfx`→[72]、`ws`→[45, 46, 237]（WonderSwan / WonderSwan Color / Pocket Challenge V2）、`dos`→[135]（MS-Dos）。
+- **新机种核心选项**：`ngp`（`ngp_language`）、`pce`（`pce_cdbios` 6 张 System Card / `pce_arcadecard` / `pce_cdspeed`）、`pcfx`（`pcfx_cdimagecache`）、`ws`（`wswan_rotate_display`）内联 `settings.coreOptions`；`dosbox_pure` 无公开选项来源故未配置。`dosbox_pure` 为多线程核心，依赖播放页已有的 COOP/COEP 跨源隔离与 SharedArrayBuffer，DOS 游戏解压后由播放页注入临时启动配置 `.conf` 自动启动主程序（见下方 Fixed）。
+- **新机种 BIOS 定义**：`pce` 登记 6 张系统卡的扁平 BIOS 表（`syscard3.pce` 为 `conditional`——仅 CD 游戏需要，HuCard 无需 BIOS，避免拦截 HuCard 启动；`syscard1/2/3u/2u.pce`、`gexpress.pce` 为 `optional`；核心按 `pce_cdbios` 选项读取，Games Express 光盘由核心 `DetectGECD()` 自动识别）；`pcfx` 的 `pcfx.rom`（1 MB）为 `required`；`ngp` / `ws` / `dos` 不需要 BIOS。种子规模：36 机种、20 条 notes、17 个核心选项预设，BIOS 定义 73 条（68 个唯一规范名）。
+- **核心 / BIOS 导入包与清单更新**：`output/frontend-killer-2.0-cores.zip` 追加 10 个 `.data`（`mednafen_{ngp,pce,pcfx,wswan}` 及 legacy 变体、`dosbox_pure-thread-wasm.data` / `-thread-legacy-wasm.data`）与 5 个 `reports/*.json`（共 123 条目：81 个 `.data`、`ppsspp-assets.zip`、41 个核心报告，对应 42 个可用核心文件）；`output/frontend-killer-2.0-bios.zip` 追加 `pce/gexpress.pce`、`pce/syscard1.pce`、`pce/syscard3.pce`、`pce/syscard3u.pce`、`pcfx/pcfx.rom`（共 68 文件，覆盖 73 条定义中的 68 条；`syscard2.pce` / `syscard2u.pce` 暂缺并列入 MANIFEST 缺失区）；两份 MANIFEST 与 `docs/webplayer-cores-bios-inventory.md` 同步更新。
+- **说明文档同步**：`README.md`（中/英/日）、使用说明书（`01`、`20` 三语及术语表 `README.md`）机种数与机种表更新为 36 个，补充 PC-FX / PC Engine CD System Card / Neo Geo Pocket / WonderSwan / DOS 的 BIOS 与核心说明。
+
+### Fixed
+- **修复 DOS 机种运行游戏提示「找不到可执行文件」**：EmulatorJS 的 `downloadRom()` 默认会先把 ROM 压缩包解压到虚拟文件系统，再按核心 `core.json` 的 `extensions` 挑选内容文件；`dosbox_pure` 的 `extensions` 只有 `conf`，普通 DOS 游戏 ZIP 不含 `.conf`，于是误把包内首个文件（`fileNames[0]`）当作内容传给核心（把原始 ZIP 直接交给该 wasm 核心也会崩溃），核心报找不到可执行文件。现已在 `gamemode-play.js` 的解压 hook 中为 DOS 平台注入临时 `__fk_dos_autoexec.conf`：解压完成后若包内没有 `.conf`，按候选优先级挑选主程序（跳过 install / setup / readme / sound 等辅助程序与带 `%1` 参数判断的工具脚本，`PLAY` / `START` 最高、`GAME` / `RUN` / `MAIN` 等次之，调用同包可执行文件的 `.bat` 启动脚本加分，浅目录优先、同分取大文件；扩展名限 `.exe` / `.com` / `.bat`），生成 `[autoexec]` 脚本——`mount c /` 将虚拟文件系统根目录挂载为 C:、`c:`、`cd` 进入游戏目录并执行主程序，由 DOSBox Pure 加载该 conf 自动进入游戏。包内自带 `.conf` 的游戏保持原有行为。已实测 PC原人2（`pre2.exe`）、大富翁2（`PLAY.BAT`）、毁灭战士2（`DOOM2.EXE`）均能正常进入游戏画面。
+- **飞牛 fnOS fpk 安全审核整改**：`fnos/frontend-killer` 包修复审核指出的两项问题——① compose 增加 `network_mode: bridge`，复用 Docker 内置 bridge 网络，不再自动创建 `frontend-killer_default` 自定义网络、不额外占用网段；② 端口发布由 `"4448:8080"` 改为 `"${fk_bind_ip:-0.0.0.0}:4448:8080"`，默认仅绑定 IPv4 局域网、不监听公网 IPv6；安装向导新增「网络与安全」步骤，提供 `fk_bind_ip` 监听地址选项（默认 `0.0.0.0`，可改为 `::` 主动开启 IPv6）并在提示中明确公网暴露的安全风险。
+
+### Notes
+- 关于 MAME：`mame2003_plus`（默认）与 `mame2003` 早已在 Arcade / MAME 支持的核心列表、核心导入包与清单中；`mame` 机种仅作核心分组（`fkSystemIds` 为空）。EmulatorJS 4.2.3 官方 CDN 不提供完整版 `mame` 及其他 MAME 版本核心（mame2000/2010/2015/2016/mame2003_midway 均 404），如确需完整版 MAME 需自行编译 wasm 核心并调整 `emulator.js` 的 `getCores()` 映射。
+
 ## [2.0.1] - 2026-12-19
 
 ### Added

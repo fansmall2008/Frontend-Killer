@@ -38,7 +38,7 @@ Which platforms can be played in Game Mode depends on which EmulatorJS **system*
 
 > For binding steps see `06 Platform Management`: Platform Management → edit platform → select scraper system → save.
 
-The built-in catalog currently contains **31 systems** (matching the EmulatorJS official systems documentation):
+The built-in catalog currently contains **36 systems**: 31 match the EmulatorJS official systems documentation, and 5 more (Neo Geo Pocket, PC Engine, PC-FX, WonderSwan, DOS) are based on cores bundled with the EmulatorJS runtime and their core docs (no official systems documentation page exists yet):
 
 | Vendor / Lineage | Systems |
 |---|---|
@@ -48,9 +48,13 @@ The built-in catalog currently contains **31 systems** (matching the EmulatorJS 
 | Nintendo | NES / Famicom, SNES, Nintendo 64, Nintendo GameBoy, Nintendo GameBoy Advance, Nintendo DS, 3DS, Virtual Boy |
 | Sega | Sega Master System, Sega Mega Drive, Sega Game Gear, Sega CD, Sega 32X, Sega Saturn |
 | Sony | PlayStation, Playstation Portable (PSP) |
+| NEC / Hudson Soft | PC Engine / TurboGrafx-16, PC-FX |
+| SNK | Neo Geo Pocket / Neo Geo Pocket Color |
+| Bandai | WonderSwan / WonderSwan Color |
+| Microsoft | DOS |
 | Other | 3DO, ColecoVision |
 
-> Some systems (such as NES, PlayStation, Sega CD) need BIOS files to boot; others (such as Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy) need no BIOS at all. System Settings marks this per system.
+> Some systems (such as NES, PlayStation, Sega CD, PC-FX) need BIOS files to boot (PC Engine CD games need a System Card while HuCard games do not); others (such as Arcade, Atari 2600, Nintendo 64, Sega 32X, Virtual Boy, Neo Geo Pocket, WonderSwan, DOS) need no BIOS at all. System Settings marks this per system.
 
 ### Choosing playable platforms
 
@@ -176,7 +180,7 @@ Built-in Defaults (EmulatorJS defaults)
 
 **Entry**: Game Mode → sidebar **System Settings** ⚙️
 
-- The "System list" on the left lists all 31 supported systems; the right side is the unified form for the selected system;
+- The "System list" on the left lists all 36 supported systems; the right side is the unified form for the selected system;
 - The form contains:
   - **Core**: choose from the system's allowed cores (shows "Default core" and "Installed / Not installed"), with an "effective core" hint below;
   - **Display mode**: Window / Fullscreen;
@@ -260,7 +264,7 @@ The play page shows an error panel explaining the cause, with buttons like **Ret
 
 ### FAQ
 
-- **Why does my platform show "Unsupported"?** The platform isn't bound to a scraper system, or its system isn't among the 31 supported ones. Bind the right system in Curator Mode → Platform Management.
+- **Why does my platform show "Unsupported"?** The platform isn't bound to a scraper system, or its system isn't among the 36 supported ones. Bind the right system in Curator Mode → Platform Management.
 - **Can I enable a platform before installing BIOS?** Yes — choose "Enable anyway" in the prompt and import BIOS later; but BIOS must be in place before launching games that need it.
 - **Can a yellow-light BIOS be used?** Yes. Yellow only means its MD5 differs from official (common for custom / translated versions); the software doesn't block it.
 - **Why does a multi-threaded core fail to launch?** Access via `localhost` or HTTPS; plain HTTP LAN IP addresses cannot enable SharedArrayBuffer.
