@@ -30,19 +30,19 @@
   <Privileged>false</Privileged>
   <Branch>
     <Tag>latest</Tag>
-    <TagDescription>Stable release (currently 1.3.8).</TagDescription>
+    <TagDescription>Stable release (currently 2.0.1).</TagDescription>
   </Branch>
   <Project>https://github.com/fansmall2008/Frontend-Killer</Project>
-  <Overview>Frontend-Killer is a web-based game list manager for emulator frontends. Import, manage, export and scrape game metadata and media across Pegasus, ES-DE, RetroBat, EmuELEC, Lakka and more, with full ScreenScraper integration (auto metadata/media download, CRC32 matching, quota monitoring).</Overview>
+  <Overview>Frontend-Killer is a one-stop retro game platform covering import, manage, scrape, export and play. Curator mode: import, manage, export and scrape game metadata and media across Pegasus, ES-DE, RetroBat, EmuELEC, Lakka and more, with full ScreenScraper integration (auto metadata/media download, CRC32 matching, quota monitoring). Game mode (2.0): play games directly in the browser via the built-in EmulatorJS runtime, supporting 36 systems including NES, SNES, GBA, N64, NDS, PS1, PSP, Sega Saturn, Arcade and DOS. Cores, BIOS files and ROMs are imported by the user and are NOT distributed with this image.</Overview>
   <Category>Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8080]</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/fansmall2008/Frontend-Killer/main/unraid/frontend-killer.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/fansmall2008/Frontend-Killer/main/unraid/icon.png</Icon>
   <Support>https://github.com/fansmall2008/Frontend-Killer/issues</Support>
   <ReadMe>https://raw.githubusercontent.com/fansmall2008/Frontend-Killer/main/README.md</ReadMe>
-  <Description>Frontend-Killer manages emulator frontend game lists from a single web UI: multi-format import/export (Pegasus, ES-DE, RetroBat, EmuELEC, Lakka, Skraper), ScreenScraper scraping of metadata and media, media file management, platform merge/migration, background task queue with resume, and Chinese/English/Japanese localization. Runs on an embedded H2 database; all state is kept under /data.</Description>
-  <Requires>A ScreenScraper account (free) for scraping, and the path to your ROM library mapped in for import and CRC/file-existence checks.</Requires>
-  <ExtraSearchTerms>game list emulator frontend pegasus es-de retrobat emuelec lakka screenscraper metadata scraper gamelist</ExtraSearchTerms>
+  <Description>Frontend-Killer manages emulator frontend game lists from a single web UI: multi-format import/export (Pegasus, ES-DE, RetroBat, EmuELEC, Lakka, Skraper), ScreenScraper scraping of metadata and media, media file management, platform merge/migration, background task queue with resume, and Chinese/English/Japanese localization. Since 2.0 it also includes a browser-based Game mode powered by EmulatorJS (36 systems, three-tier game/platform/system settings, run-form detection and environment pre-checks); users import their own cores, BIOS and ROMs. Runs on an embedded H2 database; all state is kept under /data.</Description>
+  <Requires>A ScreenScraper account (free) for scraping, and the path to your ROM library mapped in for import and CRC/file-existence checks. For browser Game mode, users must import their own emulator cores and BIOS files; none are bundled.</Requires>
+  <ExtraSearchTerms>game list emulator frontend pegasus es-de retrobat emuelec lakka screenscraper metadata scraper gamelist emulatorjs play in browser retroarch core bios nes snes gba n64 nds ps1 psp saturn arcade dos</ExtraSearchTerms>
   <License>MIT</License>
 
   <Config Name="Web UI Port" Target="8080" Default="8080" Mode="tcp" Description="Web interface port. Container listens on 8080." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
