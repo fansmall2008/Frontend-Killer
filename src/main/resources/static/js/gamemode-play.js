@@ -408,6 +408,110 @@
 
     var ZIP_WORKER_NAME_CALL = 'file:Pointer_stringify(e)';
 
+    // ==================== DOS 启动配置注入 ====================
+
+    // 游戏模式中 DOS 平台的 ROM 是普通游戏 ZIP（通常不含 .conf），而 EmulatorJS 的 dosbox_pure
+    // core.json 只声明支持 conf 扩展名：默认解压后选不到 conf 会把包内首个文件当作内容传给核心，
+    // 核心报「找不到可执行文件」（把原始 ZIP 直接交给核心则会在当前 wasm 构建中崩溃）。
+    // 这里在解压回调中收集文件列表，包内没有 .conf 时注入一个只含 [autoexec] 的临时 .conf：
+    // DOSBox Pure 会执行其中的 autoexec 行，脚本先用 mount c / 把虚拟文件系统根目录挂载为 C:，
+    // 再进入游戏目录执行挑选出的主程序（.exe/.com/.bat）。
+    var DOS_EXEC_EXT = { exe: true, com: true, bat: true };
+    var DOS_AUX_EXEC_RE = /(install|setup|set-up|uninstall|uninst|remove|config|configure|settings|setting|option|options|readme|dosbox|keyb|mouse|edit|debug|unpack|extract|unzip|patch|register|sound|sbbasic|cdrom|fdisk|format|backup)/i;
+    var DOS_PREFERRED_EXEC_RE = /^(play|start)\.(bat|exe|com)$/i;
+    var DOS_SECONDARY_EXEC_RE = /^(run|game|launch|go|main)\.(bat|exe|com)$/i;
+
+    function dosBytesToAscii(data, maxLen) {
+        if (!data || !data.length) return '';
+        var out = '';
+        var n = Math.min(data.length, maxLen || 4096);
+        for (var i = 0; i < n; i++) {
+            var c = data[i] & 0x7f;
+            out += (c >= 32 && c < 127) ? String.fromCharCode(c) : ' ';
+        }
+        return out;
+    }
+
+    function dosEscapeRegExp(s) {
+        return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function buildDosAutoexecConf(files) {
+        if (!Array.isArray(files) || !files.length) return null;
+        var execs = [];
+        for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            if (!f || !f.path) continue;
+            var path = String(f.path).replace(/\\/g, '/').replace(/^\/+/, '');
+            var segs = path.split('/');
+            var name = segs[segs.length - 1];
+            var dot = name.lastIndexOf('.');
+            if (dot <= 0) continue;
+            var ext = name.slice(dot + 1).toLowerCase();
+            if (!DOS_EXEC_EXT[ext]) continue;
+            var hidden = false;
+            for (var s = 0; s < segs.length - 1; s++) {
+                if (segs[s].charAt(0) === '.' || segs[s] === '__MACOSX') { hidden = true; break; }
+            }
+            if (hidden) continue;
+            var base = name.slice(0, dot);
+            execs.push({
+                dir: segs.slice(0, -1).join('/'),
+                name: name,
+                baseLower: base.toLowerCase(),
+                ext: ext,
+                size: f.size || 0,
+                aux: DOS_AUX_EXEC_RE.test(base),
+                batText: ext === 'bat' ? String(f.batText || '').toLowerCase() : ''
+            });
+        }
+        if (!execs.length) return null;
+        // 判断 .bat 是否是启动脚本：内容引用了包内其它可执行文件（如 PLAY.BAT 里调用 GAME.EXE）；
+        // 含 %1/%2 参数判断的脚本多为安装/菜单工具（如 DOOM2CD.BAT），直接降权。
+        var exeBase = {};
+        for (var a = 0; a < execs.length; a++) {
+            if (execs[a].ext !== 'bat' && execs[a].baseLower.length >= 2) exeBase[execs[a].baseLower] = true;
+        }
+        for (var b = 0; b < execs.length; b++) {
+            var e = execs[b];
+            if (e.ext !== 'bat') continue;
+            if (/%[1-9]/.test(e.batText)) { e.aux = true; continue; }
+            for (var bn in exeBase) {
+                if (bn === e.baseLower) continue;
+                // 短名（如 gs、z）必须带扩展名出现，避免误匹配普通英文单词
+                var pat = bn.length >= 3
+                    ? '(^|[^a-z0-9])' + dosEscapeRegExp(bn) + '([^a-z0-9]|$)'
+                    : '(^|[^a-z0-9])' + dosEscapeRegExp(bn) + '\\.(exe|com|bat)([^a-z0-9]|$)';
+                if (new RegExp(pat).test(e.batText)) { e.callsExec = true; break; }
+            }
+        }
+        function rank(e) {
+            var r = e.aux ? -2000 : 0;
+            if (DOS_PREFERRED_EXEC_RE.test(e.name)) r += 1000;
+            else if (DOS_SECONDARY_EXEC_RE.test(e.name)) r += 800;
+            if (e.callsExec) r += 600;
+            r -= (e.dir ? e.dir.split('/').length : 0) * 100;
+            return r;
+        }
+        execs.sort(function (a, b) {
+            var ra = rank(a), rb = rank(b);
+            if (ra !== rb) return rb - ra;
+            if (a.size !== b.size) return b.size - a.size;
+            return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+        });
+        var picked = execs[0];
+        // 核心加载 conf 时不会自动挂载目录（C: 不存在），需显式把虚拟文件系统根目录 / 挂载为 C:
+        var lines = ['[autoexec]', '@echo off', 'mount c /', 'c:', 'cd \\'];
+        if (picked.dir) {
+            var dirName = picked.dir.replace(/"/g, '');
+            lines.push(/\s/.test(dirName) ? 'cd "' + dirName + '"' : 'cd ' + dirName);
+        }
+        var execName = picked.name.replace(/"/g, '');
+        lines.push((picked.ext === 'bat' ? 'call ' : '') + (/\s/.test(execName) ? '"' + execName + '"' : execName));
+        var text = lines.join('\r\n') + '\r\n';
+        return { name: '__fk_dos_autoexec.conf', data: new TextEncoder().encode(text) };
+    }
+
     function patchCompressionClass(Original) {
         if (typeof Original !== 'function' || !Original.prototype || Original.prototype.__gmNamePatched) {
             return Original;
@@ -425,8 +529,40 @@
                 return fixed;
             }
             if (typeof fileCbFunc === 'function') {
+                var isDos = false;
+                try {
+                    isDos = !!(ejs && typeof ejs.getCore === 'function' && ejs.getCore() === 'dosbox_pure' && method === 'zip');
+                } catch (err) {
+                    isDos = false;
+                }
+                if (!isDos) {
+                    return origDecompressFile.call(this, method, data, updateMsg, function (file, fileData) {
+                        return fileCbFunc(fix(file), fileData);
+                    });
+                }
+                var dosFiles = [];
+                var hasConf = false;
                 return origDecompressFile.call(this, method, data, updateMsg, function (file, fileData) {
-                    return fileCbFunc(fix(file), fileData);
+                    var fixed = fix(file);
+                    if (typeof fixed === 'string' && !/\/$/.test(fixed)) {
+                        if (/\.conf$/i.test(fixed)) hasConf = true;
+                        var rec = { path: fixed, size: (fileData && fileData.length) ? fileData.length : 0 };
+                        if (/\.bat$/i.test(fixed)) rec.batText = dosBytesToAscii(fileData, 4096);
+                        dosFiles.push(rec);
+                    }
+                    return fileCbFunc(fixed, fileData);
+                }).then(function (res) {
+                    if (!hasConf) {
+                        var conf = buildDosAutoexecConf(dosFiles);
+                        if (conf) {
+                            try {
+                                fileCbFunc(conf.name, conf.data);
+                            } catch (err) {
+                                console.warn('gamemode-play: 注入 DOS 启动配置失败', err);
+                            }
+                        }
+                    }
+                    return res;
                 });
             }
             // 无回调场景（核心包 / BIOS 等）：原实现返回 { 文件名: true }，这里重建为 { 文件名: 数据 }

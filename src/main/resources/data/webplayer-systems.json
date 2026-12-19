@@ -23,7 +23,8 @@
     "NDS 的 BIOS 表同时包含 NDS（bios7.bin/bios9.bin/firmware.bin，EmulatorJS 文档标 Required）与 DSi（dsi_bios7.bin/dsi_bios9.bin/dsi_firmware.bin/dsi_nand.bin 与可选的 dsi_sd_card.bin）两个机型的文件，对应 melonDS 核心的 melonds_console_mode 选项（DS / DSi）。为避免 flat 必选校验在 DS 机型下要求同时安装 DSi BIOS，bios7/bios9/firmware 的 requirement 改记为 unspecified（desc 保留官方 Required 字样），改由 settings.biosGroups 的 profile 组（id=console，required=true）表达：NDS 机型三个 NDS 文件全部必需；DSi 机型四个 DSi 文件（dsi_bios7/9、dsi_firmware、dsi_nand，libretro melonDS 文档说明 DSi 模式必需这些文件，dsi_sd_card.bin 可选）全部必需。biosCoreOnly=melonds：desmume / desmume2015 核心不使用上述任何 BIOS，启动时跳过 BIOS 校验与注入。",
     "PS1 的 7 个官方 BIOS 为主机型号/区域差异的互替文件（官方文档无 required 条目），新增 settings.biosGroups（id=main、type=one、required=true、defaultFile=scph5501.bin、allowCustom=true、customExtensions=[\".bin\"]）表达「选择一个启动 BIOS」，并允许上传汉化专用/自备 .bin 文件：未命中官方条目时保留原文件名作为自定义候选出现在下拉框，启动时以 defaultFile 规范名 scph5501.bin 注入（pcsx_rearmed 可直接加载）。核心行为取证（EmulatorJS 4.2.3 核心包）：pcsx_rearmed 的 loadPSXBios() 依次查找 PSXONPSP660、scph101、scph5501、scph7001、scph1001，未命中时 find_any_bios() 扫描 system 目录内以 scph/ps 开头的 512KB 文件（scph5502 第一轮即接受，scph5500 因名称含 \"00.\" 在第二轮通用扫描才接受），都没有则回退 HLE；mednafen_psx_hw 按游戏区域读取 scph5500（JP）/scph5501（US）/scph5502（EU），不识别 scph101/scph7001/scph1001（override_bios 选项另读 ps1_rom.bin / psxonpsp660.bin）。开机画面：pcsx_rearmed 核心选项 pcsx_rearmed_show_bios_bootlogo 默认 disabled（Config.SlowBoot=0），LoadCdrom 直接快启跳过 BIOS 开机画面；机种新增 defaultOptions 将该选项设为 enabled（启动时作为基线合并进 options，平台附加选项可覆盖）以显示 PS 开机画面。本地 pcsx_rearmed 构建仅支持 disabled/enabled（不识别 enabled_no_pcsx；SlowBoot=1 时开机画面区域标识显示为 PCSX）；mednafen_psx_hw 默认不跳过 BIOS（beetle_psx_hw_skip_bios 默认 disabled）也会显示开机动画。EmulatorJS 4.2.3 getCoreSettings() 在无本地设置时返回空导致 defaultOptions 首次启动进不了核心 .opt 文件，已在 emulator.js / emulator.min.js 补齐默认选项输出。",
     "settings.coreOptions 为机种核心选项声明：key 为核心选项键（写入平台 options / EmulatorJS 附加选项并透传给核心），title/note 为设置页展示文案，defaultValue（须与核心默认值一致）与 choices[{value,label}] 对应核心选项可选值；设置页渲染为下拉框，选择值合并进平台附加选项 options。例：Sega Saturn 的 yabause_addon_cartridge（none / 1M_ram / 4M_ram，扩展 RAM 卡，部分游戏必需）。",
-    "顶层 coreOptionPresets 为按核心归类的可复用核心选项预设：每个预设声明 cores（适用核心列表）、group（设置页分组标题）与 options（核心选项声明数组）；机种 settings.coreOptions 数组中的字符串元素视为预设名，加载时展开为该预设 options 的副本（条目未自带 cores/group 时继承预设的 cores/group），对象元素保持原样（如 Sega Saturn 的内联选项）。核心选项条目新增 cores（适用核心列表，空表示该机种全部核心适用）与 group（分组标题）：设置页按当前选中的核心过滤显示核心选项并按 group 分组，切换核心时重新渲染；保存与校验仍覆盖机种声明的全部核心选项。全部取值与默认值均核对自 EmulatorJS 4.2.3 核心源码（libretro core options）；路径/动态型选项（opera_bios、vice_cartridge 等）与由 BIOS 分组管理的机型选项（melonds_console_mode）不在此重复声明。"
+    "顶层 coreOptionPresets 为按核心归类的可复用核心选项预设：每个预设声明 cores（适用核心列表）、group（设置页分组标题）与 options（核心选项声明数组）；机种 settings.coreOptions 数组中的字符串元素视为预设名，加载时展开为该预设 options 的副本（条目未自带 cores/group 时继承预设的 cores/group），对象元素保持原样（如 Sega Saturn 的内联选项）。核心选项条目新增 cores（适用核心列表，空表示该机种全部核心适用）与 group（分组标题）：设置页按当前选中的核心过滤显示核心选项并按 group 分组，切换核心时重新渲染；保存与校验仍覆盖机种声明的全部核心选项。全部取值与默认值均核对自 EmulatorJS 4.2.3 核心源码（libretro core options）；路径/动态型选项（opera_bios、vice_cartridge 等）与由 BIOS 分组管理的机型选项（melonds_console_mode）不在此重复声明。",
+    "2026-12-19 新增 5 个机种（ngp、pce、pcfx、ws、dos）：EmulatorJS 官方系统文档（emulatorjs.org/docs/systems 与 GitHub content/1.docs/8.systems）均无对应页面，条目依据 EmulatorJS v4.2.3 运行时 getCores()、对应核心包 core.json 与核心源码（beetle-ngp / beetle-pce / beetle-pcfx / beetle-wswan；dosbox_pure 无公开选项源码）整理，故省略 docFile（前端不显示官方文档链接）并以 docNote 备注来源。pce 合并 PC Engine HuCard 与 CD-ROM²/PC Engine CD 为同一机种（同一 mednafen_pce 核心），其 6 张系统卡（syscard1/2/3、syscard2u/3u、gexpress 的 .pce）登记为扁平 BIOS 表：syscard3.pce 标记 conditional（仅 CD 游戏需要，HuCard 无需 BIOS，避免拦截 HuCard 启动），其余标记 optional；核心按选项 pce_cdbios（默认 System Card 3，对应 syscard3.pce）读取对应文件，Games Express 光盘由核心 DetectGECD() 自动识别为 gexpress.pce。pcfx 的 pcfx.rom（1 MB）为全部游戏必需（required，缺失拦截启动）；ngp、ws、dos 核心不需要 BIOS。dosbox_pure 为多线程核心（core.json requireThreads=true），依赖播放页已有的 COOP/COEP 跨源隔离与 SharedArrayBuffer；mednafen_ngp / mednafen_pce / mednafen_pcfx / mednafen_wswan / dosbox_pure 的 CDN 核心文件名均落在既有多变体命名规则内（dosbox_pure 带 -thread 后缀）。"
   ],
   "coreOptionPresets": {
     "fbneo": {
@@ -2830,6 +2831,186 @@
         ]
       },
       "fkSystemIds": [11]
+    },
+    {
+      "key": "ngp",
+      "name": "Neo Geo Pocket / Neo Geo Pocket Color",
+      "cores": ["mednafen_ngp"],
+      "defaultCore": "mednafen_ngp",
+      "docNote": "EmulatorJS 官方系统文档暂无该机种页面（2026-12-15 快照）；核心、扩展名（ngp/ngc）与选项依据 EmulatorJS v4.2.3 运行时 getCores()、mednafen_ngp 核心包（core.json）与核心源码（EmulatorJS/beetle-ngp-libretro）整理。核心不需要任何 BIOS 文件。",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "ngp_language",
+            "title": "游戏语言（需重启）",
+            "defaultValue": "english",
+            "note": "部分游戏内置多语言文本（core option ngp_language）：english 英文（默认）；japanese 日文。改动后需重新开始游戏生效。",
+            "choices": [
+              { "value": "english", "label": "English（英文，默认）" },
+              { "value": "japanese", "label": "日本語（日文）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [25, 82]
+    },
+    {
+      "key": "pce",
+      "name": "PC Engine / TurboGrafx-16",
+      "cores": ["mednafen_pce"],
+      "defaultCore": "mednafen_pce",
+      "docNote": "EmulatorJS 官方系统文档暂无该机种页面（2026-12-15 快照）；核心、扩展名（pce/cue/ccd/iso/img/bin/chd）与选项依据 EmulatorJS v4.2.3 运行时 getCores()、mednafen_pce 核心包（core.json）与核心源码（EmulatorJS/beetle-pce-libretro）整理。pce 合并 PC Engine HuCard（.pce）与 CD-ROM²/PC Engine CD（.cue/.ccd/.iso/.img/.bin/.chd）为同一机种：HuCard 游戏无需 BIOS；CD 游戏由核心按 pce_cdbios 选项读取 data/bios/pce/ 下对应系统卡。",
+      "bios": [
+        {
+          "file": "syscard3.pce",
+          "desc": "Super CD-ROM2 System Card V3.0 (Japan) - Required for CD games",
+          "md5": "38179df8f4ac870017db21ebcbf53114",
+          "requirement": "conditional",
+          "note": "仅 PC Engine CD-ROM 游戏需要（HuCard 游戏无需任何 BIOS）；核心选项 pce_cdbios 默认 System Card 3，对应此文件；部分汉化 CD 游戏使用同名改版 BIOS 直接替换即可（软 MD5 不拦截）。"
+        },
+        {
+          "file": "syscard2.pce",
+          "desc": "CD-ROM System Card V2.0 (Japan) - Optional",
+          "md5": "3cdd6614a918616bfc41c862e889dd79",
+          "requirement": "optional",
+          "note": "对应核心选项 pce_cdbios = System Card 2；多数 CD 游戏用 System Card 3 即可，个别旧游戏需要时切换。"
+        },
+        {
+          "file": "syscard1.pce",
+          "desc": "CD-ROM System Card V1.0 (Japan) - Optional",
+          "md5": "2b7ccb3d86baa18f6402c176f3065082",
+          "requirement": "optional",
+          "note": "对应核心选项 pce_cdbios = System Card 1。"
+        },
+        {
+          "file": "syscard3u.pce",
+          "desc": "TurboGrafx-CD System Card V3.0 (US) - Optional",
+          "md5": "0754f903b52e3b3342202bdafb13efa5",
+          "requirement": "optional",
+          "note": "对应核心选项 pce_cdbios = System Card 3 US。"
+        },
+        {
+          "file": "syscard2u.pce",
+          "desc": "TurboGrafx-CD System Card V2.0 (US) - Optional",
+          "md5": "94279f315e8b52904f65ab3108542afe",
+          "requirement": "optional",
+          "note": "对应核心选项 pce_cdbios = System Card 2 US。"
+        },
+        {
+          "file": "gexpress.pce",
+          "desc": "Games Express CD Card - Optional",
+          "md5": "6d2cb14fc3e1f65ceb135633d1694122",
+          "requirement": "optional",
+          "note": "若干非授权 Games Express 游戏需要；核心 DetectGECD() 可自动识别 Games Express 光盘并改用 gexpress.pce，也可手动将 pce_cdbios 切为 Games Express。"
+        }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "pce_cdbios",
+            "title": "CD 系统卡（System Card，需重启）",
+            "defaultValue": "System Card 3",
+            "note": "选择 CD 游戏使用的系统卡（core option pce_cdbios，改动后需重新开始游戏）：System Card 3 对应 syscard3.pce（默认，多数 CD 游戏可用）；System Card 2 / System Card 1 对应 syscard2.pce / syscard1.pce；System Card 3 US / System Card 2 US 对应 syscard3u.pce / syscard2u.pce；Games Express 对应 gexpress.pce。放入 Games Express 光盘时核心 DetectGECD() 会自动识别并切换。HuCard 游戏不使用 BIOS。",
+            "choices": [
+              { "value": "System Card 3", "label": "System Card 3（日版 3.0，默认）" },
+              { "value": "System Card 2", "label": "System Card 2（日版 2.0）" },
+              { "value": "System Card 1", "label": "System Card 1（日版 1.0）" },
+              { "value": "System Card 3 US", "label": "System Card 3 US（美版 3.0）" },
+              { "value": "System Card 2 US", "label": "System Card 2 US（美版 2.0）" },
+              { "value": "Games Express", "label": "Games Express" }
+            ]
+          },
+          {
+            "key": "pce_arcadecard",
+            "title": "Arcade Card 扩展（需重启）",
+            "defaultValue": "enabled",
+            "note": "为支持 Arcade Card 增强的 Super CD-ROM² 游戏提供扩展内存（core option pce_arcadecard）：默认开启（enabled）；个别旧游戏出现兼容问题时再关闭。改动后需重新开始游戏。",
+            "choices": [
+              { "value": "enabled", "label": "开启（默认）" },
+              { "value": "disabled", "label": "关闭" }
+            ]
+          },
+          {
+            "key": "pce_cdspeed",
+            "title": "CD 读取速度",
+            "defaultValue": "1",
+            "note": "选择 CD-ROM 读取倍速（core option pce_cdspeed）：数值越高读盘越快（1/2/4/8），但可能造成个别游戏异常；默认 1。",
+            "choices": [
+              { "value": "1", "label": "1x（默认）" },
+              { "value": "2", "label": "2x" },
+              { "value": "4", "label": "4x" },
+              { "value": "8", "label": "8x（最快）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [31, 50, 105, 114]
+    },
+    {
+      "key": "pcfx",
+      "name": "PC-FX",
+      "cores": ["mednafen_pcfx"],
+      "defaultCore": "mednafen_pcfx",
+      "docNote": "EmulatorJS 官方系统文档暂无该机种页面（2026-12-15 快照）；核心、扩展名（cue/ccd/toc/chd）与选项依据 EmulatorJS v4.2.3 运行时 getCores()、mednafen_pcfx 核心包（core.json）与核心源码（EmulatorJS/beetle-pcfx-libretro）整理。mednafen_pcfx 固定读取 pcfx.rom（1 MB），全部 PC-FX 游戏都需要该 BIOS。",
+      "bios": [
+        {
+          "file": "pcfx.rom",
+          "desc": "PC-FX BIOS (v1.0) - Required",
+          "md5": "08e36edbea28a017f79f8d4f7ff9b6d7",
+          "requirement": "required",
+          "note": "所有 PC-FX 游戏必需（mednafen_pcfx 核心固定读取 pcfx.rom）；缺失时启动会被拦截并提示安装 BIOS。"
+        }
+      ],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "pcfx_cdimagecache",
+            "title": "CD 镜像缓存（需重启）",
+            "defaultValue": "disabled",
+            "note": "启动时把整张 CD 镜像载入内存（core option pcfx_cdimagecache），可减少运行中读盘卡顿，但会延长启动时间并占用更多内存；默认关闭（disabled）。改动后需重新开始游戏。",
+            "choices": [
+              { "value": "disabled", "label": "关闭（默认）" },
+              { "value": "enabled", "label": "开启" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [72]
+    },
+    {
+      "key": "ws",
+      "name": "WonderSwan / WonderSwan Color",
+      "cores": ["mednafen_wswan"],
+      "defaultCore": "mednafen_wswan",
+      "docNote": "EmulatorJS 官方系统文档暂无该机种页面（2026-12-15 快照）；核心、扩展名（ws/wsc/pc2）与选项依据 EmulatorJS v4.2.3 运行时 getCores()、mednafen_wswan 核心包（core.json）与核心源码（EmulatorJS/beetle-wswan-libretro）整理。核心不需要任何 BIOS 文件。",
+      "bios": [],
+      "settings": {
+        "coreOptions": [
+          {
+            "key": "wswan_rotate_display",
+            "title": "屏幕方向",
+            "defaultValue": "manual",
+            "note": "旋转屏幕以适配横屏显示器上的纵版游戏（core option wswan_rotate_display）：manual 通过控制器手动旋转（默认按键 SELECT）；landscape 横屏不旋转；portrait 竖屏旋转 90 度。",
+            "choices": [
+              { "value": "manual", "label": "手动旋转（默认，按键 SELECT）" },
+              { "value": "landscape", "label": "横屏（不旋转）" },
+              { "value": "portrait", "label": "竖屏（旋转 90°）" }
+            ]
+          }
+        ]
+      },
+      "fkSystemIds": [45, 46, 237]
+    },
+    {
+      "key": "dos",
+      "name": "DOS",
+      "cores": ["dosbox_pure"],
+      "defaultCore": "dosbox_pure",
+      "docNote": "EmulatorJS 官方系统文档暂无该机种页面（2026-12-15 快照）；核心与加载方式依据 EmulatorJS v4.2.3 运行时 getCores() 与 dosbox_pure 核心包（core.json：extensions 为 conf、options.requireThreads=true、supportsMouse/useKeyboard=true）整理。核心为多线程构建（文件名带 -thread 后缀），需要浏览器支持 SharedArrayBuffer。播放页会在解压后注入临时启动配置 `__fk_dos_autoexec.conf` 并自动执行挑选出的主程序（详见 docs/webplayer-cores-bios-inventory.md）。",
+      "defaultCoreNote": "dosbox_pure 为多线程核心：需在支持 SharedArrayBuffer 的浏览器中由游戏模式播放页（已启用 COOP/COEP 跨源隔离）运行；DOS 游戏 ZIP 解压后由播放页自动生成临时启动配置（`__fk_dos_autoexec.conf`：`mount c /` 挂载目录并执行挑选出的主程序），无需手动准备 .conf。",
+      "bios": [],
+      "fkSystemIds": [135]
     }
   ]
 }

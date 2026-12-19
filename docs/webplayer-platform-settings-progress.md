@@ -701,3 +701,5 @@
   - 测试 ROM 已就位（2026-12-18，已导入并实机验证）：Virtual Boy 平台 `294`（`Z:\emu\out\Virtual Boy` 现有 40 个 `.vb`，`beetle_vb`）；Jaguar 平台 `295`（`Z:\emu\out\Jaguar\padtest.j64`，Apache-2.0，`virtualjaguar` + 附加选项 `{"virtualjaguar_bios":"enabled"}`）；ColecoVision 平台 `296`（`Z:\emu\out\ColecoVision` 9 个 homebrew `.rom`，`gearcoleco`）。
   - 另：NDS 已完成，但 DSi 机型需自备 `dsi_*` BIOS 后再验证；PS2 / PCE-CD 等未列入当前 31 个机种目录。
 - 核心选项（coreOptions）覆盖：31 个机种中 28 个已配置（顶层 17 个 `coreOptionPresets` + 各机种 `settings.coreOptions`，多核心按 `cores` 过滤、按 `group` 分组），详见通用能力 §10；`atari2600` 无可加、`3ds` 无核心可核对。
+
+> 注（2026-12-19）：上文「31 个机种」为 2026-12-18 时的历史快照。当日按 EmulatorJS 运行时核心补充新增 `ngp` / `pce` / `pcfx` / `ws` / `dos` 5 个机种后，目录共 **36 个机种**（33 个带 `coreOptions`：新增 4 个机种为内联核心选项，`dos` 的 dosbox_pure 无公开选项未配置）；其中 `pce` 合并 PC Engine HuCard 与 PC/CD-ROM²（`pce` / `pcfx` 等不再属于「未列入」机种，PS2 仍未列入）。
