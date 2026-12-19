@@ -35,7 +35,7 @@ if not exist "%DATA_DIR%\database" mkdir "%DATA_DIR%\database"
 
 rem 拷贝jar文件
 echo 拷贝jar文件...
-copy "%TARGET_DIR%\webGamelistOper-2.0.1.jar" "%DISTRIBUTION_DIR%\webGamelistOper-2.0.1.jar" /Y
+copy "%TARGET_DIR%\webGamelistOper-2.0.2.jar" "%DISTRIBUTION_DIR%\webGamelistOper-2.0.2.jar" /Y
 
 rem 拷贝data主题（不拷贝本地数据库，发行包 data/database 必须保持为空）
 echo 拷贝data目录内容...

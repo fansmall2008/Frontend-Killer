@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-19
+
 ### Added
 - **新增 5 个游戏模式机种（目录共 36 机种）**：`src/main/resources/data/webplayer-systems.json` 追加 `ngp`（Neo Geo Pocket / Neo Geo Pocket Color）、`pce`（PC Engine / TurboGrafx-16，合并 HuCard 与 PC/CD-ROM²）、`pcfx`（PC-FX）、`ws`（WonderSwan / WonderSwan Color）、`dos`（DOS）5 个机种，依据 EmulatorJS 4.2.3 运行时核心（`mednafen_ngp` / `mednafen_pce` / `mednafen_pcfx` / `mednafen_wswan` / `dosbox_pure`）与各核心包 `core.json` / 源码整理；官方系统文档暂无对应页面，故省略 `docFile`（前端不显示文档链接）、以 `docNote` 备注来源。刮削映射：`ngp`→[25, 82]、`pce`→[31, 50, 105, 114]（TurboGrafx-16 / CoreGrafX / SuperGrafx / PC Engine-CD）、`pcfx`→[72]、`ws`→[45, 46, 237]（WonderSwan / WonderSwan Color / Pocket Challenge V2）、`dos`→[135]（MS-Dos）。
 - **新机种核心选项**：`ngp`（`ngp_language`）、`pce`（`pce_cdbios` 6 张 System Card / `pce_arcadecard` / `pce_cdspeed`）、`pcfx`（`pcfx_cdimagecache`）、`ws`（`wswan_rotate_display`）内联 `settings.coreOptions`；`dosbox_pure` 无公开选项来源故未配置。`dosbox_pure` 为多线程核心，依赖播放页已有的 COOP/COEP 跨源隔离与 SharedArrayBuffer，DOS 游戏解压后由播放页注入临时启动配置 `.conf` 自动启动主程序（见下方 Fixed）。

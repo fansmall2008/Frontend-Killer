@@ -6,6 +6,20 @@
 
 <p align="center">A one-stop, web-based ROM curation &amp; play tool for retro game frontends — import, manage, scrape and export game metadata across multiple frontend formats, and play your games directly in the browser with Game Mode.</p>
 
+## What's New in 2.0.2
+
+### 🕹️ Game Mode — 5 new systems (catalog now 36)
+
+- **New systems**: Neo Geo Pocket / Neo Geo Pocket Color, PC Engine / TurboGrafx-16 (HuCard + PC/CD-ROM²), PC-FX, WonderSwan / WonderSwan Color, and DOS, via EmulatorJS 4.2.3 cores (`mednafen_ngp` / `mednafen_pce` / `mednafen_pcfx` / `mednafen_wswan` / `dosbox_pure`); PC Engine registers 6 System Card BIOS files (SysCard3 required only for CD games), PC-FX needs `pcfx.rom`, the rest need no BIOS
+
+### 🐛 Fixes
+
+- **DOS "executable not found"**: for DOS ZIPs without a `.conf`, the play page now injects a temporary `__fk_dos_autoexec.conf` that mounts the virtual filesystem as `C:`, enters the game directory and launches the main program (auto-picked by candidate scoring, skipping install/setup/readme helpers), so `dosbox_pure` boots straight into the game; ZIPs that already ship a `.conf` keep their original behavior
+
+### 🔒 fnOS packaging
+
+- **App-center security remediation**: the fnOS fpk now defaults to IPv4-only bind (no public IPv6 listener), reuses Docker's built-in bridge network (no extra custom network / subnet), and adds a "Network & Security" install-wizard step with an optional bind-address field
+
 ## What's New in 2.0.0
 
 > **Game Mode is here** — browse your library and run games directly in the browser. Frontend-Killer bundles the EmulatorJS 4.2.3 runtime but **ships no emulator cores or BIOS files**; players provide their own, and FK recognizes and imports them for you.
@@ -318,7 +332,7 @@ Run: `docker compose up -d`
 #### Option 3: JAR File
 Requires Java 17+.
 ```bash
-java -jar webGamelistOper-2.0.1.jar
+java -jar webGamelistOper-2.0.2.jar
 ```
 
 #### Option 4: Windows EXE (No Java Required)
@@ -433,7 +447,7 @@ services:
 #### 方式三：JAR 包运行
 需要 Java 17+。
 ```bash
-java -jar webGamelistOper-2.0.1.jar
+java -jar webGamelistOper-2.0.2.jar
 ```
 
 #### 方式四：Windows EXE（无需 Java）
@@ -548,7 +562,7 @@ services:
 #### オプション3：JARファイル
 Java 17+ が必要です。
 ```bash
-java -jar webGamelistOper-2.0.1.jar
+java -jar webGamelistOper-2.0.2.jar
 ```
 
 #### オプション4：Windows EXE（Java不要）
@@ -756,4 +770,4 @@ Without your effort and support, this idea would never have existed, let alone c
 
 ---
 
-**Version**: 2.0.1
+**Version**: 2.0.2
