@@ -3,7 +3,7 @@
 # Docker start/stop is managed by the App Center via compose; we only report status.
 # Status is a TCP probe on the service port so it needs neither root nor docker perms.
 
-PORT=4448
+PORT="${TRIM_SERVICE_PORT:-4448}"
 
 case $1 in
 start)

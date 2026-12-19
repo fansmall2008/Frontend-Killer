@@ -3,8 +3,9 @@ services:
     image: fansmall/frontendkiller:latest
     container_name: frontend-killer
     restart: unless-stopped
+    network_mode: bridge
     ports:
-      - "4448:8080"
+      - "${fk_bind_ip:-0.0.0.0}:${TRIM_SERVICE_PORT:-4448}:8080"
     volumes:
       - ${fk_data_path:-/vol1/frontend-killer/data}:/data
       - ${fk_roms_path:-/vol1/frontend-killer/roms}:/data/roms

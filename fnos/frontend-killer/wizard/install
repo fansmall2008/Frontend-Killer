@@ -84,5 +84,23 @@
                 ]
             }
         ]
+    },
+    {
+        "stepTitle": "网络与安全",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<b>监听地址</b>：默认 <code>0.0.0.0</code> 仅监听 IPv4 局域网，<b>不暴露公网 IPv6</b>（推荐）。<br/>如确需通过 IPv6 访问本应用，可将下方「监听地址」改为 <code>::</code>；此时服务会在公网 IPv6 地址上监听 4448 端口，<b>可能被互联网直接访问，存在安全风险</b>，请确保已配置防火墙或仅在可信网络中使用。<br/><br/><b>Docker 网络</b>：本应用复用 Docker 内置 bridge 网络（network_mode: bridge），不创建自定义 Docker 网络，不额外占用网段。"
+            },
+            {
+                "type": "text",
+                "field": "fk_bind_ip",
+                "label": "监听地址（可选）",
+                "initValue": "0.0.0.0",
+                "rules": [
+                    { "pattern": "^(0\\.0\\.0\\.0|::)$", "message": "仅支持 0.0.0.0（仅 IPv4 局域网）或 ::（IPv4+IPv6，含公网 IPv6）" }
+                ]
+            }
+        ]
     }
 ]
