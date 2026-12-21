@@ -14,4 +14,4 @@ desktop_applaunchname = frontend-killer.main
 service_port          = 4448
 os_min_version        = 1.2.0
 ctl_stop              = true
-changelog             = 2.0.3：新增全站访问鉴权（所有页面与业务接口均需登录访问，首次启动自动生成访问口令 data/config/access.properties，本机 localhost 免登录）；主页新增「仅限内网使用」警告；2.0.2：游戏模式机种目录扩充至 36 个（新增 Neo Geo Pocket、PC Engine / TurboGrafx-16、PC-FX、WonderSwan、DOS），修复 DOS 机种运行游戏提示「找不到可执行文件」，新增「强制运行」按钮，按应用中心审核要求整改网络配置（默认仅监听 IPv4、复用 Docker 内置 bridge、安装向导可选监听地址）。
+changelog             = 2.0.3：新增全站访问鉴权（所有页面与业务接口均需登录访问，首次启动自动生成访问口令 data/config/access.properties，本机 localhost 免登录）；主页新增「仅限内网使用」警告；大屏幕模式（v2.1）已可使用（开发测试阶段，主要面向 Steam Deck、Windows 掌机、DIY 设备，电视/盒子大概率无法使用）；2.0.2：游戏模式机种目录扩充至 36 个（新增 Neo Geo Pocket、PC Engine / TurboGrafx-16、PC-FX、WonderSwan、DOS），修复 DOS 机种运行游戏提示「找不到可执行文件」，新增「强制运行」按钮，按应用中心审核要求整改网络配置（默认仅监听 IPv4、复用 Docker 内置 bridge、安装向导可选监听地址）。

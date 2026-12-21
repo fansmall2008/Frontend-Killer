@@ -8,6 +8,10 @@
 
 ## What's New in 2.0.3
 
+### 📺 Big Screen Mode (v2.1) — now usable
+
+- **Big Screen Mode is now usable** and in the development / testing stage; it mainly targets **Steam Deck, Windows handhelds and DIY devices** — **TVs / TV boxes will most likely NOT work**, please note
+
 ### 🔒 Access authentication (fnOS review remediation)
 
 - **Full-site access control**: a global auth filter now guards every page and API — anonymous visitors are redirected to a login page (pages) or receive 401 (APIs), covering static assets, media files, ROM streams and the H2 console; login issues an HttpOnly + SameSite cookie with a 30-day sliding session
