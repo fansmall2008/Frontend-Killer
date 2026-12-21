@@ -8,6 +8,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import com.gamelist.auth.AuthService;
 import com.gamelist.service.InstanceInfoService;
 
 /**
@@ -20,9 +21,11 @@ public class InstanceBannerLogger {
     private static final Logger logger = LoggerFactory.getLogger(InstanceBannerLogger.class);
 
     private final InstanceInfoService instanceInfoService;
+    private final AuthService authService;
 
-    public InstanceBannerLogger(InstanceInfoService instanceInfoService) {
+    public InstanceBannerLogger(InstanceInfoService instanceInfoService, AuthService authService) {
         this.instanceInfoService = instanceInfoService;
+        this.authService = authService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -51,6 +54,11 @@ public class InstanceBannerLogger {
           .append(' ').append(os.get("arch")).append(" / Java ").append(java.get("version")).append('\n');
         sb.append("  数据目录 : ").append(paths.get("data")).append('\n');
         sb.append("  访问地址 : http://localhost:").append(info.get("port")).append('\n');
+        sb.append("  访问鉴权 : 已启用（口令文件 ")
+          .append(authService.getConfigFilePath())
+          .append("；本机 localhost 免登录")
+          .append(authService.isLocalhostBypass() ? "，局域网访问需登录" : "，所有来源均需登录")
+          .append("）\n");
         if (instanceInfoService.isDocker()) {
             sb.append("  Docker   : /data 为持久化目录，升级或重建容器时请保留该卷\n");
         }

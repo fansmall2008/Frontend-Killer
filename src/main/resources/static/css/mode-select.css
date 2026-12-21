@@ -101,6 +101,45 @@
     letter-spacing: 1px;
 }
 
+/* ---- 内网使用警告横幅 ---- */
+.mode-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    max-width: 720px;
+    margin: -16px auto 32px;
+    padding: 14px 16px;
+    border: 1px solid rgba(245, 158, 11, .45);
+    border-radius: 12px;
+    background: rgba(245, 158, 11, .08);
+    box-sizing: border-box;
+}
+
+.mode-warning-icon {
+    font-size: 18px;
+    line-height: 1.5;
+    flex-shrink: 0;
+}
+
+.mode-warning-body {
+    min-width: 0;
+}
+
+.mode-warning-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.mode-warning-text {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
 @keyframes modeShine {
     to { background-position: 200% center; }
 }

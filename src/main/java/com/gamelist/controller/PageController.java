@@ -24,6 +24,15 @@ public class PageController {
     }
 
     /**
+     * 登录页：访问鉴权入口（AuthFilter 将未认证请求重定向至此）
+     */
+    @GetMapping("/login")
+    public String login(Model model) {
+        model.addAttribute("pageTitle", "LOGIN");
+        return "login";
+    }
+
+    /**
      * 整理模式：首页仪表盘（原根路径首页）
      */
     @GetMapping("/curator")
@@ -49,6 +58,16 @@ public class PageController {
         model.addAttribute("pageTitle", "GAMEMODE_PLAY");
         model.addAttribute("gameId", gameId);
         return "gamemode-play";
+    }
+
+    /**
+     * 大屏幕模式：面向掌机 / DIY 街机 / 瘦客户端的全屏手柄导航界面
+     * 复用游戏模式后端与播放页；?auto=1 用于 kiosk 直达并尝试自动全屏
+     */
+    @GetMapping("/bigscreen")
+    public String bigScreen(Model model) {
+        model.addAttribute("pageTitle", "BIGSCREEN");
+        return "bigscreen";
     }
 
     /**

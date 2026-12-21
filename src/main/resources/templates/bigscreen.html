@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend-Killer · Big Screen</title>
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
+    <link rel="stylesheet" th:href="@{/css/bigscreen.css}">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    <script th:src="@{/js/i18n.js}"></script>
+</head>
+<body class="bs-page">
+
+    <!-- ====== 开场引导页：向导精灵 + Logo 动画 + 点击进入（借首次手势触发全屏/解锁音频） ====== -->
+    <div class="bs-splash" id="bsSplash">
+        <div class="bs-splash-inner">
+            <img class="bs-splash-sprite" id="bsSplashSprite" src="/guide-sprites/idle.png" alt="">
+            <div class="bs-splash-brand">FRONTEND KILLER</div>
+            <div class="bs-splash-tagline" data-i18n="bs_splash_tagline">你的复古游戏大厅</div>
+            <button type="button" class="bs-splash-start" data-focusable data-action="splash-enter">
+                <span class="bs-splash-start-text" data-i18n="bs_splash_press_start">点击进入</span>
+            </button>
+            <div class="bs-splash-hint" data-i18n="bs_splash_hint">点击 · 按任意键 · 手柄 A</div>
+        </div>
+    </div>
+
+    <!-- 全屏降级提示条（kiosk / iframe 场景自动全屏失败时出现） -->
+    <div class="bs-tip-bar" id="bsTipBar" hidden></div>
+
+    <!-- ====== 顶栏：库 / 设置 / 手柄状态 ====== -->
+    <header class="bs-topbar">
+        <div class="bs-topbar-left">
+            <span class="bs-logo">📺</span>
+            <span class="bs-brand" data-i18n="bs_title">大屏幕模式</span>
+        </div>
+        <nav class="bs-topbar-nav">
+            <button type="button" class="bs-nav-btn" data-focusable data-action="nav-library" data-nav="platforms"
+                    data-i18n="bs_nav_library">游戏库</button>
+            <button type="button" class="bs-nav-btn" data-focusable data-action="nav-settings" data-nav="settings"
+                    data-i18n="bs_nav_settings">设置</button>
+        </nav>
+        <div class="bs-topbar-right">
+            <span class="bs-gamepad-status" id="bsGamepadStatus">🎮</span>
+        </div>
+    </header>
+
+    <!-- ====== 主内容区 ====== -->
+    <main class="bs-content">
+
+        <!-- 平台轮播视图 -->
+        <section class="bs-view bs-view-platforms" id="bsPlatformsView">
+            <h1 class="bs-view-title" id="bsPlatformsTitle" data-i18n="bs_library">游戏库</h1>
+            <p class="bs-view-hint" data-i18n="bs_select_platform_hint">选择一个平台开始游玩</p>
+            <div class="bs-platform-rail" id="bsPlatformRail"></div>
+            <div class="bs-empty-hint" id="bsPlatformsEmpty" hidden>
+                <span data-i18n="bs_no_platforms">尚未启用任何平台。</span>
+                <a class="bs-inline-link" href="/gamemode#/platforms" data-i18n="bs_go_enable">前往游戏模式启用平台</a>
+            </div>
+        </section>
+
+        <!-- 游戏网格 + 详情视图 -->
+        <section class="bs-view bs-view-games" id="bsGamesView" hidden>
+            <div class="bs-games-main">
+                <header class="bs-games-head">
+                    <h1 class="bs-view-title" id="bsGamesTitle"></h1>
+                    <span class="bs-games-subtitle" id="bsGamesSubtitle"></span>
+                </header>
+                <div class="bs-game-grid" id="bsGameGrid"></div>
+                <div class="bs-pager" id="bsGamesPager"></div>
+            </div>
+            <aside class="bs-detail" id="bsDetail" hidden></aside>
+        </section>
+
+        <!-- 极简设置视图 -->
+        <section class="bs-view bs-view-settings" id="bsSettingsView" hidden>
+            <h1 class="bs-view-title" data-i18n="bs_nav_settings">设置</h1>
+            <div class="bs-settings-body" id="bsSettingsBody"></div>
+        </section>
+
+    </main>
+
+    <!-- ====== 退出确认覆盖层 ====== -->
+    <div class="bs-overlay" id="bsExitConfirm" hidden>
+        <div class="bs-overlay-card">
+            <div class="bs-overlay-title" data-i18n="bs_exit_confirm_title">退出大屏模式？</div>
+            <div class="bs-overlay-actions">
+                <button type="button" class="bs-btn" data-focusable data-action="exit-confirm-no"
+                        data-i18n="bs_cancel">取消</button>
+                <button type="button" class="bs-btn bs-btn-danger" data-focusable data-action="exit-confirm-yes"
+                        data-i18n="bs_exit">退出</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="bs-toast" id="bsToast" hidden></div>
+
+    <script th:src="@{/js/sound-engine.js}"></script>
+    <script th:src="@{/js/theme-manager.js}"></script>
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <script th:src="@{/js/bigscreen-nav.js}"></script>
+    <script th:src="@{/js/bigscreen-gamepad.js}"></script>
+    <script th:src="@{/js/bigscreen.js}"></script>
+</body>
+</html>

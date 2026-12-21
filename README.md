@@ -6,6 +6,15 @@
 
 <p align="center">A one-stop, web-based ROM curation &amp; play tool for retro game frontends — import, manage, scrape and export game metadata across multiple frontend formats, and play your games directly in the browser with Game Mode.</p>
 
+## What's New in 2.0.3
+
+### 🔒 Access authentication (fnOS review remediation)
+
+- **Full-site access control**: a global auth filter now guards every page and API — anonymous visitors are redirected to a login page (pages) or receive 401 (APIs), covering static assets, media files, ROM streams and the H2 console; login issues an HttpOnly + SameSite cookie with a 30-day sliding session
+- **Password bootstrap**: first launch auto-generates a 12-char random password stored in `data/config/access.properties` (delete the file to reset, or preset via the `FK_ACCESS_PASSWORD` env)
+- **Localhost bypass**: requests from the machine itself skip login by default (`app.auth.localhost-bypass=true`), keeping jar/exe local use friction-free and working with the fnOS unified gateway; every other source must log in
+- **Homepage warning banner**: the mode-select home page now carries a "LAN-only software" notice urging users not to expose the service to the public internet
+
 ## What's New in 2.0.2
 
 ### 🕹️ Game Mode — 5 new systems (catalog now 36)
@@ -332,7 +341,7 @@ Run: `docker compose up -d`
 #### Option 3: JAR File
 Requires Java 17+.
 ```bash
-java -jar webGamelistOper-2.0.2.jar
+java -jar webGamelistOper-2.0.3.jar
 ```
 
 #### Option 4: Windows EXE (No Java Required)
@@ -447,7 +456,7 @@ services:
 #### 方式三：JAR 包运行
 需要 Java 17+。
 ```bash
-java -jar webGamelistOper-2.0.2.jar
+java -jar webGamelistOper-2.0.3.jar
 ```
 
 #### 方式四：Windows EXE（无需 Java）
@@ -562,7 +571,7 @@ services:
 #### オプション3：JARファイル
 Java 17+ が必要です。
 ```bash
-java -jar webGamelistOper-2.0.2.jar
+java -jar webGamelistOper-2.0.3.jar
 ```
 
 #### オプション4：Windows EXE（Java不要）
@@ -770,4 +779,4 @@ Without your effort and support, this idea would never have existed, let alone c
 
 ---
 
-**Version**: 2.0.2
+**Version**: 2.0.3

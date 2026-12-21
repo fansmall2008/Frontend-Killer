@@ -7,7 +7,7 @@
         <div class="logo">FK</div>
         <div>
             <h1>FRONTEND<br>-KILLER</h1>
-            <span class="brand-sub">v1.3.0 · METADATA MGR</span>
+            <span class="brand-sub">v2.0.3 · METADATA MGR</span>
         </div>
     </div>
     <nav class="sidebar-nav">
@@ -100,6 +100,8 @@
     <!-- 音效引擎 & 主题管理器 -->
     <script th:src="@{/js/sound-engine.js}"></script>
     <script th:src="@{/js/theme-manager.js}"></script>
+    <!-- 鉴权守卫：API 401 统一跳登录页（AuthFilter 配套） -->
+    <script th:src="@{/js/auth-guard.js}"></script>
     <!-- 导引引擎（像素 RPG 风，自包含；无对应 guides/{page}.json 时自动静默） -->
     <script th:src="@{/js/guide-engine.js}"></script>
     <script>

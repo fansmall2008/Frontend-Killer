@@ -7,7 +7,7 @@ echo 正在启动WebGamelistOper...
 echo JVM参数: %JAVA_OPTS%
 
 echo 检查jar文件是否存在...
-if not exist "target\webGamelistOper-2.0.2.jar" (
+if not exist "target\webGamelistOper-2.0.3.jar" (
     echo 错误: 找不到jar文件，请先编译项目
     echo 执行: mvn clean package
     pause
@@ -34,6 +34,6 @@ if not "%PORT%"=="8080" (
 )
 echo 访问地址: http://localhost:%PORT%
 echo 启动应用...
-java %JAVA_OPTS% -jar target\webGamelistOper-2.0.2.jar --server.port=%PORT%
+java %JAVA_OPTS% -jar target\webGamelistOper-2.0.3.jar --server.port=%PORT%
 
 pause

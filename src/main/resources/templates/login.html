@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend-Killer · Login</title>
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
+    <link rel="stylesheet" th:href="@{/css/login.css}">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    <script th:src="@{/js/i18n.js}"></script>
+</head>
+<body class="login-page">
+    <main class="login-main">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="login-brand-logo">FK</div>
+                <div>
+                    <div class="login-brand-name">FRONTEND-KILLER</div>
+                    <div class="login-brand-sub">ACCESS GATE</div>
+                </div>
+            </div>
+
+            <h1 class="login-title" data-i18n="auth_login_title">访问鉴权</h1>
+            <p class="login-sub" data-i18n="auth_login_sub">请输入访问口令以继续</p>
+
+            <form id="loginForm" autocomplete="off">
+                <input type="password" id="loginPassword" class="login-input"
+                       data-i18n-placeholder="auth_password_placeholder" placeholder="访问口令"
+                       autocomplete="current-password" required>
+                <button type="submit" class="login-btn" id="loginBtn" data-i18n="auth_login_btn">登录</button>
+                <div class="login-error" id="loginError" hidden data-i18n="auth_login_failed">口令不正确，请重试</div>
+            </form>
+
+            <p class="login-hint" data-i18n="auth_password_hint">
+                口令存放于 data/config/access.properties；删除该文件并重启应用可重置口令
+            </p>
+        </div>
+    </main>
+
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <script>
+        (function () {
+            // 回跳地址校验：只接受站内以 / 开头的相对路径，防开放重定向
+            function safeRedirect(raw) {
+                if (!raw) return '/';
+                try {
+                    var decoded = decodeURIComponent(raw);
+                    if (decoded.charAt(0) === '/' && decoded.indexOf('//') !== 0 && decoded.indexOf(':\\') < 0) {
+                        return decoded;
+                    }
+                } catch (e) { /* ignore */ }
+                return '/';
+            }
+
+            var form = document.getElementById('loginForm');
+            var input = document.getElementById('loginPassword');
+            var btn = document.getElementById('loginBtn');
+            var err = document.getElementById('loginError');
+
+            form.addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                var password = input.value;
+                if (!password) { input.focus(); return; }
+                btn.disabled = true;
+                fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: password })
+                }).then(function (res) {
+                    if (res.ok) {
+                        var params = new URLSearchParams(window.location.search);
+                        window.location.replace(safeRedirect(params.get('redirect')));
+                        return;
+                    }
+                    err.hidden = false;
+                    input.value = '';
+                    input.focus();
+                }).catch(function () {
+                    err.hidden = false;
+                }).finally(function () {
+                    btn.disabled = false;
+                });
+            });
+
+            input.focus();
+        })();
+    </script>
+</body>
+</html>

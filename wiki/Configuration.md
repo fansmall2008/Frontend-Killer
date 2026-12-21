@@ -45,6 +45,41 @@ spring.resources.static-locations=classpath:/static/,file:${app.data.path},file:
 | `SPRING_PROFILES_ACTIVE` | Active profile | default |
 | `SERVER_TOMCAT_BASEDIR` | Tomcat base directory | /data |
 | `JAVA_OPTS` | Java VM options | -Xmx2g -Xms512m |
+| `FK_ACCESS_PASSWORD` | Initial access password (used only on first startup when no password file exists) | auto-generated |
+| `APP_AUTH_LOCALHOST_BYPASS` | Allow localhost requests without login | true |
+
+## Access Authentication
+
+Since 2.0.3, all pages and business APIs require authentication when accessed
+from outside the machine (LAN / WAN). This protects your game metadata,
+import/export operations and ROM files on NAS deployments.
+
+### How it works
+
+- The access password is stored in `data/config/access.properties` (plain text,
+  visible and editable from your file manager). On first startup it is
+  auto-generated; alternatively it can be provided via `FK_ACCESS_PASSWORD`.
+- Logging in returns an `FK_AUTH` cookie (HttpOnly, SameSite=Lax) valid for
+  30 days; sessions are revoked on application restart.
+- Requests from `127.0.0.1` / `::1` (local machine) are exempt by default so
+  the JAR/EXE local experience is unchanged. Set `APP_AUTH_LOCALHOST_BYPASS=false`
+  to require login for every request.
+
+### Resetting the password
+
+Delete `data/config/access.properties` and restart the application: a new
+password is generated automatically (or taken from `FK_ACCESS_PASSWORD` if set).
+
+### API
+
+| Endpoint | Description |
+|----------|-------------|
+| `POST /api/auth/login` | Body `{"password": "..."}`; 200 + `FK_AUTH` cookie on success |
+| `POST /api/auth/logout` | Revokes the current session |
+| `GET /api/auth/status` | Returns `{authenticated, localhostBypass}` |
+
+Unauthenticated API calls receive `401`; unauthenticated page requests are
+redirected to `/login`.
 
 ## Rules Configuration
 

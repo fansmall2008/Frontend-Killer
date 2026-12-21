@@ -525,6 +525,15 @@
 
 翻译API配置存储在 `/data/rules/translation-config.json`，用于配置机器翻译服务。
 
+### 5.4 访问鉴权配置
+
+自 2.0.3 起，除本机（localhost）访问外，所有页面与业务接口均需登录访问，防止部署在 NAS 上时被局域网/公网匿名访问读取游戏数据或执行导入/导出操作。
+
+- **访问口令**：首次启动自动生成，保存在 `data/config/access.properties`（明文，可用文件管理器直接查看或修改）；也可在首次启动前通过环境变量 `FK_ACCESS_PASSWORD` 指定。
+- **登录方式**：从局域网/公网打开页面会自动跳转登录页，输入口令后签发 30 天有效的 `FK_AUTH` Cookie（重启应用后需重新登录）。
+- **本机免登录**：`127.0.0.1` / `::1` 的请求默认免登录，不影响本地使用体验；若希望所有来源都需登录，设置环境变量 `APP_AUTH_LOCALHOST_BYPASS=false`。
+- **重置口令**：删除 `data/config/access.properties` 后重启应用，会自动生成新口令（或采用 `FK_ACCESS_PASSWORD` 环境变量）。
+
 ## 6. 目录结构说明
 
 ### 6.1 Docker部署目录结构

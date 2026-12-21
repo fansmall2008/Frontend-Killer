@@ -34,6 +34,15 @@
             <p class="mode-hero-sub" data-i18n="mode_select_subtitle">请选择要进入的工作模式</p>
         </div>
 
+        <!-- 内网使用警告：飞牛审核要求提示用户勿将服务暴露公网 -->
+        <div class="mode-warning" role="alert">
+            <div class="mode-warning-icon">⚠️</div>
+            <div class="mode-warning-body">
+                <div class="mode-warning-title" data-i18n="mode_lan_warning_title">仅限内网使用</div>
+                <div class="mode-warning-text" data-i18n="mode_lan_warning_text">本软件为内网自托管工具，请勿将服务端口暴露到公网；一旦被公网访问，游戏数据可能被泄露或篡改。如需远程访问，请使用带鉴权的反向代理 / VPN，并保持访问口令开启。</div>
+            </div>
+        </div>
+
         <div class="mode-grid">
             <!-- 整理模式 -->
             <a class="mode-card mode-card-curator" th:href="@{/curator}">
@@ -60,17 +69,18 @@
                 </div>
             </a>
 
-            <!-- 大屏幕模式（规划中） -->
-            <div class="mode-card mode-card-bigscreen mode-card-disabled" aria-disabled="true">
+            <!-- 大屏幕模式 -->
+            <a class="mode-card mode-card-bigscreen" th:href="@{/bigscreen}">
                 <span class="mode-pill">v2.1</span>
                 <div class="mode-card-icon">📺</div>
                 <div class="mode-card-en" data-i18n="mode_bigscreen_en">BIG SCREEN MODE</div>
                 <h2 class="mode-card-name" data-i18n="mode_bigscreen_name">大屏幕模式</h2>
-                <p class="mode-card-desc" data-i18n="mode_bigscreen_desc">客厅大屏游戏体验（规划中）</p>
+                <p class="mode-card-desc" data-i18n="mode_bigscreen_desc">掌机 / DIY 街机 / 瘦客户端的全屏手柄游戏体验</p>
                 <div class="mode-card-foot">
-                    <span class="mode-enter" data-i18n="mode_coming_soon">敬请期待</span>
+                    <span class="mode-enter" data-i18n="mode_enter">进入</span>
+                    <span class="mode-arrow">→</span>
                 </div>
-            </div>
+            </a>
         </div>
     </main>
 
@@ -80,6 +90,7 @@
 
     <script th:src="@{/js/sound-engine.js}"></script>
     <script th:src="@{/js/theme-manager.js}"></script>
+    <script th:src="@{/js/auth-guard.js}"></script>
     <script>
         (function () {
             if (typeof SoundEngine !== 'undefined') SoundEngine.init({ sounds: {} });

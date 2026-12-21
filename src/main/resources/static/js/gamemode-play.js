@@ -791,6 +791,162 @@
         if (fullscreen) fullscreen.addEventListener('click', toggleFullscreen);
     }
 
+    // ==================== 大屏模式上下文（from=bigscreen） ====================
+
+    // 从大屏进入游戏时的三点增强：
+    //  1) 自动全屏：全屏需「本页」用户手势（跨页导航不保留），故绑定首个点击/按键触发；
+    //  2) 手柄退出：Xbox/PS 手柄的 Home/Guide 键被操作系统拦截，Web Gamepad API 读不到，
+    //     因此采用行业通用的「长按 Select + Start」作为退出组合（不与游戏单键操作冲突）；
+    //  3) 「返回游戏库」链接改指向大屏页面。
+    var BS_EXIT_HOLD_MS = 1200;
+    var _bs = { active: false, backTarget: '/bigscreen#/games', hintEl: null, barEl: null, rafId: null, holdStart: 0, armed: false, fsHintShown: false, fsHintEl: null };
+
+    function detectBigscreen() {
+        try {
+            _bs.active = new URLSearchParams(location.search).get('from') === 'bigscreen';
+        } catch (e) {
+            _bs.active = (location.search || '').indexOf('from=bigscreen') >= 0;
+        }
+        return _bs.active;
+    }
+
+    function applyBigscreenBack() {
+        var links = document.querySelectorAll('a[href="/gamemode#/games"]');
+        Array.prototype.forEach.call(links, function (a) { a.setAttribute('href', _bs.backTarget); });
+    }
+
+    function requestShellFullscreen() {
+        var target = byId('gmpShell') || document.documentElement;
+        if (document.fullscreenElement) return Promise.resolve();
+        var req = target.requestFullscreen || target.webkitRequestFullscreen || target.msRequestFullscreen;
+        if (!req) return Promise.reject(new Error('unsupported'));
+        try { return Promise.resolve(req.call(target)); } catch (e) { return Promise.reject(e); }
+    }
+
+    function armBigscreenFullscreen() {
+        if (_bs.armed || document.fullscreenElement) return;
+        _bs.armed = true;
+        var dis = function () {
+            document.removeEventListener('pointerdown', onGesture, true);
+            document.removeEventListener('keydown', onGesture, true);
+        };
+        var onGesture = function () {
+            dis();
+            requestShellFullscreen().catch(function () { /* 失败交由 F11 / ⛶ 按钮 */ });
+            if (_bs.fsHintEl) _bs.fsHintEl.style.display = 'none';
+        };
+        document.addEventListener('pointerdown', onGesture, true);
+        document.addEventListener('keydown', onGesture, true);
+    }
+
+    function exitToBigscreen() {
+        try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) { /* ignore */ }
+        // 标记跳过 splash：退出游戏回大屏应直落游戏列表，而非重播开场（UX 对齐原生主机“退出回主界面”）
+        try { sessionStorage.setItem('bs_skip_splash', '1'); } catch (e) { /* ignore */ }
+        location.href = _bs.backTarget;
+    }
+
+    function ensureExitHint() {
+        if (_bs.hintEl) return _bs.hintEl;
+        var wrap = document.createElement('div');
+        wrap.className = 'gmp-exit-hint';
+        wrap.style.display = 'none';
+        var label = document.createElement('div');
+        label.className = 'gmp-exit-hint-text';
+        label.textContent = t('gm_play_exit_hold', '按住 手柄 Select + Start 退出游戏');
+        var bar = document.createElement('div');
+        bar.className = 'gmp-exit-bar';
+        var fill = document.createElement('div');
+        fill.className = 'gmp-exit-bar-fill';
+        bar.appendChild(fill);
+        wrap.appendChild(label);
+        wrap.appendChild(bar);
+        document.body.appendChild(wrap);
+        _bs.hintEl = wrap;
+        _bs.barEl = fill;
+        return wrap;
+    }
+
+    function readBtn(pad, idx) {
+        var b = pad.buttons[idx];
+        if (b == null) return false;
+        return (typeof b === 'object') ? (!!b.pressed || (b.value || 0) > 0.5) : (b > 0.5);
+    }
+
+    function isExitComboHeld() {
+        if (!navigator.getGamepads) return false;
+        var pads;
+        try { pads = navigator.getGamepads(); } catch (e) { return false; }
+        for (var i = 0; i < pads.length; i++) {
+            var pad = pads[i];
+            if (!pad || !pad.buttons) continue;
+            var select = readBtn(pad, 8) || readBtn(pad, 10);
+            var start = readBtn(pad, 9) || readBtn(pad, 11);
+            if (select && start) return true;
+        }
+        return false;
+    }
+
+    function anyBtnPressed() {
+        if (!navigator.getGamepads) return false;
+        var pads;
+        try { pads = navigator.getGamepads(); } catch (e) { return false; }
+        for (var i = 0; i < pads.length; i++) {
+            var pad = pads[i];
+            if (!pad || !pad.buttons) continue;
+            for (var j = 0; j < pad.buttons.length; j++) {
+                if (readBtn(pad, j)) return true;
+            }
+        }
+        return false;
+    }
+
+    function showFsHintOnce() {
+        if (_bs.fsHintShown) return;
+        _bs.fsHintShown = true;
+        var wrap = document.createElement('div');
+        wrap.className = 'gmp-exit-hint';
+        var label = document.createElement('div');
+        label.className = 'gmp-exit-hint-text';
+        label.textContent = t('gm_play_fs_hint', '手柄无法触发全屏，请点击屏幕或按键盘任意键');
+        wrap.appendChild(label);
+        document.body.appendChild(wrap);
+        _bs.fsHintEl = wrap;
+        wrap.style.display = '';
+        setTimeout(function () { if (_bs.fsHintEl) _bs.fsHintEl.style.display = 'none'; }, 5000);
+    }
+
+    function startExitSentinel() {
+        if (!_bs.active) return;
+        var hintShown = false;
+        var loop = function () {
+            _bs.rafId = requestAnimationFrame(loop);
+            if (isExitComboHeld()) {
+                if (!_bs.holdStart) _bs.holdStart = Date.now();
+                var frac = Math.min(1, (Date.now() - _bs.holdStart) / BS_EXIT_HOLD_MS);
+                var hint = ensureExitHint();
+                hint.style.display = '';
+                if (_bs.barEl) _bs.barEl.style.width = Math.round(frac * 100) + '%';
+                hintShown = true;
+                if (frac >= 1) {
+                    _bs.holdStart = 0;
+                    if (_bs.rafId) cancelAnimationFrame(_bs.rafId);
+                    exitToBigscreen();
+                }
+            } else {
+                _bs.holdStart = 0;
+                if (hintShown && _bs.hintEl) { _bs.hintEl.style.display = 'none'; if (_bs.barEl) _bs.barEl.style.width = '0%'; }
+                hintShown = false;
+                // 手柄全屏提示：Gamepad API 不产生手势权限，纯手柄永远无法触发全屏（W3C 限制），
+                // 首次检测到手柄按键且页面未全屏时提示一次，引导用户点击屏幕 / 按键盘进入全屏。
+                if (!_bs.fsHintShown && !document.fullscreenElement && anyBtnPressed()) {
+                    showFsHintOnce();
+                }
+            }
+        };
+        _bs.rafId = requestAnimationFrame(loop);
+    }
+
     // ==================== 主题 / 初始化 ====================
 
     window.toggleTheme = function () {
@@ -828,6 +984,13 @@
         bindEvents();
         installCoreLogHook();
         installCompressionHook();
+
+        // 大屏模式上下文：自动全屏、返回链接指向大屏、手柄退出哨兵
+        if (detectBigscreen()) {
+            applyBigscreenBack();
+            armBigscreenFullscreen();
+            startExitSentinel();
+        }
 
         state.gameId = resolveGameId();
         if (!state.gameId) {

@@ -97,10 +97,10 @@ After you see the Spring Boot startup logs exposing port 8080, visit `http://loc
 
 ### Method C: Run from JAR
 
-Prerequisites: **Java 17+** installed, and `webGamelistOper-2.0.2.jar` downloaded.
+Prerequisites: **Java 17+** installed, and `webGamelistOper-2.0.3.jar` downloaded.
 
 ```bash
-java -jar webGamelistOper-2.0.2.jar
+java -jar webGamelistOper-2.0.3.jar
 ```
 
 In JAR mode, data directories are relative to the "current working directory": database at `./data/database`, logs at `./logs`, rules at `./data/rules`, input/output at `./data/input` and `./data/output`.

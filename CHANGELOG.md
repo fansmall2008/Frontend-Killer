@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-21
+
+### Added
+- **全站访问鉴权（飞牛 fnOS 审核整改）**：新增 `com.gamelist.auth` 包（`AuthService` / `AuthFilter` / `AuthController`）与登录页 `login.html`、前端守卫 `auth-guard.js`。全局 Servlet Filter 覆盖所有请求（含静态资源、媒体、ROM 流、h2-console）：未登录访问页面 302 跳登录页，API 返回 401；登录成功颁发 HttpOnly + SameSite=Lax 的 `FK_AUTH` Cookie（30 天滑动过期，token 存内存）；口令初始化优先级为文件 `data/config/access.properties` > 环境变量 `FK_ACCESS_PASSWORD` > 自动生成 12 位随机口令；支持登出即时吊销、删除口令文件重置。
+- **本机免登录旁路**：`app.auth.localhost-bypass`（默认 true）——本机回环来源免登录，保证 jar/exe 本地体验与飞牛统一网关（同机回环转发）衔接；任何非本机来源（局域网/公网映射）均需登录。
+- **主页内网警告**：模式选择页新增「仅限内网使用」警示横幅（三语 i18n），提示勿将端口暴露公网。
+
+### Notes
+- 文档同步：wiki/Configuration.md 新增 Access Authentication 节；distribution/INSTALL_zh.md、docs/software-guide-cn.md 新增访问鉴权配置说明；fnos manifest desc/changelog 更新提审文案。
+
 ## [2.0.2] - 2026-12-19
 
 ### Added
