@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.GameIdentityMapper">
+
+    <resultMap id="GameIdentityMap" type="com.gamelist.model.GameIdentity">
+        <id     column="id"         property="id"/>
+        <result column="name"       property="name"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <resultMap id="IdentityKeyMap" type="com.gamelist.model.IdentityKey">
+        <id     column="id"          property="id"/>
+        <result column="identity_id" property="identityId"/>
+        <result column="key_type"    property="keyType"/>
+        <result column="key_value"   property="keyValue"/>
+        <result column="created_at"  property="createdAt"/>
+    </resultMap>
+
+    <resultMap id="IdentitySourceIdMap" type="com.gamelist.model.IdentitySourceId">
+        <id     column="id"             property="id"/>
+        <result column="identity_id"    property="identityId"/>
+        <result column="source"         property="source"/>
+        <result column="source_game_id" property="sourceGameId"/>
+        <result column="extra"          property="extra"/>
+        <result column="created_at"     property="createdAt"/>
+    </resultMap>
+
+    <!-- ==================== game_identity ==================== -->
+
+    <insert id="insertIdentity" parameterType="com.gamelist.model.GameIdentity"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO game_identity (name)
+        VALUES (#{name})
+    </insert>
+
+    <select id="selectIdentityById" resultMap="GameIdentityMap">
+        SELECT id, name, created_at, updated_at
+        FROM game_identity
+        WHERE id = #{id}
+    </select>
+
+    <!-- ==================== identity_key ==================== -->
+
+    <select id="selectKey" resultMap="IdentityKeyMap">
+        SELECT id, identity_id, key_type, key_value, created_at
+        FROM identity_key
+        WHERE key_type = #{keyType} AND key_value = #{keyValue}
+    </select>
+
+    <select id="selectKeysByIdentityId" resultMap="IdentityKeyMap">
+        SELECT id, identity_id, key_type, key_value, created_at
+        FROM identity_key
+        WHERE identity_id = #{identityId}
+        ORDER BY id
+    </select>
+
+    <select id="selectStemKeysBySuffix" resultMap="IdentityKeyMap">
+        SELECT id, identity_id, key_type, key_value, created_at
+        FROM identity_key
+        WHERE key_type = 'stem'
+          AND LENGTH(key_value) >= LENGTH(#{suffix})
+          AND SUBSTRING(key_value, LENGTH(key_value) - LENGTH(#{suffix}) + 1) = #{suffix}
+    </select>
+
+    <insert id="insertKey" parameterType="com.gamelist.model.IdentityKey"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO identity_key (identity_id, key_type, key_value)
+        VALUES (#{identityId}, #{keyType}, #{keyValue})
+    </insert>
+
+    <!-- ==================== identity_source_id ==================== -->
+
+    <select id="selectSourceId" resultMap="IdentitySourceIdMap">
+        SELECT id, identity_id, source, source_game_id, extra, created_at
+        FROM identity_source_id
+        WHERE source = #{source} AND source_game_id = #{sourceGameId}
+    </select>
+
+    <select id="selectSourceIdsByIdentityId" resultMap="IdentitySourceIdMap">
+        SELECT id, identity_id, source, source_game_id, extra, created_at
+        FROM identity_source_id
+        WHERE identity_id = #{identityId}
+        ORDER BY id
+    </select>
+
+    <insert id="insertSourceId" parameterType="com.gamelist.model.IdentitySourceId"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO identity_source_id (identity_id, source, source_game_id, extra)
+        VALUES (#{identityId}, #{source}, #{sourceGameId}, #{extra})
+    </insert>
+
+</mapper>

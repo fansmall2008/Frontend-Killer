@@ -101,6 +101,8 @@
         <result column="genre" property="genre"/>
         <result column="players" property="players"/>
         <result column="crc32" property="crc32"/>
+        <result column="crc_file_size" property="crcFileSize"/>
+        <result column="crc_file_mtime" property="crcFileMtime"/>
         <result column="md5" property="md5"/>
         <result column="lang" property="lang"/>
         <result column="genreid" property="genreid"/>
@@ -945,6 +947,15 @@
             matched = #{matched, jdbcType=BOOLEAN},
             match_suspect = #{matchSuspect, jdbcType=BOOLEAN},
             match_method = #{matchMethod}
+        WHERE id = #{id}
+    </update>
+
+    <!-- CRC 懒算指纹回写（R12）：只动 crc32 + 指纹两列，不碰其它字段 -->
+    <update id="updateGameCrcFingerprint">
+        UPDATE game
+        SET crc32 = #{crc32},
+            crc_file_size = #{crcFileSize},
+            crc_file_mtime = #{crcFileMtime}
         WHERE id = #{id}
     </update>
     

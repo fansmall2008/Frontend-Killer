@@ -145,6 +145,7 @@
                 <button id="addGameBtn" class="toolbar-btn" onclick="openAddGameModal()" data-i18n="add">新增</button>
                 <button id="deleteSelectedBtn" class="toolbar-btn" onclick="deleteSelectedGames()" disabled data-i18n="delete-selected">删除选中</button>
                 <button id="batchScrapeBtn" class="toolbar-btn" onclick="openBatchScrapeModal()" disabled data-i18n="batch_scrape">🌐 获取 ScreenScraper 数据</button>
+                <button id="mediaCacheRelinkBtn" class="toolbar-btn" onclick="openBatchMediaCacheRelinkModal()" disabled data-i18n="media_cache_relink">🔗 关联媒体缓存文件</button>
                 <button id="mergeDiscsBtn" class="toolbar-btn" onclick="mergeDiscs()" disabled data-i18n="merge-discs">合盘</button>
                 <button id="matchDiscSerialBtn" class="toolbar-btn" onclick="matchDiscSerial()" disabled style="display:none;" data-i18n="match-disc-serial">📦 本地获取数据</button>
                 <button id="batchEditBtn" class="toolbar-btn" onclick="openBatchEditModal()" disabled data-i18n="batch-edit">批量修改</button>
@@ -956,7 +957,7 @@
                                     <td>${getStatusIndicator(game)}</td>
                                     <td>${game.id || ''}</td>
                                     <td style="text-align: center;">${iconContent}</td>
-                                    <td ${nameStyle}>${game.name || ''}</td>
+                                    <td ${nameStyle}>${game.name || ''}<button type="button" class="row-relink-btn" onclick="event.stopPropagation(); openMediaCacheRelinkModal(${game.id})" title="关联媒体缓存文件" data-i18n-title="media_cache_relink_short">🔗</button></td>
                                     <td ${pathStyle}>${game.path || ''}</td>
                                     <td>${game.platformPath || ''}</td>
                                     <td>${game.desc || game.description || ''}</td>
@@ -3155,6 +3156,7 @@
             const deleteSelectedBtn = document.getElementById('deleteSelectedBtn');
             const batchScrapeBtn = document.getElementById('batchScrapeBtn');
             const matchDiscSerialBtn = document.getElementById('matchDiscSerialBtn');
+            const mediaCacheRelinkBtn = document.getElementById('mediaCacheRelinkBtn');
             
             if (isApplyToAll) {
                 // 全量模式：除合盘外的批量按钮全部启用
@@ -3163,6 +3165,7 @@
                 migrateBtn.disabled = false;
                 deleteSelectedBtn.disabled = false;
                 batchScrapeBtn.disabled = false;
+                if (mediaCacheRelinkBtn) mediaCacheRelinkBtn.disabled = false;
                 if (matchDiscSerialBtn.style.display !== 'none') {
                     matchDiscSerialBtn.disabled = false;
                 }
@@ -3172,6 +3175,7 @@
                 migrateBtn.disabled = selectedGameIds.length === 0;
                 deleteSelectedBtn.disabled = selectedGameIds.length === 0;
                 batchScrapeBtn.disabled = selectedGameIds.length === 0;
+                if (mediaCacheRelinkBtn) mediaCacheRelinkBtn.disabled = selectedGameIds.length === 0;
                 if (matchDiscSerialBtn.style.display !== 'none') {
                     matchDiscSerialBtn.disabled = selectedGameIds.length === 0;
                 }
@@ -3344,7 +3348,7 @@
                             <td>${getStatusIndicator(game)}</td>
                             <td>${game.id}</td>
                             <td style="text-align: center;">${iconContent}</td>
-                            <td ${nameStyle}>${game.name || ''}</td>
+                            <td ${nameStyle}>${game.name || ''}<button type="button" class="row-relink-btn" onclick="event.stopPropagation(); openMediaCacheRelinkModal(${game.id})" title="关联媒体缓存文件" data-i18n-title="media_cache_relink_short">🔗</button></td>
                             <td ${pathStyle}>${game.path || ''}</td>
                             <td>${game.platformPath || ''}</td>
                             <td>${game.desc || ''}</td>
@@ -3734,6 +3738,30 @@
             }
         };
     </script>
+    <!-- 关联媒体缓存文件弹窗（R3：按 source 关联本地缓存） -->
+        <div id="mediaCacheRelinkModal" class="gm-modal" style="display: none;">
+            <div class="gm-modal-content" style="max-width: 460px;">
+                <span class="close" onclick="closeMediaCacheRelinkModal()">&times;</span>
+                <h2 style="color: #00ffff; font-size: 18px; margin-bottom: 8px;" data-i18n="media_cache_relink">🔗 关联媒体缓存文件</h2>
+                <p id="mcrScopeDesc" style="color: #aaa; font-size: 12px; margin-bottom: 16px;"></p>
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label style="display: block; color: #ccc; font-size: 13px; margin-bottom: 6px;" data-i18n="media_cache_relink_source">缓存源</label>
+                    <select id="mcrSourceSelect" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(0, 255, 255, 0.3); background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 13px;">
+                        <option value="">...</option>
+                    </select>
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: #ccc; font-size: 13px; margin-bottom: 18px;">
+                    <input type="checkbox" id="mcrOverwrite" style="width: 16px; height: 16px; accent-color: #00ffff;">
+                    <span data-i18n="media_cache_relink_overwrite">覆盖已有媒体字段（默认只补缺失字段）</span>
+                </label>
+                <p style="color: #888; font-size: 12px; margin: 0 0 14px;" data-i18n="media_cache_relink_hint">只写入游戏媒体字段，不会修改文字信息，也不会下载任何文件。</p>
+                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" onclick="closeMediaCacheRelinkModal()" class="btn" style="background: linear-gradient(45deg, #666, #444); color: #fff; padding: 8px 18px;" data-i18n="cancel">取消</button>
+                    <button type="button" id="mcrConfirmBtn" onclick="confirmMediaCacheRelink()" class="btn" style="background: linear-gradient(45deg, #00ff88, #00cc66); color: #000; padding: 8px 20px; font-weight: bold;" data-i18n="media_cache_relink_confirm">开始关联</button>
+                </div>
+            </div>
+        </div>
+    
     <div id="scrapeModal" class="gm-modal" style="display: none;">
         <div class="gm-modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
             <div class="gm-modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 20px 25px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);">
@@ -4091,6 +4119,111 @@
             document.getElementById('scrapeModal').style.display = 'none';
         }
         
+        // ========== 关联媒体缓存文件（R3） ==========
+        let mcrScope = null;
+
+        function openMediaCacheRelinkModal(gameId) {
+            mcrScope = { gameId: gameId };
+            showMediaCacheRelinkModal(I18n.t('media_cache_relink_scope_single', '单游戏') + ' #' + gameId);
+        }
+
+        function openBatchMediaCacheRelinkModal() {
+            const isApplyToAll = document.getElementById('applyToAllCheckbox').checked;
+            if (isApplyToAll) {
+                mcrScope = { platformId: platformId };
+                showMediaCacheRelinkModal(I18n.t('media_cache_relink_scope_platform', '当前平台') + ' #' + platformId);
+                return;
+            }
+            const ids = getSelectedGameIds();
+            if (!ids || ids.length === 0) {
+                alert(I18n.t('alert_select_scrape_first', '请先选择要刮削的游戏'));
+                return;
+            }
+            mcrScope = { gameIds: ids };
+            showMediaCacheRelinkModal(I18n.t('media_cache_relink_scope_games', '已选游戏') + ' ' + ids.length);
+        }
+
+        async function showMediaCacheRelinkModal(scopeDesc) {
+            document.getElementById('mcrScopeDesc').textContent = scopeDesc || '';
+            document.getElementById('mcrOverwrite').checked = false;
+            const sel = document.getElementById('mcrSourceSelect');
+            sel.innerHTML = '<option value="">' + I18n.t('media_cache_relink_sources_loading', '加载缓存源...') + '</option>';
+            document.getElementById('mediaCacheRelinkModal').style.display = 'block';
+            try {
+                const r = await fetch('/api/media-cache/sources');
+                const d = await r.json();
+                const sources = (d && d.success && d.sources) ? d.sources : [];
+                if (sources.length === 0) {
+                    sel.innerHTML = '<option value="">' + I18n.t('media_cache_relink_no_source', '没有可用的缓存源') + '</option>';
+                    return;
+                }
+                sel.innerHTML = '';
+                let firstAvail = null;
+                sources.forEach(function(s) {
+                    const opt = document.createElement('option');
+                    opt.value = s.id;
+                    opt.textContent = (s.name || s.id) + ' · ' + (s.assetCount || 0)
+                        + (s.available === false ? ' (' + I18n.t('media_cache_relink_unavailable', '不可用') + ')' : '');
+                    opt.disabled = (s.available === false);
+                    if (!firstAvail && s.available !== false) firstAvail = s;
+                    sel.appendChild(opt);
+                });
+                if (firstAvail) sel.value = firstAvail.id;
+            } catch (e) {
+                sel.innerHTML = '<option value="">' + I18n.t('media_cache_relink_load_failed', '加载缓存源失败') + '</option>';
+            }
+        }
+
+        function closeMediaCacheRelinkModal() {
+            const modal = document.getElementById('mediaCacheRelinkModal');
+            if (modal) modal.style.display = 'none';
+            mcrScope = null;
+        }
+
+        async function confirmMediaCacheRelink() {
+            if (!mcrScope) return;
+            const source = document.getElementById('mcrSourceSelect').value;
+            if (!source) {
+                alert(I18n.t('media_cache_relink_no_source', '没有可用的缓存源'));
+                return;
+            }
+            const overwrite = document.getElementById('mcrOverwrite').checked;
+            const body = Object.assign({ source: source, overwrite: overwrite }, mcrScope);
+            const btn = document.getElementById('mcrConfirmBtn');
+            const original = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = I18n.t('media_cache_relink_running', '正在关联...');
+            try {
+                const r = await fetch('/api/media-cache/relink', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const d = await r.json();
+                if (d && d.success) {
+                    let msg = I18n.t('media_cache_relink_done', '关联完成：{0} 个游戏，关联 {1} 个字段，跳过 {2} 个字段')
+                        .replace('{0}', d.totalGames != null ? d.totalGames : 0)
+                        .replace('{1}', d.linkedFields != null ? d.linkedFields : 0)
+                        .replace('{2}', d.skippedFields != null ? d.skippedFields : 0);
+                    if (d.gamesWithoutCache > 0) {
+                        msg += ' · ' + I18n.t('media_cache_relink_no_cache', '无缓存游戏') + ' ' + d.gamesWithoutCache;
+                    }
+                    showNotification(msg, 'success');
+                    closeMediaCacheRelinkModal();
+                    if (typeof loadGames === 'function') {
+                        loadGames(window.currentPage, window.currentSearchTerm, window.currentSearchParams);
+                    }
+                } else {
+                    showNotification((d && d.message) || I18n.t('media_cache_relink_failed', '关联失败'), 'error');
+                }
+            } catch (e) {
+                showNotification(I18n.t('media_cache_relink_failed', '关联失败') + ': ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = original;
+            }
+        }
+
         // 打开批量刮削弹窗
         async function openBatchScrapeModal() {
             console.log('=== openBatchScrapeModal 被调用 ===');
@@ -4219,19 +4352,21 @@
                 return;
             }
             
-            // 构建请求
+            // 构建请求（统一媒体任务接口 POST /api/media-jobs，刮削重写 P4）
+            const scrapeInfo = scrapeScope.includes('gameInfo');
+            const mediaInScope = scrapeScope.includes('media');
             const request = {
+                source: 'ss',
                 type: scrapeModalType,
                 platformId: scrapePlatformId,
                 gameIds: scrapeGameIds,
-                scope: scrapeScope,
-                language: language,
-                mediaTypes: scrapeScope.includes('media') ? selectedMedia : [],
-                scrapeAllMedia: scrapeAllMedia,
-                searchMode: searchMode,
+                mediaTypes: mediaInScope ? (scrapeAllMedia ? [] : selectedMedia) : [],
+                scrapeAllMedia: mediaInScope ? scrapeAllMedia : false,
                 overwrite: overwrite,
+                language: language,
                 preserveLocalData: preserveLocal,
-                fieldsToUpdate: fieldsToUpdate
+                fieldsToUpdate: fieldsToUpdate,
+                scrapeInfo: scrapeInfo
             };
             
             // “应用于所有搜索结果”模式：附加筛选参数
@@ -4245,23 +4380,26 @@
                 console.error('找不到开始刮削按钮');
                 return;
             }
-            const originalText = startBtn.textContent;
             
             // 立即关闭弹窗
             closeScrapeModal();
             
             // 异步发送请求（不等待响应）
-            fetch('/api/scraper/scrape', {
+            fetch('/api/media-jobs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(request)
             })
-            .then(response => response.json())
-            .then(result => {
-                if (result.success) {
-                    showNotification(I18n.t('scrape_task_created', '刮削任务已创建，正在后台运行...'), 'success');
+            .then(response => response.json().then(result => ({ ok: response.ok, result: result })))
+            .then(res => {
+                const result = res.result || {};
+                if (res.ok && result.success) {
+                    let msg = I18n.t('scrape_task_created', '刮削任务已创建，正在后台运行...');
+                    if (result.jobId) msg += ' #' + result.jobId;
+                    if (result.skipped > 0) msg += ' · ' + I18n.t('md_job_skipped_dup', '跳过重复游戏') + ' ' + result.skipped;
+                    showNotification(msg, 'success');
                 } else {
-                    showNotification(I18n.t('scrape_task_failed', '创建刮削任务失败: ') + result.message, 'error');
+                    showNotification(I18n.t('scrape_task_failed', '创建刮削任务失败: ') + (result.message || ''), 'error');
                 }
             })
             .catch(error => {

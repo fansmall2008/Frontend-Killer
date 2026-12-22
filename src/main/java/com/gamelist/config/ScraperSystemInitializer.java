@@ -1,7 +1,6 @@
 package com.gamelist.config;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -10,14 +9,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import com.gamelist.model.ScraperSystem;
-import com.gamelist.service.ScraperSettingsService;
 import com.gamelist.service.ScraperSystemService;
 import com.gamelist.service.ScreenScraperApiService;
 
+/**
+ * 系统字典启动初始化（R13）。
+ * 数据源唯一 = 内置 /data/system-baseline.json，启动时全量落库，无网络调用。
+ */
 @Component
 public class ScraperSystemInitializer implements ApplicationRunner {
 
@@ -39,82 +40,37 @@ public class ScraperSystemInitializer implements ApplicationRunner {
     @Autowired
     private ScreenScraperApiService screenScraperApiService;
 
-    @Autowired
-    private ScraperSettingsService scraperSettingsService;
-
     @Override
     public void run(ApplicationArguments args) {
-        logger.info("=== Starting SCRAPER_SYSTEM table initialization check ===");
+        logger.info("=== Starting SCRAPER_SYSTEM local dictionary initialization ===");
 
-        try {
-            if (!scraperSystemService.getAll().isEmpty()) {
-                systemsCount.set(scraperSystemService.getAll().size());
-                initStatus.set(STATUS_COMPLETED);
-                logger.info("SCRAPER_SYSTEM table already has data, skipping init. Current system count: {}", systemsCount.get());
-                return;
-            }
+        // 系统字典以内置 /data/system-baseline.json 为唯一数据源，启动时始终从本地全量落库（无网络调用）
+        initStatus.set(STATUS_INITIALIZING);
+        initializing.set(true);
 
-            logger.info("SCRAPER_SYSTEM table is empty, loading from baseline JSON...");
-            initStatus.set(STATUS_INITIALIZING);
-            initializing.set(true);
-
-            new Thread(() -> {
-                try {
-                    // 优先从内置基础数据 JSON 加载（无需 API 调用）
-                    List<ScraperSystem> baselineSystems = screenScraperApiService.loadBaselineSystems();
-                    
-                    if (!baselineSystems.isEmpty()) {
-                        int saved = scraperSystemService.batchInsert(baselineSystems);
-                        systemsCount.set(saved);
-                        initializing.set(false);
-                        initStatus.set(STATUS_COMPLETED);
-                        logger.info("Loaded {} systems from baseline JSON (no API call needed)", saved);
-                    } else {
-                        // 基础数据为空，回退到 API 拉取
-                        logger.warn("Baseline JSON is empty, falling back to API fetch...");
-                        doFetchSystems();
-                    }
-                } catch (Exception e) {
-                    logger.error("Baseline load failed, trying API fetch", e);
-                    try {
-                        doFetchSystems();
-                    } catch (Exception e2) {
-                        logger.error("API fetch also failed", e2);
-                        initializing.set(false);
-                        initStatus.set(STATUS_FAILED);
-                        lastError = e2.getMessage();
-                    }
+        new Thread(() -> {
+            try {
+                List<ScraperSystem> baselineSystems = screenScraperApiService.loadBaselineSystems();
+                if (baselineSystems.isEmpty()) {
+                    initializing.set(false);
+                    initStatus.set(STATUS_FAILED);
+                    lastError = "内置系统基础数据为空";
+                    logger.error("Builtin system baseline is empty, dictionary not loaded");
+                    return;
                 }
-            }, "SystemInit-Thread").start();
 
-        } catch (Exception e) {
-            logger.error("Initialization check failed", e);
-            initStatus.set(STATUS_FAILED);
-            lastError = e.getMessage();
-        }
-    }
-
-    private void doFetchSystems() {
-        try {
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            String username = settings.getOrDefault("username", "");
-            String password = settings.getOrDefault("password", "");
-
-            logger.info("Fetching systems with username: {}", username.isEmpty() ? "(empty - guest mode)" : username);
-
-            int count = screenScraperApiService.fetchAndSaveSystems(username, password, scraperSystemService);
-
-            systemsCount.set(count);
-            initializing.set(false);
-            initStatus.set(STATUS_COMPLETED);
-            logger.info("System list fetch completed, total {} systems", count);
-
-        } catch (Exception e) {
-            logger.error("Failed to fetch systems", e);
-            initializing.set(false);
-            initStatus.set(STATUS_FAILED);
-            lastError = e.getMessage();
-        }
+                int saved = scraperSystemService.batchInsert(baselineSystems);
+                systemsCount.set(saved);
+                initializing.set(false);
+                initStatus.set(STATUS_COMPLETED);
+                logger.info("Loaded {} systems from builtin baseline JSON", saved);
+            } catch (Exception e) {
+                logger.error("Builtin system baseline load failed", e);
+                initializing.set(false);
+                initStatus.set(STATUS_FAILED);
+                lastError = e.getMessage();
+            }
+        }, "SystemInit-Thread").start();
     }
 
     public static boolean isInitializing() {

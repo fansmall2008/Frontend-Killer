@@ -838,6 +838,7 @@
 
         // 回填基本信息字段
         if (game.nom) document.getElementById('gameName').value = game.nom;
+        if (game.id) document.getElementById('ssGameIdEdit').value = game.id;
         if (game.description) document.getElementById('gameDescription').value = game.description;
         if (game.developpeur) document.getElementById('gameDeveloper').value = game.developpeur;
         if (game.editeur) document.getElementById('gamePublisher').value = game.editeur;
@@ -869,21 +870,25 @@
 
         showNotification(I18n.t('enqueue_media_prefix', '正在将 ') + mediaTypes.length + I18n.t('enqueue_media_suffix', ' 种媒体加入下载队列...'), 'info');
 
-        fetch('/api/scraper/enqueueMedia', {
+        fetch('/api/media-jobs', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                gameId: parseInt(localGameId),
-                gameName: game.nom || '',
+                source: 'ss',
+                type: 'single',
                 platformId: parseInt(platformId),
-                medias: game.medias
+                gameIds: [parseInt(localGameId)],
+                mediaTypes: [],
+                scrapeAllMedia: true,
+                scrapeInfo: false,
+                overwrite: false
             })
         })
         .then(r => r.json())
         .then(result => {
             if (result.success) {
-                const count = result.taskCount || mediaTypes.length;
-                showNotification(I18n.t('enqueued_prefix', '已加入下载队列 (') + count + I18n.t('enqueued_suffix', ' 个任务)，可在媒体下载页面手动开始'), 'success');
+                const count = result.totalGames || 1;
+                showNotification(I18n.t('enqueued_prefix', '已提交媒体下载任务 (') + count + I18n.t('enqueued_suffix', ' 个游戏)，可在媒体下载页面查看进度'), 'success');
             } else {
                 showNotification(I18n.t('enqueue_failed_prefix', '加入队列失败: ') + (result.message || ''), 'error');
             }

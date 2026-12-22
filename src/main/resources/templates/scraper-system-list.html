@@ -44,7 +44,6 @@
                         <th data-i18n="col_company">制造商</th>
                         <th data-i18n="col_type">类型</th>
                         <th data-i18n="col_release_year">发行年份</th>
-                        <th data-i18n="col_media_status">媒体状态</th>
                         <th data-i18n="col_disc_serial_count">光盘编号库</th>
                         <th data-i18n="col_actions">操作</th>
                     </tr>
@@ -56,7 +55,7 @@
 
         <div class="empty-state" id="empty-state" style="display: none;">
             <h3 data-i18n="empty_no_systems">暂无刮削系统数据</h3>
-            <p data-i18n="empty_tip">点击"初始化系统"按钮从 ScreenScraper 获取系统列表，或手动添加系统。</p>
+            <p data-i18n="empty_tip">点击"初始化系统"按钮从内置基础数据重新加载系统字典，或手动添加系统。</p>
         </div>
 
         <div class="pagination" id="pagination">
@@ -209,11 +208,6 @@
                     <td>${escapeHtml(system.type || '-')}</td>
                     <td>${system.releaseYear || '-'}</td>
                     <td>
-                        ${system.mediaScraped ? 
-                            '<span class="media-badge scraped" data-i18n="media_scraped">已刮削</span>' : 
-                            '<span class="media-badge not-scraped" data-i18n="media_not_scraped">未刮削</span>'}
-                    </td>
-                    <td>
                         ${discSerialStats[system.systemId] ? 
                             '<span class="media-badge scraped" title="光盘编号库数据量">' + discSerialStats[system.systemId] + ' 条</span>' : 
                             '<span style="color: #666;">-</span>'}
@@ -309,38 +303,23 @@
         }
 
         function initSystems() {
-            // 先检查是否设置了用户凭证
-            fetch('/api/screenscraper/status')
-                .then(response => response.json())
-                .then(statusData => {
-                    const useGuestMode = !statusData.hasUserCredentials;
-                    
-                    if (useGuestMode) {
-                        if (!confirm(I18n.t('init_guest_mode_confirm', '您尚未配置ScreenScraper用户名和密码，将使用游客模式初始化（每日请求限制约20000次）。是否继续？'))) {
-                            return;
-                        }
-                    }
-                    
-                    showStatus(I18n.t('initializing_systems', '正在初始化刮削系统...'), 'success');
-                    fetch('/api/screenscraper/init', {
-                        method: 'POST'
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            showStatus(I18n.t('init_success_count', '初始化成功，已导入 {0} 个系统').replace('{0}', data.count), 'success');
-                            loadSystems();
-                        } else {
-                            showStatus(data.message, 'error');
-                        }
-                    })
-                    .catch(error => {
-                        showStatus(I18n.t('init_failed_msg', '初始化失败: ') + error.message, 'error');
-                    });
-                })
-                .catch(error => {
-                    showStatus(I18n.t('cred_check_failed_msg', '获取凭据状态失败: ') + error.message, 'error');
-                });
+            // 系统字典本地化：直接从内置基础数据重新加载，不访问 ScreenScraper
+            showStatus(I18n.t('initializing_systems', '正在初始化刮削系统...'), 'success');
+            fetch('/api/screenscraper/init', {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showStatus(I18n.t('init_success_count', '初始化成功，已导入 {0} 个系统').replace('{0}', data.count), 'success');
+                    loadSystems();
+                } else {
+                    showStatus(data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showStatus(I18n.t('init_failed_msg', '初始化失败: ') + error.message, 'error');
+            });
         }
 
         function checkUserCredentials() {

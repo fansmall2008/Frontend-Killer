@@ -31,7 +31,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.gamelist.mapper.GameMapper;
-import com.gamelist.mapper.MediaDownloadTaskMapper;
 import com.gamelist.mapper.PlatformMapper;
 import com.gamelist.model.FilterResult;
 import com.gamelist.model.Game;
@@ -60,9 +59,6 @@ public class GameServiceImpl implements GameService {
     
     @Autowired
     private GameMapper gameMapper;
-    
-    @Autowired
-    private MediaDownloadTaskMapper mediaDownloadTaskMapper;
     
     @Autowired
     private PlatformMapper platformMapper;
@@ -3404,7 +3400,6 @@ public class GameServiceImpl implements GameService {
         }
 
         int deletedCount = 0;
-        int deletedFilesCount = 0;
         try {
             for (Object gameIdObj : gameIds) {
                 if (gameIdObj == null) {
@@ -3416,32 +3411,7 @@ public class GameServiceImpl implements GameService {
                     continue;
                 }
                 
-                // 1. 查询关联的媒体下载任务，获取文件路径
-                List<com.gamelist.model.MediaDownloadTask> mediaTasks = mediaDownloadTaskMapper.selectByGameId(gameId);
-                
-                // 2. 删除媒体文件（只删媒体文件，不删 ROM 游戏文件）
-                for (com.gamelist.model.MediaDownloadTask task : mediaTasks) {
-                    String localPath = task.getLocalPath();
-                    if (localPath != null && !localPath.isEmpty()) {
-                        java.io.File mediaFile = new java.io.File(localPath);
-                        if (mediaFile.exists()) {
-                            if (mediaFile.delete()) {
-                                deletedFilesCount++;
-                                logger.debug("删除媒体文件成功: {}", localPath);
-                            } else {
-                                logger.warn("删除媒体文件失败: {}", localPath);
-                            }
-                        }
-                    }
-                }
-                
-                // 3. 删除关联的媒体下载任务记录（避免外键约束冲突）
-                if (!mediaTasks.isEmpty()) {
-                    int deletedTasks = mediaDownloadTaskMapper.deleteByGameId(gameId);
-                    logger.info("删除游戏 {} 的 {} 个媒体下载任务记录", gameId, deletedTasks);
-                }
-                
-                // 4. 删除游戏记录
+                // 删除游戏记录（媒体缓存文件、media_asset、game_identity 保留，见设计 C4）
                 int result = gameMapper.deleteGameById(gameId);
                 if (result > 0) {
                     deletedCount++;
@@ -3453,7 +3423,7 @@ public class GameServiceImpl implements GameService {
             throw e;
         }
 
-        logger.info("批量删除游戏完成，共删除 {} 个游戏，{} 个媒体文件", deletedCount, deletedFilesCount);
+        logger.info("批量删除游戏完成，共删除 {} 个游戏", deletedCount);
         return deletedCount;
     }
 

@@ -174,8 +174,6 @@ SELECT 'youdao_app_secret', '', 'Youdao Translation APP Secret' WHERE NOT EXISTS
 INSERT INTO system_settings (setting_key, setting_value, description)
 SELECT 'deepseek_api_key', '', 'DeepSeek API Key' WHERE NOT EXISTS (SELECT 1 FROM system_settings WHERE setting_key = 'deepseek_api_key');
 INSERT INTO system_settings (setting_key, setting_value, description)
-SELECT 'auto_cache_game_info', 'false', 'Auto cache game manifest (arcade only, speeds up scraping but uses SS quota)' WHERE NOT EXISTS (SELECT 1 FROM system_settings WHERE setting_key = 'auto_cache_game_info');
-INSERT INTO system_settings (setting_key, setting_value, description)
 SELECT 'ss_fuzzy_name_fallback', 'true', 'v1.3: 当 jeuInfos 严格匹配未命中时，回退到 jeuRecherche + 归一化精确相等挑候选，命中后元数据落库但 matched=false (疑似)。关闭可省配额，代价：命中率回退到 v1.2 水平。' WHERE NOT EXISTS (SELECT 1 FROM system_settings WHERE setting_key = 'ss_fuzzy_name_fallback');
 
 -- 创建临时子集表
@@ -370,14 +368,13 @@ CREATE TABLE IF NOT EXISTS scraper_system (
     rom_type VARCHAR(50),
     support_type VARCHAR(50),
     extensions VARCHAR(200),
-    icon_url VARCHAR(500),
-    media_scraped BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 为 scraper_system 表添加媒体刮削状态字段（兼容旧数据库）
-ALTER TABLE scraper_system ADD COLUMN IF NOT EXISTS media_scraped BOOLEAN DEFAULT FALSE;
+-- 刮削重写 P5：scraper_system 为本地系统字典，移除 SS 拉取相关列（兼容旧数据库）
+ALTER TABLE scraper_system DROP COLUMN IF EXISTS icon_url;
+ALTER TABLE scraper_system DROP COLUMN IF EXISTS media_scraped;
 
 -- 创建后台任务表
 CREATE TABLE IF NOT EXISTS background_task (
@@ -399,56 +396,7 @@ CREATE TABLE IF NOT EXISTS background_task (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- 创建媒体下载任务表
-CREATE TABLE IF NOT EXISTS media_download_task (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    task_id BIGINT NOT NULL,
-    game_id BIGINT,
-    game_name VARCHAR(255),
-    game_field_name VARCHAR(50) DEFAULT NULL,
-    platform_id BIGINT DEFAULT NULL,
-    platform_name VARCHAR(255) DEFAULT NULL,
-    media_type VARCHAR(50) NOT NULL,
-    download_url VARCHAR(1024) NOT NULL,
-    local_path VARCHAR(1024) NOT NULL,
-    file_size BIGINT DEFAULT 0,
-    status VARCHAR(20) DEFAULT 'PENDING',
-    priority INT DEFAULT 0,
-    retry_count INT DEFAULT 0,
-    error_message TEXT,
-    order_index BIGINT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (task_id) REFERENCES background_task(id),
-    FOREIGN KEY (game_id) REFERENCES game(id)
-);
 
--- 统一刮削任务池表（游戏信息刮削/媒体下载/街机自动下载）
-CREATE TABLE IF NOT EXISTS scrape_task (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    task_type VARCHAR(20) NOT NULL,
-    game_id BIGINT,
-    platform_id BIGINT,
-    rom_filename VARCHAR(500),
-    system_id INT,
-    ss_game_id BIGINT,
-    media_scope VARCHAR(512),
-    media_type VARCHAR(50),
-    media_region VARCHAR(10),
-    download_url VARCHAR(1024),
-    local_path VARCHAR(1024),
-    file_size BIGINT DEFAULT 0,
-    status VARCHAR(20) DEFAULT 'PENDING',
-    priority INT DEFAULT 0,
-    order_index BIGINT DEFAULT 0,
-    retry_count INT DEFAULT 0,
-    error_message TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_scrape_task_status_priority ON scrape_task(status, priority, order_index);
-CREATE INDEX IF NOT EXISTS idx_scrape_task_platform_status ON scrape_task(platform_id, status);
-CREATE INDEX IF NOT EXISTS idx_scrape_task_game_id ON scrape_task(game_id);
 
 -- ============================================================
 -- 增量补全已有数据库缺失的列（ALTER TABLE IF NOT EXISTS）
@@ -558,13 +506,6 @@ ALTER TABLE temp_subset_game ADD COLUMN IF NOT EXISTS videotable4k VARCHAR(255);
 ALTER TABLE temp_subset_game ADD COLUMN IF NOT EXISTS videotopper VARCHAR(255);
 ALTER TABLE temp_subset_game ADD COLUMN IF NOT EXISTS wheel_tarcisios VARCHAR(255);
 
--- V1.0.4 media_download_task 新增字段
-ALTER TABLE media_download_task ADD COLUMN IF NOT EXISTS platform_id BIGINT DEFAULT NULL;
-ALTER TABLE media_download_task ADD COLUMN IF NOT EXISTS platform_name VARCHAR(255) DEFAULT NULL;
-
--- V1.0.9 media_download_task 新增字段
-ALTER TABLE media_download_task ADD COLUMN IF NOT EXISTS game_field_name VARCHAR(50) DEFAULT NULL;
-
 -- V1.0.14 game 多文件游戏字段（多盘/合盘）
 ALTER TABLE game ADD COLUMN IF NOT EXISTS multi_file BOOLEAN DEFAULT false;
 ALTER TABLE game ADD COLUMN IF NOT EXISTS multi_file_content CLOB;
@@ -634,14 +575,6 @@ CREATE INDEX IF NOT EXISTS idx_notification_created ON notification(created_at);
 CREATE INDEX IF NOT EXISTS idx_notification_read ON notification(is_read);
 
 -- ============================================================
--- media_download_task 复合索引：优化按 (platform_id, status) 的 COUNT / 拉取
--- 前端媒体下载页面需频繁按平台+状态统计，旧有单列索引 idx_media_download_task_platform_id
--- 仍需对 status 二次过滤；此复合索引可直接命中，显著降低扫描行数。
--- ============================================================
-CREATE INDEX IF NOT EXISTS idx_mdt_platform_status ON media_download_task(platform_id, status);
-CREATE INDEX IF NOT EXISTS idx_mdt_status_order ON media_download_task(status, order_index);
-
--- ============================================================
 -- game 表索引：平台详情页与列表页高频使用 platform_id + scraped 过滤，
 -- 及 ORDER BY name 排序；没索引时每页都会全表扫描 + filesort，在大库下会
 -- 直接导致平台详情页卡死。另外 path 列在导入去重时频繁命中。
@@ -666,9 +599,6 @@ CREATE TABLE IF NOT EXISTS term_mapping (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_term_mapping_source_category ON term_mapping(source_term, category);
-
--- V1.0.19 scrape_task 新增 media_scope 列
-ALTER TABLE scrape_task ADD COLUMN IF NOT EXISTS media_scope VARCHAR(512) DEFAULT NULL;
 
 -- ============================================================
 -- V1.0.21 游戏光盘编号字段 + 后台任务可取消标记
@@ -721,12 +651,6 @@ ALTER TABLE rom_db ADD COLUMN IF NOT EXISTS game_name_cn VARCHAR(500);
 -- ============================================================
 ALTER TABLE game ADD COLUMN IF NOT EXISTS matched BOOLEAN DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_game_matched ON game(matched);
-
--- ============================================================
--- V1.0.27 scrape_task 新增 task_id 列（关联 background_task.id）
--- ============================================================
-ALTER TABLE scrape_task ADD COLUMN IF NOT EXISTS task_id BIGINT DEFAULT NULL;
-CREATE INDEX IF NOT EXISTS idx_scrape_task_task_id ON scrape_task(task_id);
 
 -- ============================================================
 -- V1.0.28 街机文件名精准匹配 + 存疑状态
@@ -871,3 +795,104 @@ CREATE TABLE IF NOT EXISTS platform_web_player_folder_assign (
     updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_pwp_folder_assign_folder ON platform_web_player_folder_assign(folder_id);
+
+-- ============================================================
+-- 刮削重写 P1：游戏身份层（R11/C1）
+--   game_identity      : 概念游戏身份（1:N 多个 key / 多个源 ID）
+--   identity_key       : 精确标识值（serial | crc32 | stem），UNIQUE(key_type, key_value)
+--   identity_source_id : 源侧游戏 ID 挂接（source='ss'|'libretro'|...）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS game_identity (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(255),
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS identity_key (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    identity_id BIGINT NOT NULL,
+    key_type    VARCHAR(16) NOT NULL,
+    key_value   VARCHAR(255) NOT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_identity_key UNIQUE (key_type, key_value)
+);
+CREATE INDEX IF NOT EXISTS idx_identity_key_identity ON identity_key(identity_id);
+
+CREATE TABLE IF NOT EXISTS identity_source_id (
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    identity_id    BIGINT NOT NULL,
+    source         VARCHAR(32) NOT NULL,
+    source_game_id VARCHAR(64) NOT NULL,
+    extra          VARCHAR(512),
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_identity_source_id UNIQUE (source, source_game_id)
+);
+CREATE INDEX IF NOT EXISTS idx_identity_source_identity ON identity_source_id(identity_id);
+
+-- R12：CRC 懒算缓存的文件指纹（大小 + 修改时间毫秒）
+ALTER TABLE game ADD COLUMN IF NOT EXISTS crc_file_size  BIGINT DEFAULT NULL;
+ALTER TABLE game ADD COLUMN IF NOT EXISTS crc_file_mtime BIGINT DEFAULT NULL;
+
+-- ============================================================
+-- 刮削重写 P2：统一媒体任务（media_job / media_job_item）
+--   media_job      : 一次提交的刮削任务（三区：RUNNING/PENDING/STOPPED，终态 COMPLETED/FAILED）
+--   media_job_item : 任务内单个游戏（item 内媒体按类型串行）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS media_job (
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    source        VARCHAR(32) NOT NULL,
+    params_json   CLOB,
+    status        VARCHAR(16) NOT NULL,
+    sort_order    INT DEFAULT 0,
+    total_games   INT DEFAULT 0,
+    done_games    INT DEFAULT 0,
+    failed_games  INT DEFAULT 0,
+    error_message VARCHAR(1000),
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    started_at    TIMESTAMP,
+    finished_at   TIMESTAMP,
+    updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS media_job_item (
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id        BIGINT NOT NULL,
+    game_id       BIGINT NOT NULL,
+    platform_id   BIGINT,
+    status        VARCHAR(16) NOT NULL,
+    failed_urls   CLOB,
+    error_message VARCHAR(1000),
+    order_index   INT DEFAULT 0,
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_job_status_sort ON media_job(status, sort_order);
+CREATE INDEX IF NOT EXISTS idx_media_job_item_job ON media_job_item(job_id, status);
+CREATE INDEX IF NOT EXISTS idx_media_job_item_game ON media_job_item(game_id, status);
+
+-- ============================================================
+-- 刮削重写 P3：媒体资产索引（R5/R11/E1）
+--   media_asset : 媒体缓存文件权威索引，挂 identity（可空=未识别，仅入缓存）
+--                 UNIQUE(source, file_path)；删游戏/平台不删（C4）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS media_asset (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    identity_id BIGINT,
+    source      VARCHAR(32) NOT NULL,
+    media_type  VARCHAR(64) NOT NULL,
+    region      VARCHAR(16),
+    file_path   VARCHAR(1024) NOT NULL,
+    file_size   BIGINT DEFAULT 0,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_media_asset_source_path UNIQUE (source, file_path)
+);
+CREATE INDEX IF NOT EXISTS idx_media_asset_identity ON media_asset(identity_id, source, media_type);
+
+-- ============================================================
+-- 刮削重写 P5：清理旧任务表（统一由 media_job / media_job_item 承接）
+-- ============================================================
+DROP TABLE IF EXISTS media_download_task;
+DROP TABLE IF EXISTS scrape_task;

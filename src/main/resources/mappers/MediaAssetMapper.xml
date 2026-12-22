@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.MediaAssetMapper">
+
+    <resultMap id="MediaAssetMap" type="com.gamelist.model.MediaAsset">
+        <id     column="id"          property="id"/>
+        <result column="identity_id" property="identityId"/>
+        <result column="source"      property="source"/>
+        <result column="media_type"  property="mediaType"/>
+        <result column="region"      property="region"/>
+        <result column="file_path"   property="filePath"/>
+        <result column="file_size"   property="fileSize"/>
+        <result column="created_at"  property="createdAt"/>
+        <result column="updated_at"  property="updatedAt"/>
+    </resultMap>
+
+    <sql id="allColumns">
+        id, identity_id, source, media_type, region, file_path, file_size, created_at, updated_at
+    </sql>
+
+    <insert id="insertAsset" parameterType="com.gamelist.model.MediaAsset"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO media_asset (identity_id, source, media_type, region, file_path, file_size)
+        VALUES (#{identityId}, #{source}, #{mediaType}, #{region}, #{filePath}, COALESCE(#{fileSize}, 0))
+    </insert>
+
+    <update id="updateAsset" parameterType="com.gamelist.model.MediaAsset">
+        UPDATE media_asset
+        SET identity_id = #{identityId},
+            media_type = #{mediaType},
+            region = #{region},
+            file_size = COALESCE(#{fileSize}, 0),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectBySourceAndPath" resultMap="MediaAssetMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_asset
+        WHERE source = #{source} AND file_path = #{filePath}
+    </select>
+
+    <select id="selectByIdentityAndSource" resultMap="MediaAssetMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_asset
+        WHERE identity_id = #{identityId} AND source = #{source}
+        ORDER BY id
+    </select>
+
+    <select id="countBySource" resultType="int">
+        SELECT COUNT(*) FROM media_asset WHERE source = #{source}
+    </select>
+
+</mapper>

@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.MediaJobMapper">
+
+    <resultMap id="MediaJobMap" type="com.gamelist.model.MediaJob">
+        <id     column="id"            property="id"/>
+        <result column="source"        property="source"/>
+        <result column="params_json"   property="paramsJson"/>
+        <result column="status"        property="status"/>
+        <result column="sort_order"    property="sortOrder"/>
+        <result column="total_games"   property="totalGames"/>
+        <result column="done_games"    property="doneGames"/>
+        <result column="failed_games"  property="failedGames"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="created_at"    property="createdAt"/>
+        <result column="started_at"    property="startedAt"/>
+        <result column="finished_at"   property="finishedAt"/>
+        <result column="updated_at"    property="updatedAt"/>
+    </resultMap>
+
+    <sql id="allColumns">
+        id, source, params_json, status, sort_order, total_games, done_games, failed_games,
+        error_message, created_at, started_at, finished_at, updated_at
+    </sql>
+
+    <insert id="insertJob" parameterType="com.gamelist.model.MediaJob"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO media_job (source, params_json, status, sort_order, total_games, done_games, failed_games, error_message)
+        VALUES (#{source}, #{paramsJson}, #{status},
+                COALESCE(#{sortOrder}, 0), COALESCE(#{totalGames}, 0),
+                COALESCE(#{doneGames}, 0), COALESCE(#{failedGames}, 0), #{errorMessage})
+    </insert>
+
+    <select id="selectJobById" resultMap="MediaJobMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByStatus" resultMap="MediaJobMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job
+        WHERE status = #{status}
+        ORDER BY sort_order, id
+    </select>
+
+    <select id="selectFirstByStatus" resultMap="MediaJobMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job
+        WHERE status = #{status}
+        ORDER BY sort_order, id
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestStopped" resultMap="MediaJobMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job
+        WHERE status = 'STOPPED'
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="countByStatus" resultType="int">
+        SELECT COUNT(*) FROM media_job WHERE status = #{status}
+    </select>
+
+    <update id="updateStatusFrom">
+        UPDATE media_job
+        SET status = #{toStatus},
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = #{fromStatus}
+    </update>
+
+    <update id="markStarted">
+        UPDATE media_job
+        SET status = 'RUNNING',
+            started_at = CURRENT_TIMESTAMP,
+            finished_at = NULL,
+            error_message = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="markFinished">
+        UPDATE media_job
+        SET status = #{status},
+            finished_at = CURRENT_TIMESTAMP,
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="incrementDone">
+        UPDATE media_job
+        SET done_games = COALESCE(done_games, 0) + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="incrementFailed">
+        UPDATE media_job
+        SET failed_games = COALESCE(failed_games, 0) + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="refreshProgressFromItems">
+        UPDATE media_job
+        SET done_games = (SELECT COUNT(*) FROM media_job_item WHERE job_id = #{id} AND status IN ('DONE', 'SKIPPED')),
+            failed_games = (SELECT COUNT(*) FROM media_job_item WHERE job_id = #{id} AND status IN ('FAILED', 'PARTIAL')),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateSortOrder">
+        UPDATE media_job
+        SET sort_order = #{sortOrder},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatusAndSortOrder">
+        UPDATE media_job
+        SET status = #{status},
+            sort_order = #{sortOrder},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectMaxSortOrder" resultType="java.lang.Integer">
+        SELECT MAX(sort_order) FROM media_job WHERE status = #{status}
+    </select>
+
+    <select id="selectMinSortOrder" resultType="java.lang.Integer">
+        SELECT MIN(sort_order) FROM media_job WHERE status = #{status}
+    </select>
+
+    <update id="recoverRunningToStopped">
+        UPDATE media_job
+        SET status = 'STOPPED',
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'RUNNING'
+    </update>
+
+    <delete id="deleteJob">
+        DELETE FROM media_job WHERE id = #{id}
+    </delete>
+
+</mapper>

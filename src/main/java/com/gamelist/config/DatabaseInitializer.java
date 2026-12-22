@@ -125,7 +125,8 @@ public class DatabaseInitializer implements ApplicationRunner {
                 String upper = trimmed.toUpperCase();
                 boolean idempotentDdl = upper.startsWith("ALTER TABLE")
                         || upper.startsWith("CREATE TABLE IF NOT EXISTS")
-                        || upper.startsWith("CREATE INDEX IF NOT EXISTS");
+                        || upper.startsWith("CREATE INDEX IF NOT EXISTS")
+                        || upper.startsWith("DROP TABLE IF EXISTS");
                 if (!idempotentDdl) {
                     continue;
                 }

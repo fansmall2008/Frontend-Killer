@@ -1,6 +1,7 @@
 package com.gamelist.controller;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gamelist.config.ScreenScraperConfig;
+import com.gamelist.model.ScraperSystem;
 import com.gamelist.service.ScraperSettingsService;
 import com.gamelist.service.ScraperSystemService;
 import com.gamelist.service.ScreenScraperApiService;
@@ -92,27 +94,30 @@ public class ScreenScraperController {
         Map<String, Object> response = new HashMap<>();
         
         try {
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            String username = settings.getOrDefault("username", "");
-            String password = settings.getOrDefault("password", "");
-            
+            // 系统字典数据源唯一 = 内置 /data/system-baseline.json（R13），不调用 ScreenScraper 网络接口
             scraperSystemService.clearAll();
             
-            int count = screenScraperApiService.fetchAndSaveSystems(username, password, scraperSystemService);
+            List<ScraperSystem> baselineSystems = screenScraperApiService.loadBaselineSystems();
+            if (baselineSystems.isEmpty()) {
+                response.put("success", false);
+                response.put("message", "内置系统基础数据为空");
+                return ResponseEntity.ok(response);
+            }
             
+            int count = scraperSystemService.batchInsert(baselineSystems);
             if (count == 0) {
                 response.put("success", false);
-                response.put("message", "未获取到系统数据");
+                response.put("message", "未加载到系统数据");
                 return ResponseEntity.ok(response);
             }
             
             response.put("success", true);
-            response.put("message", "系统初始化成功");
+            response.put("message", "系统字典已从内置基础数据重新加载");
             response.put("count", count);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);
-            response.put("message", "初始化失败: " + e.getMessage());
+            response.put("message", "加载失败: " + e.getMessage());
             return ResponseEntity.ok(response);
         }
     }

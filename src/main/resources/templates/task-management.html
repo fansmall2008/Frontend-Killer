@@ -21,39 +21,6 @@
                 <button id="clearAllBtn" class="btn btn-danger" data-i18n="clear_all_tasks">清空所有任务</button>
             </div>
 
-            <div id="mediaDownloadPanel" class="media-download-panel" style="display: none;">
-                <h4 class="mb-3" data-i18n="media_download_task_title">📥 媒体下载任务</h4>
-                <div class="media-stats">
-                    <div class="media-stat-item">
-                        <span class="media-stat-label" data-i18n="total_count_label">总数量</span>
-                        <span id="mediaTotal" class="media-stat-value">0</span>
-                    </div>
-                    <div class="media-stat-item">
-                        <span class="media-stat-label" data-i18n="completed_label">已完成</span>
-                        <span id="mediaCompleted" class="media-stat-value text-success">0</span>
-                    </div>
-                    <div class="media-stat-item">
-                        <span class="media-stat-label" data-i18n="failed_label">失败</span>
-                        <span id="mediaFailed" class="media-stat-value text-danger">0</span>
-                    </div>
-                    <div class="media-stat-item">
-                        <span class="media-stat-label" data-i18n="pending_label">待处理</span>
-                        <span id="mediaPending" class="media-stat-value text-warning">0</span>
-                    </div>
-                    <div class="media-stat-item">
-                        <span class="media-stat-label" data-i18n="downloading_label">下载中</span>
-                        <span id="mediaDownloading" class="media-stat-value text-info">0</span>
-                    </div>
-                </div>
-                <div class="progress mt-3">
-                    <div id="mediaProgressBar" class="progress-bar" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
-                </div>
-                <div class="mt-3">
-                    <button id="startMediaDownloadBtn" class="btn" onclick="startMediaDownload()" data-i18n="start_download">开始下载</button>
-                    <button id="stopMediaDownloadBtn" class="btn btn-danger" onclick="stopMediaDownload()" data-i18n="stop_download">停止下载</button>
-                </div>
-            </div>
-
             <div id="taskList" class="space-y-4">
                 <!-- 任务卡片将通过JavaScript动态添加 -->
                 <div class="text-center text-muted py-8">
@@ -163,80 +130,6 @@
             }, 5000);
         }
         
-        // 加载媒体下载任务状态
-        function loadMediaDownloadStatus(taskId) {
-            if (!taskId) return;
-
-            fetch(`/api/tasks/${taskId}/media-tasks`)
-                .then(response => response.json())
-                .then(data => {
-                    const panel = document.getElementById('mediaDownloadPanel');
-                    if (data.total > 0) {
-                        panel.style.display = 'block';
-                        document.getElementById('mediaTotal').textContent = data.total;
-                        document.getElementById('mediaCompleted').textContent = data.completed;
-                        document.getElementById('mediaFailed').textContent = data.failed;
-                        document.getElementById('mediaPending').textContent = data.pending;
-                        document.getElementById('mediaDownloading').textContent = data.downloading;
-
-                        const progressBar = document.getElementById('mediaProgressBar');
-                        progressBar.style.width = data.progress + '%';
-                        progressBar.setAttribute('aria-valuenow', data.progress);
-                    } else {
-                        panel.style.display = 'none';
-                    }
-                })
-                .catch(error => {
-                    console.error('加载媒体下载状态失败:', error);
-                });
-        }
-
-        // 开始媒体下载
-        function startMediaDownload() {
-            const tasks = document.querySelectorAll('.task-card');
-            if (tasks.length === 0) {
-                showNotification('error', I18n.t('error_label', '错误'), I18n.t('no_scrape_task', '没有刮削任务'));
-                return;
-            }
-
-            const firstTaskId = tasks[0].getAttribute('data-task-id');
-
-            fetch(`/api/tasks/${firstTaskId}/start-media-download`, {
-                method: 'POST'
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    showNotification('success', I18n.t('success_label', '成功'), data.message);
-                } else {
-                    showNotification('error', I18n.t('error_label', '错误'), data.message);
-                }
-            })
-            .catch(error => {
-                console.error('开始媒体下载失败:', error);
-                showNotification('error', I18n.t('error_label', '错误'), I18n.t('start_media_download_failed', '开始媒体下载失败'));
-            });
-        }
-
-        // 停止媒体下载
-        function stopMediaDownload() {
-            fetch('/api/tasks/stop-media-download', {
-                method: 'POST'
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    showNotification('success', I18n.t('success_label', '成功'), data.message);
-                } else {
-                    showNotification('error', I18n.t('error_label', '错误'), data.message);
-                }
-            })
-            .catch(error => {
-                console.error('停止媒体下载失败:', error);
-                showNotification('error', I18n.t('error_label', '错误'), I18n.t('stop_media_download_failed', '停止媒体下载失败'));
-            });
-        }
-
         // 加载任务列表
         function loadTasks() {
             fetch('/api/tasks')
@@ -451,15 +344,6 @@
 
             // 清空所有任务按钮
             document.getElementById('clearAllBtn').addEventListener('click', clearAllTasks);
-
-            // 每3秒刷新一次媒体下载状态
-            setInterval(() => {
-                const tasks = document.querySelectorAll('.task-card');
-                if (tasks.length > 0) {
-                    const firstTaskId = tasks[0].getAttribute('data-task-id');
-                    loadMediaDownloadStatus(firstTaskId);
-                }
-            }, 3000);
         });
     </script>
 

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import com.gamelist.model.Game;
 import com.gamelist.model.PlatformStatistics;
@@ -88,4 +89,8 @@ public interface GameMapper {
     
     // 更新平台下所有游戏的PLATFORM_PATH
     int updatePlatformPathForAllGames(Long platformId, String platformPath);
+
+    // CRC 懒算指纹回写（R12：crc32 + 文件大小 + 修改时间）
+    int updateGameCrcFingerprint(@Param("id") Long id, @Param("crc32") String crc32,
+            @Param("crcFileSize") Long crcFileSize, @Param("crcFileMtime") Long crcFileMtime);
 }

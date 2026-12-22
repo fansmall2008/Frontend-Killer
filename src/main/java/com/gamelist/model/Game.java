@@ -144,6 +144,9 @@ public class Game {
     private String genre;
     private String players;
     private String crc32;
+    // ========== CRC 懒算指纹（R12：算 CRC 时的 ROM 文件大小/修改时间，变了视为文件被换 → 重算） ==========
+    private Long crcFileSize;
+    private Long crcFileMtime;
     private String md5;
     private String lang;
     private String genreid;
@@ -632,6 +635,22 @@ public class Game {
 
     public void setCrc32(String crc32) {
         this.crc32 = crc32;
+    }
+
+    public Long getCrcFileSize() {
+        return crcFileSize;
+    }
+
+    public void setCrcFileSize(Long crcFileSize) {
+        this.crcFileSize = crcFileSize;
+    }
+
+    public Long getCrcFileMtime() {
+        return crcFileMtime;
+    }
+
+    public void setCrcFileMtime(Long crcFileMtime) {
+        this.crcFileMtime = crcFileMtime;
     }
 
     public String getMd5() {

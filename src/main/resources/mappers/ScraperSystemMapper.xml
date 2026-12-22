@@ -24,15 +24,13 @@
         <result column="rom_type" property="romType"/>
         <result column="support_type" property="supportType"/>
         <result column="extensions" property="extensions"/>
-        <result column="icon_url" property="iconUrl"/>
-        <result column="media_scraped" property="mediaScraped"/>
         <result column="created_at" property="createdAt"/>
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
     
     <insert id="insert" parameterType="com.gamelist.model.ScraperSystem" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO scraper_system (system_id, parent_id, name, name_en, name_fr, name_jp, name_cn, nom_eu, nom_launchbox, nom_hyperspin, nom_recalbox, nom_retropie, noms_commun, company, type, release_year, end_year, rom_type, support_type, extensions, icon_url, media_scraped)
-        VALUES (#{systemId}, #{parentId}, #{name}, #{nameEn}, #{nameFr}, #{nameJp}, #{nameCn}, #{nomEu}, #{nomLaunchbox}, #{nomHyperspin}, #{nomRecalbox}, #{nomRetropie}, #{nomsCommun}, #{company}, #{type}, #{releaseYear}, #{endYear}, #{romType}, #{supportType}, #{extensions}, #{iconUrl}, #{mediaScraped})
+        INSERT INTO scraper_system (system_id, parent_id, name, name_en, name_fr, name_jp, name_cn, nom_eu, nom_launchbox, nom_hyperspin, nom_recalbox, nom_retropie, noms_commun, company, type, release_year, end_year, rom_type, support_type, extensions)
+        VALUES (#{systemId}, #{parentId}, #{name}, #{nameEn}, #{nameFr}, #{nameJp}, #{nameCn}, #{nomEu}, #{nomLaunchbox}, #{nomHyperspin}, #{nomRecalbox}, #{nomRetropie}, #{nomsCommun}, #{company}, #{type}, #{releaseYear}, #{endYear}, #{romType}, #{supportType}, #{extensions})
     </insert>
     
     <update id="update" parameterType="com.gamelist.model.ScraperSystem">
@@ -56,9 +54,7 @@
             end_year = #{endYear},
             rom_type = #{romType},
             support_type = #{supportType},
-            extensions = #{extensions},
-            icon_url = #{iconUrl},
-            media_scraped = #{mediaScraped}
+            extensions = #{extensions}
         WHERE id = #{id}
     </update>
     
@@ -81,8 +77,4 @@
     <delete id="deleteAll">
         DELETE FROM scraper_system
     </delete>
-    
-    <update id="updateMediaScraped">
-        UPDATE scraper_system SET media_scraped = #{scraped} WHERE system_id = #{systemId}
-    </update>
 </mapper>

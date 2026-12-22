@@ -255,21 +255,24 @@
                 document.getElementById('scraperCred').style.color = 'var(--accent-danger)';
             });
 
-        // 4. Load media download status
-        fetch('/api/media-download/status')
+        // 4. Load media jobs status（刮削重写 P4：改接 /api/media-jobs）
+        fetch('/api/media-jobs')
             .then(r => r.json())
             .then(data => {
-                const pending = data.pendingCount || data.totalPending || 0;
-                const active = data.activeCount || data.totalActive || 0;
+                const runningJobs = data.running || [];
+                const pendingJobs = data.pending || [];
+                const remaining = j => Math.max(0, (j.totalGames || 0) - (j.doneGames || 0) - (j.failedGames || 0));
+                const active = runningJobs.reduce((s, j) => s + remaining(j), 0);
+                const pending = pendingJobs.reduce((s, j) => s + remaining(j), 0);
                 document.getElementById('mediaPending').textContent = pending;
                 document.getElementById('mediaActive').textContent = active;
 
                 const badge = document.getElementById('mediaStatusBadge');
-                if (active > 0) {
+                if (runningJobs.length > 0) {
                     badge.textContent = I18n.t('dash_active_status', '进行中');
                     badge.style.background = 'var(--accent-success)';
                     badge.style.color = '#fff';
-                } else if (pending > 0) {
+                } else if (pendingJobs.length > 0) {
                     badge.textContent = I18n.t('dash_queued', '排队中');
                     badge.style.background = 'var(--accent-warning-subtle)';
                     badge.style.color = 'var(--accent-warning)';

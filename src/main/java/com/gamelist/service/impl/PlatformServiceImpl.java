@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.gamelist.mapper.GameMapper;
-import com.gamelist.mapper.MediaDownloadTaskMapper;
 import com.gamelist.mapper.PlatformMapper;
 import com.gamelist.mapper.TempSubsetMapper;
 import com.gamelist.model.BackgroundTask;
@@ -39,9 +38,6 @@ public class PlatformServiceImpl implements PlatformService {
     
     @Autowired
     private GameMapper gameMapper;
-    
-    @Autowired
-    private MediaDownloadTaskMapper mediaDownloadTaskMapper;
     
     @Autowired
     private TaskService taskService;
@@ -797,9 +793,7 @@ public class PlatformServiceImpl implements PlatformService {
     @Override
     public void deletePlatform(Long id) {
         logger.info("删除平台: ID={}", id);
-        // 先删除关联的媒体下载任务（解决外键约束）
-        mediaDownloadTaskMapper.deleteByPlatformId(id);
-        // 再删除关联游戏
+        // 删除关联游戏（媒体缓存文件、media_asset、game_identity 保留，见设计 C4）
         gameMapper.deleteGamesByPlatformId(id);
         // 最后删除平台
         platformMapper.deletePlatform(id);
@@ -1586,10 +1580,6 @@ public class PlatformServiceImpl implements PlatformService {
                 throw new IllegalArgumentException("刮削系统不存在: systemId=" + systemId);
             }
 
-            // 先记录该系统媒体是否已刮削：updatePlatform 会同步触发 icon 下载并可能置位 media_scraped，
-            // 必须在绑定前读取原始状态，否则未刮削的系统会被误判为已刮削而跳过全量媒体刮削
-            boolean wasScraped = scraperSystemService.isMediaScraped(systemId);
-
             // 如果指定了区域，设置平台的 logoRegion
             if (region != null && !region.isEmpty()) {
                 platform.setLogoRegion(region);
@@ -1604,14 +1594,7 @@ public class PlatformServiceImpl implements PlatformService {
             result.put("systemId", systemId);
             result.put("systemName", scraperSystem.getName());
 
-            // 2. 该系统媒体未刮削 → 自动发起系统媒体刮削（SS 系统媒体文件，非游戏刮削）
-            if (wasScraped) {
-                result.put("scraped", true);
-                result.put("scrapeStarted", false);
-                result.put("message", "已绑定系统 " + scraperSystem.getName());
-                return result;
-            }
-
+            // 2. 自动发起系统媒体刮削（SS 系统媒体文件，属 SS Provider 可选能力，非游戏刮削）
             result.put("scraped", false);
             Map<String, String> settings = scraperSettingsService.getSettings();
             String username = settings.get("username");

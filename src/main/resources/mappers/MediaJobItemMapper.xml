@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.MediaJobItemMapper">
+
+    <resultMap id="MediaJobItemMap" type="com.gamelist.model.MediaJobItem">
+        <id     column="id"            property="id"/>
+        <result column="job_id"        property="jobId"/>
+        <result column="game_id"       property="gameId"/>
+        <result column="platform_id"   property="platformId"/>
+        <result column="status"        property="status"/>
+        <result column="failed_urls"   property="failedUrls"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="order_index"   property="orderIndex"/>
+        <result column="created_at"    property="createdAt"/>
+        <result column="updated_at"    property="updatedAt"/>
+        <result column="game_name"     property="gameName"/>
+    </resultMap>
+
+    <sql id="allColumns">
+        id, job_id, game_id, platform_id, status, failed_urls, error_message,
+        order_index, created_at, updated_at
+    </sql>
+
+    <insert id="insertItem" parameterType="com.gamelist.model.MediaJobItem"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO media_job_item (job_id, game_id, platform_id, status, order_index)
+        VALUES (#{jobId}, #{gameId}, #{platformId}, #{status}, COALESCE(#{orderIndex}, 0))
+    </insert>
+
+    <insert id="insertItemsBatch">
+        INSERT INTO media_job_item (job_id, game_id, platform_id, status, order_index)
+        VALUES
+        <foreach collection="items" item="it" separator=",">
+            (#{it.jobId}, #{it.gameId}, #{it.platformId}, #{it.status}, COALESCE(#{it.orderIndex}, 0))
+        </foreach>
+    </insert>
+
+    <select id="selectItemById" resultMap="MediaJobItemMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job_item
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectItemsByJobId" resultMap="MediaJobItemMap">
+        SELECT i.id, i.job_id, i.game_id, i.platform_id, i.status, i.failed_urls, i.error_message,
+               i.order_index, i.created_at, i.updated_at, g.name AS game_name
+        FROM media_job_item i
+        LEFT JOIN game g ON g.id = i.game_id
+        WHERE i.job_id = #{jobId}
+        ORDER BY i.order_index, i.id
+    </select>
+
+    <select id="selectNextPendingItem" resultMap="MediaJobItemMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_job_item
+        WHERE job_id = #{jobId} AND status = 'PENDING'
+        ORDER BY order_index, id
+        LIMIT 1
+    </select>
+
+    <update id="claimItem">
+        UPDATE media_job_item
+        SET status = 'RUNNING',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <update id="finishItem">
+        UPDATE media_job_item
+        SET status = #{status},
+            failed_urls = #{failedUrls},
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectStatusCountsByJobId" resultType="com.gamelist.model.MediaJobItemStatusCount">
+        SELECT job_id AS jobId, status AS status, COUNT(*) AS cnt
+        FROM media_job_item
+        WHERE job_id = #{jobId}
+        GROUP BY job_id, status
+    </select>
+
+    <select id="selectStatusCountsByJobIds" resultType="com.gamelist.model.MediaJobItemStatusCount">
+        SELECT job_id AS jobId, status AS status, COUNT(*) AS cnt
+        FROM media_job_item
+        WHERE job_id IN
+        <foreach collection="jobIds" item="jid" open="(" separator="," close=")">
+            #{jid}
+        </foreach>
+        GROUP BY job_id, status
+    </select>
+
+    <update id="resetItemsForResume">
+        UPDATE media_job_item
+        SET status = 'PENDING',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE job_id = #{jobId}
+          AND status IN ('RUNNING', 'STOPPED', 'FAILED', 'PARTIAL')
+    </update>
+
+    <update id="recoverRunningToStopped">
+        UPDATE media_job_item
+        SET status = 'STOPPED',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'RUNNING'
+    </update>
+
+    <select id="selectActiveGameIds" resultType="java.lang.Long">
+        SELECT DISTINCT i.game_id
+        FROM media_job_item i
+        JOIN media_job j ON j.id = i.job_id
+        WHERE i.game_id IN
+        <foreach collection="gameIds" item="gid" open="(" separator="," close=")">
+            #{gid}
+        </foreach>
+          AND j.status IN ('PENDING', 'RUNNING')
+          AND i.status IN ('PENDING', 'RUNNING')
+    </select>
+
+    <delete id="deleteByJobId">
+        DELETE FROM media_job_item WHERE job_id = #{jobId}
+    </delete>
+
+</mapper>

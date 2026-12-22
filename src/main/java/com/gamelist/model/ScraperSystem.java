@@ -1,5 +1,8 @@
 package com.gamelist.model;
 
+/**
+ * 本地系统字典（R13）：只保留基础信息，数据源为内置 /data/system-baseline.json。
+ */
 public class ScraperSystem {
     private Long id;
     private Integer systemId;
@@ -29,9 +32,7 @@ public class ScraperSystem {
     private String supportType;
     private String extensions;
     
-    // 图标和时间字段
-    private String iconUrl;
-    private Boolean mediaScraped;
+    // 时间字段
     private String createdAt;
     private String updatedAt;
 
@@ -113,14 +114,6 @@ public class ScraperSystem {
 
     public void setReleaseYear(Integer releaseYear) {
         this.releaseYear = releaseYear;
-    }
-
-    public String getIconUrl() {
-        return iconUrl;
-    }
-
-    public void setIconUrl(String iconUrl) {
-        this.iconUrl = iconUrl;
     }
 
     public String getCreatedAt() {
@@ -225,13 +218,5 @@ public class ScraperSystem {
 
     public void setNomsCommun(String nomsCommun) {
         this.nomsCommun = nomsCommun;
-    }
-
-    public Boolean getMediaScraped() {
-        return mediaScraped;
-    }
-
-    public void setMediaScraped(Boolean mediaScraped) {
-        this.mediaScraped = mediaScraped;
     }
 }

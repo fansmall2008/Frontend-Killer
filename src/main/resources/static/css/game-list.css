@@ -1080,3 +1080,24 @@ tr.row-suspect {
 .game-table th.sortable:hover {
     background: rgba(139, 92, 246, 0.08);
 }
+
+/* ---- Row: 关联媒体缓存文件按钮（R3） ---- */
+.row-relink-btn {
+    margin-left: 6px;
+    padding: 1px 5px;
+    font-size: 11px;
+    line-height: 1.4;
+    background: transparent;
+    border: 1px solid var(--border-default, rgba(255, 255, 255, .12));
+    border-radius: 4px;
+    color: var(--text-secondary, #8b90a5);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    vertical-align: middle;
+}
+
+.row-relink-btn:hover {
+    border-color: var(--accent-primary, #8b5cf6);
+    color: var(--accent-primary, #8b5cf6);
+    box-shadow: 0 0 8px var(--accent-primary-glow, rgba(139, 92, 246, .25));
+}

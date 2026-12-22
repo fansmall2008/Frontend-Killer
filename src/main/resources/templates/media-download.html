@@ -23,18 +23,20 @@
                 <button class="btn btn-warning" id="btnPauseAll" onclick="pauseAll()">
                     <span class="btn-icon">⏸️</span> <span data-i18n="btn_pause_all">全部暂停</span>
                 </button>
-                <button class="btn btn-danger" id="btnStopAll" onclick="stopAll()">
-                    <span class="btn-icon">⏹️</span> <span data-i18n="btn_stop_all">全部停止</span>
+                <button class="btn btn-success" id="btnResumeAll" onclick="resumeAll()">
+                    <span class="btn-icon">▶️</span> <span data-i18n="btn_resume_all">全部恢复</span>
                 </button>
-            </div>
-            <div class="md-toolbar-right">
                 <button class="btn" onclick="manualRefresh()">
                     <span class="btn-icon">🔄</span> <span data-i18n="refresh_status">刷新状态</span>
                 </button>
             </div>
+            <div class="md-toolbar-right">
+                <span class="md-drag-hint" data-i18n="md_drag_hint">拖拽卡片可跨区/区内调整下载顺序</span>
+                <span class="md-global-badge idle" id="globalStatusBadge">--</span>
+            </div>
         </div>
 
-        <!-- ====== SS 配额面板（紧凑一行） ====== -->
+        <!-- ====== 配额面板（紧凑一行） ====== -->
         <div class="md-quota-bar" id="quotaBar">
             <div class="md-quota-item">
                 <span class="md-quota-label" data-i18n="quota_today_short">今日配额</span>
@@ -54,40 +56,90 @@
                 <span class="md-quota-label" data-i18n="quota_level_short">等级</span>
                 <span class="md-quota-value md-quota-level" id="qLevel">-</span>
             </div>
-            <div class="md-quota-item md-quota-global-status">
-                <span class="md-phase-badge" id="globalPhaseBadge">--</span>
+            <div class="md-quota-item">
+                <span class="md-quota-label" data-i18n="md_quota_ko">今日失败</span>
+                <span class="md-quota-value" id="qKo">-</span>
             </div>
         </div>
 
-        <!-- ====== 平台任务列表 ====== -->
-        <div id="platformList" class="md-platform-list">
-            <div class="loading">
-                <div class="loading-spinner"></div>
-                <p data-i18n="loading_text">加载中...</p>
-            </div>
+        <!-- ====== 三区任务列表 ====== -->
+        <div class="md-zones" id="zones">
+
+            <!-- 正在下载（全局唯一） -->
+            <section class="md-zone md-zone-running" data-zone="RUNNING">
+                <div class="md-zone-head">
+                    <span class="md-zone-dot"></span>
+                    <span class="md-zone-title" data-i18n="md_zone_running">正在下载</span>
+                    <span class="md-zone-count" id="runningCount">0</span>
+                </div>
+                <div class="md-zone-body" id="zoneRunning"></div>
+            </section>
+
+            <!-- 待下载 -->
+            <section class="md-zone md-zone-pending" data-zone="PENDING">
+                <div class="md-zone-head">
+                    <span class="md-zone-dot"></span>
+                    <span class="md-zone-title" data-i18n="md_zone_pending">待下载</span>
+                    <span class="md-zone-count" id="pendingCount">0</span>
+                </div>
+                <div class="md-zone-body" id="zonePending"></div>
+            </section>
+
+            <!-- 已停止 -->
+            <section class="md-zone md-zone-stopped" data-zone="STOPPED">
+                <div class="md-zone-head">
+                    <span class="md-zone-dot"></span>
+                    <span class="md-zone-title" data-i18n="md_zone_stopped">已停止</span>
+                    <span class="md-zone-count" id="stoppedCount">0</span>
+                </div>
+                <div class="md-zone-body" id="zoneStopped"></div>
+            </section>
+
         </div>
 
         <!-- ====== 空状态 ====== -->
-        <div id="emptyState" class="empty-state" style="display:none;">
+        <div id="emptyState" class="md-empty" style="display:none;">
             <h3>📭 <span data-i18n="no_tasks_title">暂无媒体下载任务</span></h3>
-            <p data-i18n="no_tasks_desc">当前没有需要刮削的媒体文件，请先执行刮削任务</p>
+            <p data-i18n="md_no_tasks_desc">当前没有正在进行或排队的媒体任务，请在游戏列表或平台管理中发起刮削/下载</p>
         </div>
 
     </div>
 
-    <!-- ====== 失败任务弹窗 ====== -->
-    <div id="failedTaskModal" class="ft-modal-overlay" style="display:none;">
-        <div class="ft-modal">
-            <div class="ft-modal-header">
-                <h3 id="failedModalTitle">❗ 失败任务</h3>
-                <div class="ft-header-actions">
-                    <button id="ftClearAllBtn" class="ft-clear-all-btn" onclick="clearAllFailedTasks()" style="display:none;" data-i18n="failed_clear_all">清除全部</button>
-                    <button class="ft-modal-close" onclick="closeFailedTaskModal()">&times;</button>
+    <!-- ====== 删除任务弹窗 ====== -->
+    <div id="deleteJobModal" class="md-modal-overlay" style="display:none;">
+        <div class="md-modal">
+            <h3 class="md-modal-title">
+                <span data-i18n="md_delete_modal_title">删除任务</span>
+                <span class="md-modal-jobid" id="delJobIdLabel"></span>
+            </h3>
+            <p class="md-modal-desc" data-i18n="md_delete_modal_desc">是否同时删除该任务已下载的媒体文件？</p>
+            <p class="md-modal-sub" data-i18n="md_delete_modal_hint">「保留已下载文件」只删除任务记录，不删除磁盘上的媒体文件。</p>
+            <div class="md-modal-actions">
+                <button class="btn" id="btnDeleteKeep" onclick="confirmDeleteJob(false)">
+                    <span data-i18n="md_delete_keep_files">保留已下载文件</span>
+                </button>
+                <button class="btn btn-danger" id="btnDeleteWithFiles" onclick="confirmDeleteJob(true)">
+                    <span data-i18n="md_delete_with_files">同时删除已下载文件</span>
+                </button>
+                <button class="btn btn-ghost" onclick="closeDeleteModal()">
+                    <span data-i18n="md_delete_cancel">取消</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== 任务详情弹窗 ====== -->
+    <div id="jobDetailModal" class="md-modal-overlay" style="display:none;">
+        <div class="md-modal md-modal-wide">
+            <div class="md-detail-head">
+                <h3 class="md-modal-title" id="jobDetailTitle"></h3>
+                <div class="md-detail-head-actions">
+                    <button class="btn btn-sm" onclick="reloadJobDetail()" data-i18n-title="refresh_status">🔄</button>
+                    <button class="md-modal-close" onclick="closeJobDetail()">&times;</button>
                 </div>
             </div>
-            <div id="failedTaskList" class="ft-modal-body">
-                <p class="ft-loading" data-i18n="failed_loading">加载中...</p>
-            </div>
+            <div class="md-detail-summary" id="jobDetailSummary"></div>
+            <div class="md-detail-items" id="jobDetailItems"></div>
         </div>
     </div>
 
@@ -95,186 +147,118 @@
     (function() {
         'use strict';
 
+        var POLL_INTERVAL = 10000;
+
         // ========== 状态 ==========
-        let refreshing = false;
-        let expandedPlatforms = new Set();   // 展开的平台 ID
-        let lastGlobalPhase = '';
-        let lastIsPaused = false;
+        var state = { running: [], pending: [], stopped: [], quota: null, currentJobId: null };
+        var refreshing = false;
+        var pollTimer = null;
+        var dragJobId = null;
+        var pendingDeleteJobId = null;
+        var detailJobId = null;
 
         // ========== 工具函数 ==========
         function $(id) { return document.getElementById(id); }
 
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
         function showToast(message, type) {
-            const toast = document.createElement('div');
-            toast.className = 'toast ' + type;
+            var toast = document.createElement('div');
+            toast.className = 'toast ' + (type || 'success');
             toast.textContent = message;
             document.body.appendChild(toast);
-            setTimeout(() => toast.remove(), 3000);
+            setTimeout(function() { toast.remove(); }, 3000);
         }
 
-        function phaseLabel(phase) {
-            const map = {
-                'INFO_SCRAPING': '信息刮削中',
-                'MEDIA_DOWNLOAD': '媒体下载中',
-                'PAUSED': '已暂停',
-                'STOPPED': '已停止',
-                'WAITING': '等待中',
-                'COMPLETED': '已完成'
+        function formatTime(v) {
+            if (v == null) return '-';
+            var d = new Date(v);
+            if (isNaN(d.getTime())) return String(v);
+            function p(n) { return String(n).padStart(2, '0'); }
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' '
+                + p(d.getHours()) + ':' + p(d.getMinutes());
+        }
+
+        function sourceLabel(source) {
+            if (!source) return '-';
+            if (source === 'ss') return 'ScreenScraper';
+            if (source === 'libretro') return 'Libretro';
+            return source;
+        }
+
+        function jobTitle(job) {
+            var p = job.params || {};
+            var type = p.type || ((p.gameIds && p.gameIds.length > 1) ? 'batch'
+                : ((p.gameIds && p.gameIds.length === 1) ? 'single' : 'platform'));
+            if (type === 'single') return I18n.t('md_job_type_single', '单游戏任务');
+            if (type === 'batch') return I18n.t('md_job_type_batch', '批量任务') + ' (' + (p.gameIds ? p.gameIds.length : (job.totalGames || 0)) + ')';
+            return I18n.t('md_job_type_platform', '平台任务') + (p.platformId ? ' #' + p.platformId : '');
+        }
+
+        function jobStatusLabel(status) {
+            var map = {
+                RUNNING: ['md_status_job_running', '正在下载'],
+                PENDING: ['md_status_job_pending', '等待中'],
+                STOPPED: ['md_status_job_stopped', '已停止'],
+                COMPLETED: ['md_status_job_completed', '已完成'],
+                FAILED: ['md_status_job_failed', '失败']
             };
-            return map[phase] || phase || '--';
+            var e = map[status];
+            return e ? I18n.t(e[0], e[1]) : (status || '-');
         }
 
-        function phaseClass(phase) {
-            const map = {
-                'INFO_SCRAPING': 'info-scraping',
-                'MEDIA_DOWNLOAD': 'media-downloading',
-                'PAUSED': 'paused',
-                'STOPPED': 'stopped',
-                'WAITING': 'waiting',
-                'COMPLETED': 'completed'
+        function itemStatusLabel(status) {
+            var map = {
+                PENDING: ['md_item_pending', '等待中'],
+                RUNNING: ['md_item_running', '下载中'],
+                DONE: ['md_item_done', '完成'],
+                PARTIAL: ['md_item_partial', '部分成功'],
+                FAILED: ['md_item_failed', '失败'],
+                SKIPPED: ['md_item_skipped', '跳过'],
+                STOPPED: ['md_item_stopped', '已停止']
             };
-            return map[phase] || 'waiting';
+            var e = map[status];
+            return e ? I18n.t(e[0], e[1]) : (status || '-');
         }
-
-        // ========== 全局控制 ==========
-        window.pauseAll = async function() {
-            try {
-                const r = await fetch('/api/scraper/pause-all', { method: 'POST' });
-                const d = await r.json();
-                if (d.success) {
-                    showToast(I18n.t('paused_all', '已暂停所有平台'), 'success');
-                    refreshData();
-                } else {
-                    showToast(d.message || I18n.t('pause_failed', '暂停失败'), 'error');
-                }
-            } catch (e) {
-                showToast(I18n.t('pause_failed', '暂停失败'), 'error');
-            }
-        };
-
-        window.stopAll = async function() {
-            if (!confirm(I18n.t('confirm_stop_all', '确定要停止所有平台的刮削吗？'))) return;
-            try {
-                const r = await fetch('/api/scraper/stop-all', { method: 'POST' });
-                const d = await r.json();
-                if (d.success) {
-                    showToast(I18n.t('stopped_all', '已停止所有平台'), 'success');
-                    refreshData();
-                } else {
-                    showToast(d.message || I18n.t('stop_failed', '停止失败'), 'error');
-                }
-            } catch (e) {
-                showToast(I18n.t('stop_failed', '停止失败'), 'error');
-            }
-        };
-
-        window.manualRefresh = function() {
-            refreshData();
-        };
-
-        // ========== 平台级控制 ==========
-        window.pausePlatform = async function(pid) {
-            try {
-                const r = await fetch('/api/scraper/platforms/' + pid + '/pause', { method: 'POST' });
-                const d = await r.json();
-                showToast(d.success ? I18n.t('paused_platform', '已暂停') : (d.message || I18n.t('pause_failed', '暂停失败')),
-                    d.success ? 'success' : 'error');
-                refreshData();
-            } catch (e) { showToast(I18n.t('pause_failed', '暂停失败'), 'error'); }
-        };
-
-        window.resumePlatform = async function(pid) {
-            try {
-                const r = await fetch('/api/scraper/platforms/' + pid + '/resume', { method: 'POST' });
-                const d = await r.json();
-                showToast(d.success ? I18n.t('resumed_platform', '已恢复') : (d.message || I18n.t('resume_failed', '恢复失败')),
-                    d.success ? 'success' : 'error');
-                refreshData();
-            } catch (e) { showToast(I18n.t('resume_failed', '恢复失败'), 'error'); }
-        };
-
-        window.stopPlatform = async function(pid) {
-            if (!confirm(I18n.t('confirm_stop_platform', '确定要停止该平台的刮削吗？'))) return;
-            try {
-                const r = await fetch('/api/scraper/platforms/' + pid + '/stop', { method: 'POST' });
-                const d = await r.json();
-                showToast(d.success ? I18n.t('stopped_platform', '已停止') : (d.message || I18n.t('stop_failed', '停止失败')),
-                    d.success ? 'success' : 'error');
-                refreshData();
-            } catch (e) { showToast(I18n.t('stop_failed', '停止失败'), 'error'); }
-        };
-
-        window.clearPlatformQueue = async function(pid, btn) {
-            if (!confirm(I18n.t('confirm_clear_queue', '确定要清除该平台的整个刮削队列吗？将删除该平台所有排队/运行/停止/失败/完成的任务，且不可恢复。'))) return;
-            if (btn) btn.disabled = true;
-            try {
-                const r = await fetch('/api/scraper/platforms/' + pid + '/clear-queue', { method: 'POST' });
-                const d = await r.json();
-                if (d.success) {
-                    showToast(d.message || (I18n.t('cleared_queue', '已清除刮削队列') + ' ' + (d.deletedCount || 0) + ' ' + I18n.t('cleared_queue_unit', '条')), 'success');
-                    expandedPlatforms.delete(pid);
-                    refreshData();
-                } else {
-                    showToast(d.message || I18n.t('clear_queue_failed', '清除队列失败'), 'error');
-                    if (btn) btn.disabled = false;
-                }
-            } catch (e) {
-                showToast(I18n.t('clear_queue_failed', '清除队列失败'), 'error');
-                if (btn) btn.disabled = false;
-            }
-        };
-
-        // ========== 折叠控制 ==========
-        window.togglePlatform = function(pid) {
-            if (expandedPlatforms.has(pid)) {
-                expandedPlatforms.delete(pid);
-            } else {
-                expandedPlatforms.add(pid);
-            }
-            renderPlatformCards(lastData);
-        };
 
         // ========== 数据拉取 ==========
-        let lastData = null;
-
-        async function fetchProgress() {
-            const r = await fetch('/api/scraper/platform-progress');
-            const d = await r.json();
-            return d.success ? d.data : null;
-        }
-
-        async function fetchQuota() {
-            const r = await fetch('/api/scraper/thread-status');
-            const d = await r.json();
-            return d.success ? d.data : null;
-        }
-
         async function refreshData() {
             if (refreshing) return;
+            if (dragJobId != null) return; // 拖拽中不重渲染，避免打断手势
             refreshing = true;
             try {
-                const [progress, quota] = await Promise.all([fetchProgress(), fetchQuota()]);
-                lastData = progress;
-                updateQuotaBar(quota);
-                updateGlobalControls(progress);
-                renderPlatformCards(progress);
+                var r = await fetch('/api/media-jobs');
+                var d = await r.json();
+                if (d && d.success) {
+                    state = d;
+                    render();
+                }
             } catch (e) {
-                console.error('刷新失败:', e);
+                console.error('刷新媒体任务失败:', e);
             } finally {
                 refreshing = false;
             }
         }
 
-        // ========== 配额面板 ==========
-        function updateQuotaBar(data) {
-            if (!data || !data.quota) return;
-            const q = data.quota;
-            const today = (q.requestsToday || 0).toLocaleString();
-            const max = (q.maxRequestsPerDay || 0).toLocaleString();
-            $('qRequests').textContent = today + ' / ' + max;
-            const pct = q.usagePercent || 0;
+        // ========== 渲染 ==========
+        function render() {
+            updateQuotaBar(state.quota);
+            updateGlobalControls();
+            renderZones();
+        }
+
+        function updateQuotaBar(q) {
+            if (!q) return;
+            var today = q.requestsToday || 0;
+            var max = q.maxRequestsPerDay || 0;
+            $('qRequests').textContent = today.toLocaleString() + ' / ' + max.toLocaleString();
+            var pct = max > 0 ? Math.min(100, Math.round(today / max * 100)) : 0;
             $('qPct').textContent = pct + '%';
-            const bar = $('qBar');
+            var bar = $('qBar');
             bar.style.width = pct + '%';
             if (pct >= 90) {
                 bar.style.background = 'var(--accent-danger)';
@@ -286,196 +270,498 @@
                 bar.style.background = 'var(--accent-success)';
                 $('qPct').style.color = 'var(--accent-success)';
             }
-            $('qThreads').textContent = data.maxThreads || '-';
+            $('qThreads').textContent = q.maxThreads != null ? q.maxThreads : '-';
             $('qLevel').textContent = q.userNiveau || '-';
+            $('qKo').textContent = q.requestsKoToday != null ? q.requestsKoToday : '-';
         }
 
-        // ========== 全局控制按钮状态 ==========
-        function updateGlobalControls(data) {
-            if (!data) return;
-            lastGlobalPhase = data.globalPhase || '';
-            lastIsPaused = data.isPaused || false;
-            const btn = $('btnPauseAll');
-            if (lastIsPaused || lastGlobalPhase === 'PAUSED') {
-                btn.innerHTML = '<span class="btn-icon">▶️</span> <span data-i18n="btn_resume_all">' + I18n.t('btn_resume_all', '全部恢复') + '</span>';
-                btn.className = 'btn btn-success';
-                btn.onclick = resumeAll;
+        function updateGlobalControls() {
+            var running = state.running || [];
+            var pending = state.pending || [];
+            var stopped = state.stopped || [];
+            $('btnPauseAll').disabled = running.length === 0;
+            $('btnResumeAll').disabled = stopped.length === 0;
+
+            var badge = $('globalStatusBadge');
+            var text, cls;
+            if (running.length > 0) {
+                text = I18n.t('md_global_running', '下载中');
+                cls = 'running';
+            } else if (pending.length > 0) {
+                text = I18n.t('md_global_queued', '排队中');
+                cls = 'queued';
             } else {
-                btn.innerHTML = '<span class="btn-icon">⏸️</span> <span data-i18n="btn_pause_all">' + I18n.t('btn_pause_all', '全部暂停') + '</span>';
-                btn.className = 'btn btn-warning';
-                btn.onclick = pauseAll;
+                text = I18n.t('md_global_idle', '空闲');
+                cls = 'idle';
             }
-            // 全局阶段 badge
-            const badge = $('globalPhaseBadge');
-            badge.textContent = phaseLabel(lastGlobalPhase);
-            badge.className = 'md-phase-badge ' + phaseClass(lastGlobalPhase);
+            badge.textContent = text;
+            badge.className = 'md-global-badge ' + cls;
         }
+
+        function renderZones() {
+            var running = state.running || [];
+            var pending = state.pending || [];
+            var stopped = state.stopped || [];
+
+            $('runningCount').textContent = running.length;
+            $('pendingCount').textContent = pending.length;
+            $('stoppedCount').textContent = stopped.length;
+
+            renderZoneBody('zoneRunning', running, 'RUNNING', 'md_zone_empty_running', '当前没有正在下载的任务');
+            renderZoneBody('zonePending', pending, 'PENDING', 'md_zone_empty_pending', '没有等待下载的任务');
+            renderZoneBody('zoneStopped', stopped, 'STOPPED', 'md_zone_empty_stopped', '停止区为空');
+
+            var total = running.length + pending.length + stopped.length;
+            $('zones').style.display = total === 0 ? 'none' : '';
+            $('emptyState').style.display = total === 0 ? '' : 'none';
+        }
+
+        function renderZoneBody(bodyId, jobs, zoneStatus, emptyKey, emptyDefault) {
+            var body = $(bodyId);
+            if (!jobs || jobs.length === 0) {
+                body.innerHTML = '<div class="md-zone-empty">' + escapeHtml(I18n.t(emptyKey, emptyDefault)) + '</div>';
+                return;
+            }
+            var html = '';
+            for (var i = 0; i < jobs.length; i++) {
+                html += renderJobCard(jobs[i], zoneStatus);
+            }
+            body.innerHTML = html;
+        }
+
+        function renderJobCard(job, zoneStatus) {
+            var total = job.totalGames || 0;
+            var done = job.doneGames || 0;
+            var failed = job.failedGames || 0;
+            var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
+            var stLower = String(job.status || '').toLowerCase();
+
+            var html = '<div class="md-job-card md-status-' + escapeHtml(stLower) + '" draggable="true" data-job-id="' + job.id + '">';
+            html += '<div class="md-job-drag" title="">⋮⋮</div>';
+            html += '<div class="md-job-main">';
+
+            // 头部：编号 / 来源 / 标题 / 状态
+            html += '<div class="md-job-head">';
+            html += '<span class="md-job-id">#' + job.id + '</span>';
+            html += '<span class="md-job-source src-' + escapeHtml(job.source || '') + '">' + escapeHtml(sourceLabel(job.source)) + '</span>';
+            html += '<span class="md-job-title">' + escapeHtml(jobTitle(job)) + '</span>';
+            html += '<span class="md-job-badge badge-' + escapeHtml(stLower) + '">' + escapeHtml(jobStatusLabel(job.status)) + '</span>';
+            html += '</div>';
+
+            // 元信息
+            html += '<div class="md-job-meta">';
+            html += '<span>' + escapeHtml(I18n.t('md_job_games_total', '游戏')) + ' ' + total + '</span>';
+            html += '<span>' + escapeHtml(I18n.t('md_job_done', '完成')) + ' ' + done + '</span>';
+            if (failed > 0) {
+                html += '<span class="md-meta-failed">' + escapeHtml(I18n.t('md_job_failed', '失败')) + ' ' + failed + '</span>';
+            }
+            html += '<span>' + escapeHtml(I18n.t('md_job_created', '创建于')) + ' ' + escapeHtml(formatTime(job.createdAt)) + '</span>';
+            html += '</div>';
+
+            // 进度条（运行中始终显示；其余有进度才显示）
+            if (zoneStatus === 'RUNNING' || done > 0) {
+                html += '<div class="md-job-progress">';
+                html += '<div class="md-job-progress-track"><div class="md-job-progress-fill" style="width:' + pct + '%"></div></div>';
+                html += '<span class="md-job-progress-pct">' + done + '/' + total + ' (' + pct + '%)</span>';
+                html += '</div>';
+            }
+
+            // item 状态分布
+            var chips = renderCountChips(job.itemCounts || {});
+            if (chips) {
+                html += '<div class="md-job-counts">' + chips + '</div>';
+            }
+
+            if (job.errorMessage) {
+                html += '<div class="md-job-error" title="' + escapeHtml(job.errorMessage) + '">' + escapeHtml(job.errorMessage) + '</div>';
+            }
+
+            html += '</div>'; // end main
+
+            // 操作按钮
+            html += '<div class="md-job-actions">';
+            if (zoneStatus === 'RUNNING' || zoneStatus === 'PENDING') {
+                html += '<button class="md-btn md-btn-stop" onclick="stopJob(' + job.id + ')" title="' + escapeHtml(I18n.t('md_btn_stop', '停止')) + '">⏹ <span>' + escapeHtml(I18n.t('md_btn_stop', '停止')) + '</span></button>';
+            }
+            if (zoneStatus === 'STOPPED') {
+                html += '<button class="md-btn md-btn-resume" onclick="resumeJob(' + job.id + ')" title="' + escapeHtml(I18n.t('md_btn_resume', '恢复')) + '">▶ <span>' + escapeHtml(I18n.t('md_btn_resume', '恢复')) + '</span></button>';
+            }
+            html += '<button class="md-btn" onclick="openJobDetail(' + job.id + ')" title="' + escapeHtml(I18n.t('md_btn_detail', '详情')) + '">ℹ <span>' + escapeHtml(I18n.t('md_btn_detail', '详情')) + '</span></button>';
+            html += '<button class="md-btn md-btn-danger" onclick="askDeleteJob(' + job.id + ')" title="' + escapeHtml(I18n.t('md_btn_delete', '删除')) + '">🗑 <span>' + escapeHtml(I18n.t('md_btn_delete', '删除')) + '</span></button>';
+            html += '</div>';
+
+            html += '</div>'; // end card
+            return html;
+        }
+
+        function renderCountChips(counts) {
+            var order = [
+                ['PENDING', 'md_item_pending', '等待中'],
+                ['RUNNING', 'md_item_running', '下载中'],
+                ['DONE', 'md_item_done', '完成'],
+                ['PARTIAL', 'md_item_partial', '部分成功'],
+                ['FAILED', 'md_item_failed', '失败'],
+                ['SKIPPED', 'md_item_skipped', '跳过'],
+                ['STOPPED', 'md_item_stopped', '已停止']
+            ];
+            var html = '';
+            for (var i = 0; i < order.length; i++) {
+                var n = counts[order[i][0]];
+                if (!n) continue;
+                html += '<span class="md-chip chip-' + order[i][0].toLowerCase() + '">'
+                    + escapeHtml(I18n.t(order[i][1], order[i][2])) + ' ' + n + '</span>';
+            }
+            return html;
+        }
+
+        // ========== 全局控制 ==========
+        window.manualRefresh = function() {
+            refreshData();
+        };
+
+        window.pauseAll = async function() {
+            try {
+                var r = await fetch('/api/media-jobs/pause-all', { method: 'POST' });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(d.message || I18n.t('md_paused_all', '已请求暂停当前任务'), 'success');
+                } else {
+                    showToast(d.message || I18n.t('md_op_failed', '操作失败'), 'error');
+                }
+            } catch (e) {
+                showToast(I18n.t('md_op_failed', '操作失败'), 'error');
+            }
+            refreshData();
+        };
 
         window.resumeAll = async function() {
             try {
-                const r = await fetch('/api/scraper/resume-all', { method: 'POST' });
-                const d = await r.json();
-                showToast(d.success ? I18n.t('resumed_all', '已恢复所有平台') : (d.message || I18n.t('resume_failed', '恢复失败')),
-                    d.success ? 'success' : 'error');
-                refreshData();
-            } catch (e) { showToast(I18n.t('resume_failed', '恢复失败'), 'error'); }
+                var r = await fetch('/api/media-jobs/resume-all', { method: 'POST' });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(d.message || I18n.t('md_resumed_all', '已恢复停止区最近的任务'), 'success');
+                } else {
+                    showToast(d.message || I18n.t('md_op_failed', '操作失败'), 'error');
+                }
+            } catch (e) {
+                showToast(I18n.t('md_op_failed', '操作失败'), 'error');
+            }
+            refreshData();
         };
 
-        // ========== 平台卡片渲染 ==========
-        function renderPlatformCards(data) {
-            const container = $('platformList');
-            const empty = $('emptyState');
-            if (!data || !data.platforms || data.platforms.length === 0) {
-                container.style.display = 'none';
-                empty.style.display = '';
+        // ========== 任务操作 ==========
+        window.stopJob = async function(id) {
+            try {
+                var r = await fetch('/api/media-jobs/' + id + '/stop', { method: 'POST' });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(d.message || I18n.t('md_stop_requested', '已请求停止任务'), 'success');
+                } else {
+                    showToast(d.message || I18n.t('md_op_failed', '操作失败'), 'error');
+                }
+            } catch (e) {
+                showToast(I18n.t('md_op_failed', '操作失败'), 'error');
+            }
+            refreshData();
+        };
+
+        window.resumeJob = async function(id) {
+            try {
+                var r = await fetch('/api/media-jobs/' + id + '/resume', { method: 'POST' });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(d.message || I18n.t('md_resumed_job', '已恢复任务'), 'success');
+                } else {
+                    showToast(d.message || I18n.t('md_op_failed', '操作失败'), 'error');
+                }
+            } catch (e) {
+                showToast(I18n.t('md_op_failed', '操作失败'), 'error');
+            }
+            refreshData();
+        };
+
+        // ========== 删除弹窗 ==========
+        window.askDeleteJob = function(id) {
+            pendingDeleteJobId = id;
+            $('delJobIdLabel').textContent = '#' + id;
+            $('deleteJobModal').style.display = 'flex';
+        };
+
+        window.closeDeleteModal = function() {
+            pendingDeleteJobId = null;
+            $('deleteJobModal').style.display = 'none';
+        };
+
+        window.confirmDeleteJob = async function(withFiles) {
+            if (pendingDeleteJobId == null) return;
+            var id = pendingDeleteJobId;
+            var btnK = $('btnDeleteKeep');
+            var btnW = $('btnDeleteWithFiles');
+            btnK.disabled = true;
+            btnW.disabled = true;
+            try {
+                var r = await fetch('/api/media-jobs/' + id + '?deleteDownloaded=' + (withFiles ? 'true' : 'false'), { method: 'DELETE' });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(d.message || I18n.t('md_deleted_job', '已删除任务'), 'success');
+                    closeDeleteModal();
+                    if (detailJobId === id) closeJobDetail();
+                } else {
+                    showToast(d.message || I18n.t('md_op_failed', '操作失败'), 'error');
+                }
+            } catch (e) {
+                showToast(I18n.t('md_op_failed', '操作失败'), 'error');
+            } finally {
+                btnK.disabled = false;
+                btnW.disabled = false;
+                refreshData();
+            }
+        };
+
+        // ========== 详情弹窗 ==========
+        window.openJobDetail = function(id) {
+            detailJobId = id;
+            $('jobDetailTitle').textContent = I18n.t('md_detail_title', '任务详情') + ' #' + id;
+            $('jobDetailSummary').innerHTML = '<div class="md-zone-empty">' + escapeHtml(I18n.t('loading_text', '加载中...')) + '</div>';
+            $('jobDetailItems').innerHTML = '';
+            $('jobDetailModal').style.display = 'flex';
+            loadJobDetail();
+        };
+
+        window.closeJobDetail = function() {
+            detailJobId = null;
+            $('jobDetailModal').style.display = 'none';
+        };
+
+        window.reloadJobDetail = function() {
+            if (detailJobId != null) loadJobDetail();
+        };
+
+        async function loadJobDetail() {
+            if (detailJobId == null) return;
+            var id = detailJobId;
+            try {
+                var r = await fetch('/api/media-jobs/' + id);
+                var d = await r.json();
+                if (detailJobId !== id) return;
+                if (!d.success || !d.data) {
+                    $('jobDetailSummary').innerHTML = '<div class="md-zone-empty">' + escapeHtml(d.message || I18n.t('md_op_failed', '操作失败')) + '</div>';
+                    return;
+                }
+                renderJobDetail(d.data);
+            } catch (e) {
+                $('jobDetailSummary').innerHTML = '<div class="md-zone-empty">' + escapeHtml(String(e)) + '</div>';
+            }
+        }
+
+        function sumItem(labelKey, labelDefault, value) {
+            return '<div class="md-sum-item"><span class="md-sum-label">' + escapeHtml(I18n.t(labelKey, labelDefault))
+                + '</span><span class="md-sum-value">' + escapeHtml(value == null ? '-' : String(value)) + '</span></div>';
+        }
+
+        function renderJobDetail(job) {
+            var p = job.params || {};
+            var sum = '<div class="md-sum-grid">';
+            sum += sumItem('md_job_source', '来源', sourceLabel(job.source));
+            sum += sumItem('md_job_title_label', '任务', jobTitle(job));
+            sum += sumItem('md_job_status_label', '状态', jobStatusLabel(job.status));
+            sum += sumItem('md_job_games_total', '游戏', job.totalGames || 0);
+            sum += sumItem('md_job_done', '完成', job.doneGames || 0);
+            sum += sumItem('md_job_failed', '失败', job.failedGames || 0);
+            sum += sumItem('md_job_created', '创建于', formatTime(job.createdAt));
+            sum += sumItem('md_job_started', '开始于', formatTime(job.startedAt));
+            sum += sumItem('md_job_finished', '结束于', formatTime(job.finishedAt));
+            var mediaDesc = p.scrapeAllMedia ? I18n.t('md_media_all', '全部媒体') : ((p.mediaTypes || []).join(', ') || '-');
+            mediaDesc += ' · ' + (p.overwrite ? I18n.t('md_overwrite_yes', '覆盖已有') : I18n.t('md_overwrite_no', '不覆盖'));
+            sum += sumItem('md_params_media', '媒体范围', mediaDesc);
+            sum += '</div>';
+            if (job.errorMessage) {
+                sum += '<div class="md-job-error">' + escapeHtml(job.errorMessage) + '</div>';
+            }
+            $('jobDetailSummary').innerHTML = sum;
+
+            var items = job.items || [];
+            if (items.length === 0) {
+                $('jobDetailItems').innerHTML = '<div class="md-zone-empty">' + escapeHtml(I18n.t('md_detail_no_items', '暂无任务项')) + '</div>';
                 return;
             }
-            container.style.display = '';
-            empty.style.display = 'none';
 
-            let html = '';
-            for (const p of data.platforms) {
-                const pid = p.platformId;
-                const expanded = expandedPlatforms.has(pid);
-                const phase = p.phase || 'WAITING';
-                const isFinished = phase === 'COMPLETED' || phase === 'STOPPED';
-                const isPaused = phase === 'PAUSED';
-                const isActive = !isFinished && !isPaused;
+            var LIMIT = 300;
+            var html = '<table class="md-items-table"><thead><tr>'
+                + '<th style="width:48px;">#</th>'
+                + '<th>' + escapeHtml(I18n.t('md_col_game', '游戏')) + '</th>'
+                + '<th style="width:110px;">' + escapeHtml(I18n.t('md_col_status', '状态')) + '</th>'
+                + '<th>' + escapeHtml(I18n.t('md_col_error', '错误信息')) + '</th>'
+                + '</tr></thead><tbody>';
+            var count = Math.min(items.length, LIMIT);
+            for (var i = 0; i < count; i++) {
+                var it = items[i];
+                var stLower = String(it.status || '').toLowerCase();
+                html += '<tr>';
+                html += '<td>' + (it.orderIndex != null ? it.orderIndex : i) + '</td>';
+                html += '<td><a href="/curator/game-edit?id=' + it.gameId + '" target="_blank">' + escapeHtml(it.gameName || ('#' + it.gameId)) + '</a></td>';
+                html += '<td><span class="md-chip chip-' + escapeHtml(stLower) + '">' + escapeHtml(itemStatusLabel(it.status)) + '</span></td>';
+                html += '<td class="md-item-error" title="' + escapeHtml(it.errorMessage || '') + '">' + escapeHtml(it.errorMessage || '') + '</td>';
+                html += '</tr>';
+            }
+            html += '</tbody></table>';
+            if (items.length > LIMIT) {
+                html += '<div class="md-items-more">'
+                    + escapeHtml(I18n.t('md_detail_show_limited', '共 {0} 项，仅显示前 {1} 项')
+                        .replace('{0}', String(items.length)).replace('{1}', String(LIMIT)))
+                    + '</div>';
+            }
+            $('jobDetailItems').innerHTML = html;
+        }
 
-                // 默认展开：进行中的平台展开，已完成折叠
-                if (expanded && !expandedPlatforms.has(pid)) { /* skip */ }
-                const show = expandedPlatforms.has(pid);
-
-                html += '<div class="md-card' + (isActive ? ' md-card-active' : '') + (isFinished ? ' md-card-done' : '') + '">';
-
-                // Card header
-                html += '<div class="md-card-head" onclick="togglePlatform(' + pid + ')">';
-                html += '<div class="md-card-head-left">';
-                html += '<span class="md-chevron">' + (show ? '▼' : '▶') + '</span> ';
-                html += '<span class="md-card-name">' + escapeHtml(p.platformName || 'Platform ' + pid) + '</span>';
-                html += '<span class="md-phase-badge ' + phaseClass(phase) + '">' + phaseLabel(phase) + '</span>';
-                html += '</div>';
-                html += '<div class="md-card-head-right" onclick="event.stopPropagation()">';
-
-                // 阶段摘要（折叠时可见）
-                if (!show) {
-                    html += '<span class="md-card-summary">';
-                    if (phase === 'INFO_SCRAPING') {
-                        html += (p.infoCompleted || 0) + '/' + (p.infoTotal || 0);
-                    } else if (phase === 'MEDIA_DOWNLOAD') {
-                        html += I18n.t('summary_media', '媒体') + ': ' + (p.mediaCompleted || 0) + '/' + (p.mediaTotal || 0);
-                    } else if (phase === 'COMPLETED') {
-                        html += I18n.t('summary_done', '完成');
-                    }
-                    html += '</span>';
+        // ========== 拖拽排序 ==========
+        function collectEntriesFromDom() {
+            var entries = [];
+            var zones = [
+                ['zoneRunning', 'RUNNING'],
+                ['zonePending', 'PENDING'],
+                ['zoneStopped', 'STOPPED']
+            ];
+            for (var z = 0; z < zones.length; z++) {
+                var cards = document.querySelectorAll('#' + zones[z][0] + ' .md-job-card');
+                for (var i = 0; i < cards.length; i++) {
+                    entries.push({ id: Number(cards[i].dataset.jobId), status: zones[z][1], sortOrder: i });
                 }
+            }
+            return entries;
+        }
 
-                // 操作按钮
-                if (isActive) {
-                    html += '<button class="btn btn-sm btn-warning" onclick="pausePlatform(' + pid + ')" title="' + I18n.t('btn_pause', '暂停') + '">⏸️</button>';
-                    html += '<button class="btn btn-sm btn-danger" onclick="stopPlatform(' + pid + ')" title="' + I18n.t('btn_stop', '停止') + '">⏹️</button>';
-                } else if (isPaused) {
-                    html += '<button class="btn btn-sm btn-success" onclick="resumePlatform(' + pid + ')" title="' + I18n.t('btn_resume', '恢复') + '">▶️</button>';
-                    html += '<button class="btn btn-sm btn-danger" onclick="stopPlatform(' + pid + ')" title="' + I18n.t('btn_stop', '停止') + '">⏹️</button>';
+        async function submitReorder(entries) {
+            try {
+                var r = await fetch('/api/media-jobs/reorder', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(entries)
+                });
+                var d = await r.json();
+                if (d.success) {
+                    showToast(I18n.t('md_reorder_done', '排序已更新'), 'success');
+                } else {
+                    showToast(d.message || I18n.t('md_reorder_failed', '更新排序失败'), 'error');
                 }
-                // 清除队列：任何阶段都可用，把该平台整个刮削队列删掉
-                html += '<button class="btn btn-sm btn-danger" onclick="clearPlatformQueue(' + pid + ', this)" title="' + I18n.t('btn_clear_queue', '清除刮削队列（删除该平台所有任务）') + '">🗑️</button>';
+            } catch (e) {
+                showToast(I18n.t('md_reorder_failed', '更新排序失败'), 'error');
+            }
+            refreshData();
+        }
 
-                html += '</div></div>';
+        function clearDragClasses() {
+            document.querySelectorAll('.md-job-card.md-dragging').forEach(function(c) { c.classList.remove('md-dragging'); });
+            document.querySelectorAll('.md-zone.drag-over').forEach(function(z) { z.classList.remove('drag-over'); });
+        }
 
-                // Card body (展开时显示)
-                if (show) {
-                    html += '<div class="md-card-body">';
+        document.addEventListener('dragstart', function(e) {
+            var card = e.target && e.target.closest ? e.target.closest('.md-job-card') : null;
+            if (!card) return;
+            dragJobId = Number(card.dataset.jobId);
+            card.classList.add('md-dragging');
+            try {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(dragJobId));
+            } catch (err) { /* ignore */ }
+        });
 
-                    // 当前阶段描述
-                    if (phase === 'INFO_SCRAPING') {
-                        html += '<div class="md-detail-row"><span class="md-detail-label">' + I18n.t('detail_phase', '阶段') + '</span>';
-                        html += '<span class="md-detail-value">' + I18n.t('phase_info', '信息刮削') + ' (' + (p.infoCompleted||0) + '/' + (p.infoTotal||0) + ')</span></div>';
-                    } else if (phase === 'MEDIA_DOWNLOAD') {
-                        html += '<div class="md-detail-row"><span class="md-detail-label">' + I18n.t('detail_phase', '阶段') + '</span>';
-                        html += '<span class="md-detail-value">' + I18n.t('phase_media', '媒体下载') + ' (' + (p.mediaCompleted||0) + '/' + (p.mediaTotal||0) + ')</span></div>';
+        document.addEventListener('dragend', function() {
+            dragJobId = null;
+            clearDragClasses();
+        });
+
+        document.addEventListener('dragover', function(e) {
+            if (dragJobId == null) return;
+            var zone = e.target && e.target.closest ? e.target.closest('.md-zone') : null;
+            if (!zone) return;
+            e.preventDefault();
+            try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* ignore */ }
+            var body = zone.querySelector('.md-zone-body');
+            var dragEl = document.querySelector('.md-job-card.md-dragging');
+            if (!body || !dragEl) return;
+
+            document.querySelectorAll('.md-zone').forEach(function(z) {
+                z.classList.toggle('drag-over', z === zone);
+            });
+
+            var zoneType = zone.dataset.zone;
+            var ph = body.querySelector('.md-zone-empty');
+            if (ph) ph.remove();
+
+            if (zoneType === 'RUNNING') {
+                // 运行区全局唯一：从其他区拖入时，把原运行任务挤出到待下载区顶部
+                if (!dragEl.closest('#zoneRunning')) {
+                    var pendingBody = $('zonePending');
+                    var others = Array.prototype.slice.call(body.querySelectorAll('.md-job-card'));
+                    for (var i = 0; i < others.length; i++) {
+                        if (others[i] !== dragEl) {
+                            pendingBody.insertBefore(others[i], pendingBody.firstChild);
+                        }
                     }
-
-                    // 当前游戏
-                    if (p.currentGame) {
-                        html += '<div class="md-detail-row"><span class="md-detail-label">' + I18n.t('detail_current', '当前') + '</span>';
-                        html += '<span class="md-detail-value md-game-name">' + escapeHtml(p.currentGame) + '</span></div>';
-                    }
-
-                    // 统计行
-                    html += '<div class="md-stats-row">';
-                    // 信息刮削统计
-                    html += '<div class="md-stat-group">';
-                    html += '<div class="md-stat-group-title">' + I18n.t('group_info', '信息刮削') + '</div>';
-                    html += '<div class="md-stat-cells">';
-                    html += '<div class="md-stat-cell"><span class="md-stat-num md-stat-done">' + (p.infoCompleted||0) + '</span><span class="md-stat-lbl">' + I18n.t('completed_label', '完成') + '</span></div>';
-                    html += '<div class="md-stat-cell">';
-                    if (p.infoFailed > 0) {
-                        html += '<a href="#" class="md-stat-num md-stat-fail md-fail-link" onclick="showFailedTasks(\'GAME_INFO\');return false;" title="' + I18n.t('failed_view', '查看失败任务') + '">' + p.infoFailed + '</a>';
-                    } else {
-                        html += '<span class="md-stat-num md-stat-fail">0</span>';
-                    }
-                    html += '<span class="md-stat-lbl">' + I18n.t('failed_label', '失败') + '</span></div>';
-                    html += '</div></div>';
-                    // 媒体下载统计
-                    html += '<div class="md-stat-group">';
-                    html += '<div class="md-stat-group-title">' + I18n.t('group_media', '媒体下载') + '</div>';
-                    html += '<div class="md-stat-cells">';
-                    html += '<div class="md-stat-cell"><span class="md-stat-num md-stat-done">' + (p.mediaCompleted||0) + '</span><span class="md-stat-lbl">' + I18n.t('completed_label', '完成') + '</span></div>';
-                    html += '<div class="md-stat-cell"><span class="md-stat-num md-stat-pending">' + (p.mediaPending||0) + '</span><span class="md-stat-lbl">' + I18n.t('pending_label', '待处理') + '</span></div>';
-                    html += '<div class="md-stat-cell">';
-                    if (p.mediaFailed > 0) {
-                        html += '<a href="#" class="md-stat-num md-stat-fail md-fail-link" onclick="showFailedTasks(\'MEDIA_DOWNLOAD\');return false;" title="' + I18n.t('failed_view', '查看失败任务') + '">' + p.mediaFailed + '</a>';
-                    } else {
-                        html += '<span class="md-stat-num md-stat-fail">0</span>';
-                    }
-                    html += '<span class="md-stat-lbl">' + I18n.t('failed_label', '失败') + '</span></div>';
-                    html += '</div></div>';
-                    html += '</div>';
-
-                    // 进度条（信息刮削）
-                    if (p.infoTotal > 0) {
-                        const infoPct = Math.round((p.infoCompleted / p.infoTotal) * 100);
-                        html += '<div class="md-progress-row"><span class="md-progress-label">' + I18n.t('progress_info', '信息进度') + '</span>';
-                        html += '<div class="md-progress-track"><div class="md-progress-fill" style="width:' + infoPct + '%"></div></div>';
-                        html += '<span class="md-progress-pct">' + infoPct + '%</span></div>';
-                    }
-                    // 进度条（媒体下载）
-                    if (p.mediaTotal > 0) {
-                        const mdPct = Math.round((p.mediaCompleted / p.mediaTotal) * 100);
-                        html += '<div class="md-progress-row"><span class="md-progress-label">' + I18n.t('progress_media', '媒体进度') + '</span>';
-                        html += '<div class="md-progress-track"><div class="md-progress-fill md-progress-media" style="width:' + mdPct + '%"></div></div>';
-                        html += '<span class="md-progress-pct">' + mdPct + '%</span></div>';
-                    }
-
-                    html += '</div>'; // end card body
                 }
-
-                html += '</div>'; // end card
+                if (dragEl.parentElement !== body) {
+                    body.appendChild(dragEl);
+                }
+                return;
             }
 
-            container.innerHTML = html;
-        }
+            // PENDING / STOPPED：按卡片中线计算插入位置
+            var cards = Array.prototype.slice.call(body.querySelectorAll('.md-job-card')).filter(function(c) { return c !== dragEl; });
+            var beforeEl = null;
+            for (var j = 0; j < cards.length; j++) {
+                var rect = cards[j].getBoundingClientRect();
+                if (e.clientY < rect.top + rect.height / 2) {
+                    beforeEl = cards[j];
+                    break;
+                }
+            }
+            if (beforeEl) {
+                if (dragEl.nextElementSibling !== beforeEl) {
+                    body.insertBefore(dragEl, beforeEl);
+                }
+            } else if (!(dragEl.parentElement === body && !dragEl.nextElementSibling)) {
+                body.appendChild(dragEl);
+            }
+        });
 
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text || '';
-            return div.innerHTML;
-        }
+        document.addEventListener('drop', function(e) {
+            if (dragJobId == null) return;
+            var zone = e.target && e.target.closest ? e.target.closest('.md-zone') : null;
+            if (!zone) return;
+            e.preventDefault();
+            clearDragClasses();
+            dragJobId = null;
+            var entries = collectEntriesFromDom();
+            if (entries.length > 0) {
+                submitReorder(entries);
+            }
+        });
+
+        // ========== 弹窗关闭（遮罩点击 / ESC） ==========
+        document.addEventListener('click', function(e) {
+            if (e.target === $('deleteJobModal')) closeDeleteModal();
+            if (e.target === $('jobDetailModal')) closeJobDetail();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                if ($('deleteJobModal').style.display !== 'none') closeDeleteModal();
+                else if ($('jobDetailModal').style.display !== 'none') closeJobDetail();
+            }
+        });
 
         // ========== 轮询 ==========
-        const POLL_INTERVAL = 15000;
-        let pollTimer = null;
-
         function startPolling() {
             if (pollTimer) return;
             pollTimer = setInterval(refreshData, POLL_INTERVAL);
         }
 
         function stopPolling() {
-            if (!pollTimer) return;
-            clearInterval(pollTimer);
-            pollTimer = null;
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
         }
 
         document.addEventListener('visibilitychange', function() {
@@ -487,114 +773,16 @@
             }
         });
 
-        // ========== 失败任务弹窗（保留原有逻辑） ==========
-        let _currentFailedTaskType = null;
-
-        window.showFailedTasks = async function(taskType) {
-            _currentFailedTaskType = taskType;
-            const modal = $('failedTaskModal');
-            const list = $('failedTaskList');
-            const title = $('failedModalTitle');
-            const clearBtn = $('ftClearAllBtn');
-
-            title.textContent = '❗ ' + (taskType === 'GAME_INFO' ? I18n.t('failed_game_info', '游戏信息刮削失败') : I18n.t('failed_media', '媒体文件下载失败'));
-            list.innerHTML = '<p class="ft-loading">' + I18n.t('failed_loading', '加载中...') + '</p>';
-            clearBtn.style.display = 'none';
-            modal.style.display = 'flex';
-
-            try {
-                const resp = await fetch('/api/scraper/failed-tasks?taskType=' + taskType);
-                const result = await resp.json();
-                if (!result.success || !result.data || result.data.length === 0) {
-                    list.innerHTML = '<p class="ft-empty">' + I18n.t('failed_no_tasks', '暂无失败任务') + '</p>';
-                    return;
-                }
-                clearBtn.style.display = '';
-                let html = '<div class="ft-table-head">';
-                html += '<div class="ft-th">' + I18n.t('failed_col_game', '游戏') + '</div>';
-                html += '<div class="ft-th">' + I18n.t('failed_col_platform', '平台') + '</div>';
-                html += '<div class="ft-th">' + I18n.t('failed_col_error', '错误') + '</div>';
-                html += '<div class="ft-th" style="text-align:center;">' + I18n.t('failed_col_action', '操作') + '</div>';
-                html += '</div>';
-                for (const task of result.data) {
-                    const gameName = task.gameName || task.romFilename || I18n.t('failed_unknown_game', '未知游戏');
-                    const platformName = task.platformName || '-';
-                    const errorMsg = (task.errorMessage || I18n.t('failed_unknown_error', '未知错误')).substring(0, 60);
-                    const gameId = task.gameId;
-                    const taskId = task.id;
-                    const mediaType = task.mediaType;
-                    html += '<div class="ft-task-row" id="ft-row-' + taskId + '">';
-                    html += '<div class="ft-game-name">';
-                    if (gameId) html += '<a href="/curator/game-edit?id=' + gameId + '">' + escapeHtml(gameName) + '</a>';
-                    else html += escapeHtml(gameName);
-                    html += '</div>';
-                    html += '<div class="ft-platform">' + escapeHtml(platformName);
-                    if (mediaType) html += ' <span class="ft-media-tag">' + escapeHtml(mediaType) + '</span>';
-                    html += '</div>';
-                    html += '<div class="ft-error" title="' + escapeHtml(task.errorMessage || '') + '">' + escapeHtml(errorMsg) + '</div>';
-                    html += '<div class="ft-action-btns">';
-                    html += '<button class="ft-retry-btn" onclick="retryTask(' + taskId + ',\'' + taskType + '\')">' + I18n.t('failed_retry', '重试') + '</button>';
-                    html += '<button class="ft-delete-btn" onclick="deleteFailedTask(' + taskId + ',\'' + taskType + '\')">' + I18n.t('failed_delete', '删除') + '</button>';
-                    html += '</div></div>';
-                }
-                list.innerHTML = html;
-            } catch (e) {
-                list.innerHTML = '<p class="ft-error-msg">' + I18n.t('failed_load_error', '加载失败') + ': ' + e.message + '</p>';
-            }
-        };
-
-        window.closeFailedTaskModal = function() {
-            $('failedTaskModal').style.display = 'none';
-        };
-
-        window.retryTask = async function(taskId, taskType) {
-            try {
-                const r = await fetch('/api/scraper/retry-task', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ taskId: taskId })
-                });
-                const d = await r.json();
-                if (d.success) { showFailedTasks(taskType); refreshData(); }
-                else showToast(d.message || I18n.t('failed_retry_error', '重试失败'), 'error');
-            } catch (e) { showToast(I18n.t('failed_retry_error', '重试失败'), 'error'); }
-        };
-
-        window.deleteFailedTask = async function(taskId, taskType) {
-            try {
-                const r = await fetch('/api/scraper/failed-tasks/' + taskId, { method: 'DELETE' });
-                const d = await r.json();
-                if (d.success) {
-                    const row = document.getElementById('ft-row-' + taskId);
-                    if (row) { row.style.opacity = '0'; setTimeout(() => row.remove(), 200); }
-                    const remaining = document.querySelectorAll('.ft-task-row');
-                    if (remaining.length <= 1) { showFailedTasks(taskType); refreshData(); }
-                } else showToast(d.message || I18n.t('failed_delete_error', '删除失败'), 'error');
-            } catch (e) { showToast(I18n.t('failed_delete_error', '删除失败'), 'error'); }
-        };
-
-        window.clearAllFailedTasks = async function() {
-            if (!_currentFailedTaskType) return;
-            if (!confirm(I18n.t('failed_clear_confirm', '确定清除所有失败任务？'))) return;
-            try {
-                const r = await fetch('/api/scraper/failed-tasks?taskType=' + _currentFailedTaskType, { method: 'DELETE' });
-                const d = await r.json();
-                if (d.success) {
-                    showToast(I18n.t('failed_cleared', '已清除') + ' ' + (d.deletedCount || 0) + ' ' + I18n.t('failed_cleared_unit', '条'), 'success');
-                    showFailedTasks(_currentFailedTaskType);
-                    refreshData();
-                } else showToast(d.message || I18n.t('failed_clear_error', '清除失败'), 'error');
-            } catch (e) { showToast(I18n.t('failed_clear_error', '清除失败'), 'error'); }
-        };
-
-        // 点击弹窗外部关闭
-        document.addEventListener('click', function(e) {
-            const modal = $('failedTaskModal');
-            if (modal && e.target === modal) closeFailedTaskModal();
-        });
-
         // ========== 初始化 ==========
-        document.addEventListener('DOMContentLoaded', function() {
+        async function waitI18n() {
+            for (var i = 0; i < 50; i++) {
+                if (window.I18n && I18n.translations && Object.keys(I18n.translations).length > 0) return;
+                await new Promise(function(res) { setTimeout(res, 100); });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async function() {
+            await waitI18n();
             refreshData();
             startPolling();
         });

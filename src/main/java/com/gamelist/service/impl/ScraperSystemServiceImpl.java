@@ -218,14 +218,13 @@ public class ScraperSystemServiceImpl implements ScraperSystemService {
             
             taskService.updateTaskProgress(taskId, 100, "刮削完成", totalTasks, totalTasks);
             taskService.completeTask(taskId, "刮削系统完成", "");
-            
-            // 只有实际下载成功时才标记系统媒体已刮削
+
             if (successCount > 0) {
-                markAsScraped(systemId);
+                logger.info("系统媒体刮削完成，成功下载 {} 个文件: systemId={}", successCount, systemId);
             } else {
-                logger.warn("系统媒体刮削完成但无有效下载，不标记为已刮削: systemId={}", systemId);
+                logger.warn("系统媒体刮削完成但无有效下载: systemId={}", systemId);
             }
-            
+
         } catch (Exception e) {
             logger.error("刮削系统失败: {}", e.getMessage(), e);
             taskService.failTask(taskId, "刮削失败", e.getMessage());
@@ -278,28 +277,7 @@ public class ScraperSystemServiceImpl implements ScraperSystemService {
             return null;
         }
     }
-    
-    @Override
-    public void markAsScraped(Integer systemId) {
-        try {
-            scraperSystemMapper.updateMediaScraped(systemId, true);
-            logger.info("已标记系统媒体已刮削: systemId={}", systemId);
-        } catch (Exception e) {
-            logger.warn("标记系统媒体刮削状态失败: systemId={}, error={}", systemId, e.getMessage());
-        }
-    }
-    
-    @Override
-    public boolean isMediaScraped(Integer systemId) {
-        try {
-            ScraperSystem system = scraperSystemMapper.selectBySystemId(systemId);
-            return system != null && Boolean.TRUE.equals(system.getMediaScraped());
-        } catch (Exception e) {
-            logger.warn("查询系统媒体刮削状态失败: systemId={}, error={}", systemId, e.getMessage());
-            return false;
-        }
-    }
-    
+
     @Override
     public void scrapeSystemIcon(Integer systemId) {
         scrapeSystemIcon(systemId, null);
@@ -311,12 +289,12 @@ public class ScraperSystemServiceImpl implements ScraperSystemService {
             return;
         }
         
-        // 检查是否已刮削且文件实际存在
-        if (isMediaScraped(systemId) && hasIconOnDisk(systemId)) {
+        // 检查 icon 文件是否已存在磁盘
+        if (hasIconOnDisk(systemId)) {
             logger.debug("系统 icon 已存在，跳过下载: systemId={}", systemId);
             return;
         }
-        
+
         try {
             logger.info("开始自动下载系统 icon: systemId={}, targetRegion={}", systemId, targetRegion);
             Map<String, String> scraperSettings = scraperSettingsService.getSettings();
@@ -360,9 +338,7 @@ public class ScraperSystemServiceImpl implements ScraperSystemService {
                 }
             }
             
-            if (downloaded) {
-                markAsScraped(systemId);
-            } else {
+            if (!downloaded) {
                 logger.warn("ScreenScraper 无此系统的可用 icon/logo/screen: systemId={}", systemId);
             }
         } catch (Exception e) {
@@ -505,126 +481,204 @@ public class ScraperSystemServiceImpl implements ScraperSystemService {
     @Async
     public void scrapeSystemAllMediaAsync(Long taskId, Integer systemId, String username, String password, String targetRegion) {
         try {
-            taskService.updateTaskProgress(taskId, 0, "正在获取系统信息...", 0, 0);
-            
-            Map<String, Object> details = screenScraperApiService.fetchSystemDetails(systemId, username, password);
-            
-            if (!(Boolean) details.get("success")) {
-                taskService.failTask(taskId, "获取系统信息失败", (String) details.get("message"));
-                return;
-            }
-            
-            @SuppressWarnings("unchecked")
-            List<Map<String, String>> mediaList = (List<Map<String, String>>) details.get("mediaList");
-            
-            // 按目标区域过滤
-            if (targetRegion != null && !targetRegion.isEmpty()) {
-                List<Map<String, String>> filtered = new java.util.ArrayList<>();
-                for (Map<String, String> media : mediaList) {
-                    String region = media.get("region");
-                    if (targetRegion.equalsIgnoreCase(region)) {
-                        filtered.add(media);
+            taskService.updateTaskProgress(taskId, 0, "正在准备系统媒体下载...", 0, 0);
+
+            // 固定媒体类型集合：系统 icon/logo/wheel 以及系统视频
+            String[] mediaTypes = {"icon", "minicon", "wheel", "wheel-carbon", "wheel-steel", "logo-svg", "logo-monochrome", "video"};
+            String[] regions = (targetRegion != null && !targetRegion.isEmpty())
+                    ? new String[]{targetRegion}
+                    : new String[]{"wor", "us", "eu", "jp"};
+
+            int totalTasks = regions.length * mediaTypes.length;
+            taskService.updateTaskLog(taskId, "共 " + totalTasks + " 个媒体项待尝试");
+
+            int successCount = 0;
+            int skippedCount = 0;
+            int completed = 0;
+
+            for (String region : regions) {
+                for (String mediaType : mediaTypes) {
+                    completed++;
+                    taskService.updateTaskProgress(taskId, (int) ((completed * 100) / totalTasks),
+                            "正在下载 " + completed + "/" + totalTasks + ": " + mediaType + " (" + region + ")",
+                            completed, totalTasks);
+
+                    Map<String, Object> mediaResult = screenScraperApiService.fetchSystemMedia(
+                            systemId, region, java.util.Collections.singletonList(mediaType), username, password);
+
+                    if (!Boolean.TRUE.equals(mediaResult.get("success"))) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, String>> mediaUrls = (List<Map<String, String>>) mediaResult.get("mediaUrls");
+
+                    for (Map<String, String> mediaInfo : mediaUrls) {
+                        String url = mediaInfo.get("url");
+                        String type = mediaInfo.get("type");
+                        String reg = mediaInfo.get("region");
+                        if (reg == null || reg.isEmpty()) {
+                            reg = region;
+                        }
+
+                        String filePath = downloadSystemMedia(url, systemId, reg, type);
+                        if (filePath != null) {
+                            successCount++;
+                            logger.info("媒体文件下载成功: {}", filePath);
+                        } else {
+                            skippedCount++;
+                            logger.debug("系统媒体不可用或下载失败: systemId={}, type={}, region={}", systemId, type, reg);
+                        }
                     }
                 }
-                logger.info("区域过滤: {} -> {} (目标区域: {})", mediaList.size(), filtered.size(), targetRegion);
-                mediaList = filtered;
             }
-            
-            int totalTasks = mediaList.size();
-            
-            if (totalTasks == 0) {
-                taskService.completeTask(taskId, "刮削完成", "该系统没有可用的媒体文件");
-                return;
-            }
-            
-            taskService.updateTaskLog(taskId, "找到 " + totalTasks + " 个媒体文件");
-            
-            int successCount = 0;
-            int failCount = 0;
-            
-            for (int i = 0; i < mediaList.size(); i++) {
-                Map<String, String> media = mediaList.get(i);
-                String url = media.get("url");
-                String type = media.get("type");
-                String region = media.get("region");
-                String format = media.get("format");
-                
-                taskService.updateTaskProgress(taskId, (int) ((i * 100) / totalTasks), 
-                    "正在下载 " + (i + 1) + "/" + totalTasks + ": " + type + " (" + region + ")", 
-                    i + 1, totalTasks);
-                
-                String filePath = downloadMediaWithFormat(url, systemId, region, type, format);
-                
-                if (filePath != null) {
-                    successCount++;
-                    logger.info("媒体文件下载成功: {}", filePath);
-                } else {
-                    failCount++;
-                    logger.warn("媒体文件下载失败: type={}, region={}", type, region);
-                }
-            }
-            
+
             taskService.updateTaskProgress(taskId, 100, "刮削完成", totalTasks, totalTasks);
-            taskService.completeTask(taskId, "刮削完成", "成功下载 " + successCount + " 个文件，失败 " + failCount + " 个");
-            
-            // 标记系统媒体已刮削
-            markAsScraped(systemId);
-            
+            taskService.completeTask(taskId, "刮削完成", "成功下载 " + successCount + " 个文件，跳过/失败 " + skippedCount + " 个");
+
         } catch (Exception e) {
             logger.error("刮削系统失败: {}", e.getMessage(), e);
             taskService.failTask(taskId, "刮削失败", e.getMessage());
         }
     }
-    
-    private String downloadMediaWithFormat(String url, Integer systemId, String region, String mediaType, String format) {
+
+    /**
+     * 下载系统媒体并保存到 /scraper/system/{systemId}/{region}/{type}/{type}.{ext}
+     * 扩展名按响应 Content-Type 与文件头判断（png/svg/jpg/gif/webp/mp4/webm）
+     */
+    private String downloadSystemMedia(String url, Integer systemId, String region, String mediaType) {
+        String regionPath = (region != null && !region.isEmpty()) ? region : "wor";
+        java.io.File baseDir = new java.io.File(com.gamelist.util.PathUtil.getDataPath() + "/scraper/system/" + systemId + "/" + regionPath + "/" + mediaType);
+        if (!baseDir.exists()) {
+            baseDir.mkdirs();
+        }
+
+        java.io.File tempFile = new java.io.File(baseDir, mediaType + ".download.tmp");
         try {
-            String regionPath = (region != null && !region.isEmpty()) ? region : "wor";
-            java.io.File baseDir = new java.io.File(com.gamelist.util.PathUtil.getDataPath() + "/scraper/system/" + systemId + "/" + regionPath + "/" + mediaType);
-            if (!baseDir.exists()) {
-                baseDir.mkdirs();
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setConnectTimeout(30000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "FrontendKiller");
+            int status = conn.getResponseCode();
+            if (status != 200) {
+                logger.debug("下载系统媒体失败: HTTP {}, url={}", status, url);
+                return null;
             }
-            
-            String fileName = mediaType + "." + format;
-            java.io.File outputFile = new java.io.File(baseDir, fileName);
-            
-            okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                    .build();
-            
-            okhttp3.Request request = new okhttp3.Request.Builder().url(url).build();
-            try (okhttp3.Response response = client.newCall(request).execute()) {
-                if (response.isSuccessful() && response.body() != null) {
-                    String contentType = response.header("Content-Type", "");
-                    if (contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("application/")) {
-                        try (java.io.InputStream is = response.body().byteStream();
-                             java.io.FileOutputStream fos = new java.io.FileOutputStream(outputFile)) {
-                            byte[] buffer = new byte[4096];
-                            int bytesRead;
-                            while ((bytesRead = is.read(buffer)) != -1) {
-                                fos.write(buffer, 0, bytesRead);
-                            }
-                        }
-                        
-                        if (outputFile.length() > 100) {
-                            return outputFile.getAbsolutePath();
-                        } else {
-                            outputFile.delete();
-                            logger.warn("下载的文件太小，可能是 NOMEDIA 响应: {}", url);
-                            return null;
-                        }
-                    } else {
-                        logger.warn("响应不是媒体文件: Content-Type={}, url={}", contentType, url);
-                        return null;
-                    }
-                } else {
-                    logger.warn("下载失败: HTTP {}, url={}", response.code(), url);
+            String contentType = conn.getContentType();
+            if (contentType != null) {
+                contentType = contentType.toLowerCase();
+            }
+            if (contentType != null && contentType.startsWith("text/")) {
+                logger.debug("系统媒体响应为文本类型，跳过: contentType={}, url={}", contentType, url);
+                return null;
+            }
+
+            try (java.io.InputStream is = conn.getInputStream();
+                 java.io.FileOutputStream fos = new java.io.FileOutputStream(tempFile)) {
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                while ((bytesRead = is.read(buffer)) != -1) {
+                    fos.write(buffer, 0, bytesRead);
+                }
+            }
+
+            long length = tempFile.length();
+            if (length <= 100) {
+                byte[] content = java.nio.file.Files.readAllBytes(tempFile.toPath());
+                String text = new String(content, java.nio.charset.StandardCharsets.UTF_8).trim();
+                if ("NOMEDIA".equalsIgnoreCase(text) || content.length <= 7) {
+                    logger.debug("ScreenScraper 返回 NOMEDIA，跳过保存: systemId={}, type={}, region={}", systemId, mediaType, regionPath);
                     return null;
                 }
             }
+
+            byte[] head = new byte[(int) Math.min(512, length)];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(tempFile)) {
+                int read = fis.read(head);
+                if (read < head.length) {
+                    head = java.util.Arrays.copyOf(head, read);
+                }
+            }
+            String extension = detectMediaExtension(head, contentType);
+            if (extension == null) {
+                logger.debug("无法识别系统媒体格式，跳过: systemId={}, type={}, url={}", systemId, mediaType, url);
+                return null;
+            }
+
+            java.io.File outputFile = new java.io.File(baseDir, mediaType + "." + extension);
+            java.nio.file.Files.move(tempFile.toPath(), outputFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return outputFile.getAbsolutePath();
         } catch (Exception e) {
-            logger.error("下载媒体文件失败: url={}, error={}", url, e.getMessage());
+            logger.debug("下载系统媒体失败: url={}, error={}", url, e.getMessage());
+            return null;
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete();
+            }
+        }
+    }
+
+    /**
+     * 根据文件头与 Content-Type 识别媒体扩展名
+     */
+    private String detectMediaExtension(byte[] head, String contentType) {
+        if (head == null || head.length == 0) {
             return null;
         }
+        if (head.length >= 4 && head[0] == (byte) 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47) {
+            return "png";
+        }
+        if (head.length >= 3 && head[0] == (byte) 0xFF && head[1] == (byte) 0xD8 && head[2] == (byte) 0xFF) {
+            return "jpg";
+        }
+        if (head.length >= 4 && head[0] == (char) 0x47 && head[1] == (char) 0x49 && head[2] == (char) 0x46 && head[3] == (char) 0x38) {
+            return "gif";
+        }
+        if (head.length >= 12 && head[0] == (char) 0x52 && head[1] == (char) 0x49 && head[2] == (char) 0x46 && head[3] == (char) 0x46
+                && head[8] == (char) 0x57 && head[9] == (char) 0x45 && head[10] == (char) 0x42 && head[11] == (char) 0x50) {
+            return "webp";
+        }
+        if (head.length >= 12 && head[4] == (char) 0x66 && head[5] == (char) 0x74 && head[6] == (char) 0x79 && head[7] == (char) 0x70) {
+            String brand = new String(head, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            if (brand.startsWith("qt")) {
+                return "mov";
+            }
+            if (brand.startsWith("avif")) {
+                return "avif";
+            }
+            return "mp4";
+        }
+        if (head.length >= 4 && head[0] == (byte) 0x1A && head[1] == (byte) 0x45 && head[2] == (byte) 0xDF && head[3] == (byte) 0xA3) {
+            return "webm";
+        }
+        String headStr = new String(head, java.nio.charset.StandardCharsets.UTF_8).trim();
+        if (headStr.startsWith("<svg") || headStr.startsWith("<?xml") || headStr.contains("<svg")) {
+            return "svg";
+        }
+        if (contentType != null) {
+            if (contentType.contains("svg")) {
+                return "svg";
+            }
+            if (contentType.contains("png")) {
+                return "png";
+            }
+            if (contentType.contains("jpeg") || contentType.contains("jpg")) {
+                return "jpg";
+            }
+            if (contentType.contains("webp")) {
+                return "webp";
+            }
+            if (contentType.contains("gif")) {
+                return "gif";
+            }
+            if (contentType.contains("mp4")) {
+                return "mp4";
+            }
+            if (contentType.contains("webm")) {
+                return "webm";
+            }
+        }
+        return null;
     }
 }
