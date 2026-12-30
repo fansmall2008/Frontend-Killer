@@ -29,4 +29,7 @@ public interface JobControl {
 
     /** 当前任务参数快照 */
     MediaJobParams getParams();
+
+    /** 本次任务绑定的数据源账号（含明文凭据，仅服务端内部使用） */
+    SourceAccount getAccount();
 }

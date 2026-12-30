@@ -140,6 +140,46 @@ body.gmp-page::after {
     background: var(--bg-elevated);
 }
 
+/* ---------------- 顶栏：启动版本下拉 ---------------- */
+.gmp-version-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.gmp-version-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.gmp-version-select {
+    max-width: 220px;
+    padding: 6px 8px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    outline: none;
+    transition: var(--transition);
+}
+
+.gmp-version-select:hover,
+.gmp-version-select:focus {
+    border-color: var(--border-accent);
+    background: var(--bg-elevated);
+}
+
+@media (max-width: 640px) {
+    .gmp-version-select {
+        max-width: 130px;
+    }
+}
+
 /* ---------------- 启动警告 ---------------- */
 .gmp-warnings {
     flex: 0 0 auto;

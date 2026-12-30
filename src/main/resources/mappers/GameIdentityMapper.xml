@@ -71,10 +71,10 @@
 
     <!-- ==================== identity_source_id ==================== -->
 
-    <select id="selectSourceId" resultMap="IdentitySourceIdMap">
+    <select id="selectSourceIdByIdentityAndSource" resultMap="IdentitySourceIdMap">
         SELECT id, identity_id, source, source_game_id, extra, created_at
         FROM identity_source_id
-        WHERE source = #{source} AND source_game_id = #{sourceGameId}
+        WHERE identity_id = #{identityId} AND source = #{source} AND source_game_id = #{sourceGameId}
     </select>
 
     <select id="selectSourceIdsByIdentityId" resultMap="IdentitySourceIdMap">

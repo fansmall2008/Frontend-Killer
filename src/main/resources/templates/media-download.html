@@ -36,7 +36,10 @@
             </div>
         </div>
 
-        <!-- ====== 配额面板（紧凑一行） ====== -->
+        <!-- ====== 按账号配额面板（多源多账号） ====== -->
+        <div class="md-quota-cards" id="quotaCards" style="display:none;"></div>
+
+        <!-- ====== 配额面板（紧凑一行，无账号数据时回退） ====== -->
         <div class="md-quota-bar" id="quotaBar">
             <div class="md-quota-item">
                 <span class="md-quota-label" data-i18n="quota_today_short">今日配额</span>
@@ -65,7 +68,7 @@
         <!-- ====== 三区任务列表 ====== -->
         <div class="md-zones" id="zones">
 
-            <!-- 正在下载（全局唯一） -->
+            <!-- 正在下载（每账号最多一个，不同账号可并行） -->
             <section class="md-zone md-zone-running" data-zone="RUNNING">
                 <div class="md-zone-head">
                     <span class="md-zone-dot"></span>
@@ -186,6 +189,7 @@
         function sourceLabel(source) {
             if (!source) return '-';
             if (source === 'ss') return 'ScreenScraper';
+            if (source === 'tgdb') return 'TheGamesDB';
             if (source === 'libretro') return 'Libretro';
             return source;
         }
@@ -246,9 +250,130 @@
 
         // ========== 渲染 ==========
         function render() {
-            updateQuotaBar(state.quota);
+            renderQuotaPanel();
             updateGlobalControls();
             renderZones();
+        }
+
+        // ========== 配额面板（按账号） ==========
+        function quotaStateLabel(st) {
+            var map = {
+                IN_USE: ['md_account_state_in_use', '使用中'],
+                IDLE: ['md_account_state_idle', '空闲'],
+                DISABLED: ['md_account_state_disabled', '已禁用']
+            };
+            var e = map[st];
+            return e ? I18n.t(e[0], e[1]) : (st || '-');
+        }
+
+        function renderQuotaPanel() {
+            var quotas = state.quotas;
+            var cardsEl = $('quotaCards');
+            var barEl = $('quotaBar');
+            if (!Array.isArray(quotas) || quotas.length === 0) {
+                if (cardsEl) cardsEl.style.display = 'none';
+                if (barEl) barEl.style.display = '';
+                updateQuotaBar(state.quota);
+                return;
+            }
+            if (barEl) barEl.style.display = 'none';
+            if (!cardsEl) return;
+            cardsEl.style.display = '';
+            var html = '';
+            for (var i = 0; i < quotas.length; i++) {
+                html += renderQuotaCard(quotas[i]);
+            }
+            cardsEl.innerHTML = html;
+        }
+
+        function renderQuotaCard(acc) {
+            var st = String(acc.state || 'IDLE').toUpperCase();
+            var stLower = st.toLowerCase();
+            var snap = acc.quota || null;
+            var extras = (snap && snap.extras) || {};
+            var name = acc.label || acc.displayName || ('#' + acc.accountId);
+
+            var html = '<div class="md-qcard state-' + escapeHtml(stLower) + '">';
+
+            html += '<div class="md-qcard-head">';
+            html += '<span class="md-qcard-name" title="' + escapeHtml(name) + '">' + escapeHtml(name) + '</span>';
+            html += '<span class="md-qcard-source src-' + escapeHtml(acc.source || '') + '">' + escapeHtml(sourceLabel(acc.source)) + '</span>';
+            if (acc.isDefault) {
+                html += '<span class="md-qcard-badge is-default">' + escapeHtml(I18n.t('md_account_default', '默认')) + '</span>';
+            }
+            html += '<span class="md-qcard-state state-' + escapeHtml(stLower) + '">' + escapeHtml(quotaStateLabel(st)) + '</span>';
+            html += '</div>';
+
+            html += '<div class="md-qcard-body">';
+            if (!snap) {
+                html += '<div class="md-qcard-nodata">' + escapeHtml(I18n.t('md_quota_no_data', '暂无配额数据（刮削一次后自动刷新）')) + '</div>';
+            } else {
+                var unit = snap.unit || 'day';
+                if (unit === 'month') {
+                    html += '<div class="md-qcard-main">';
+                    html += '<span class="md-qcard-main-label">' + escapeHtml(I18n.t('md_quota_remaining', '剩余')) + '</span>';
+                    html += '<span class="md-qcard-main-value">' + escapeHtml(snap.remaining != null ? snap.remaining : '-') + ' ' + escapeHtml(I18n.t('md_quota_per_month', '次/月')) + '</span>';
+                    if (extras.extra_allowance != null && Number(extras.extra_allowance) !== 0) {
+                        html += '<span class="md-qcard-main-extra">' + escapeHtml(I18n.t('md_quota_extra', '额外额度')) + ' +' + escapeHtml(extras.extra_allowance) + '</span>';
+                    }
+                    html += '</div>';
+                    if (snap.limit != null && snap.limit > 0) {
+                        var mUsed = snap.used != null ? snap.used : Math.max(0, snap.limit - (snap.remaining || 0));
+                        html += renderQuotaTrack(mUsed, snap.limit);
+                    }
+                } else {
+                    var used = snap.used != null ? Number(snap.used) : 0;
+                    var limit = snap.limit != null ? Number(snap.limit) : 0;
+                    html += '<div class="md-qcard-main">';
+                    html += '<span class="md-qcard-main-label">' + escapeHtml(I18n.t('md_quota_today_used', '今日已用')) + '</span>';
+                    html += '<span class="md-qcard-main-value">' + escapeHtml(used.toLocaleString()) + ' / ' + escapeHtml(limit.toLocaleString()) + '</span>';
+                    if (snap.remaining != null) {
+                        html += '<span class="md-qcard-main-extra">' + escapeHtml(I18n.t('md_quota_remaining', '剩余')) + ' ' + escapeHtml(Number(snap.remaining).toLocaleString()) + '</span>';
+                    }
+                    html += '</div>';
+                    if (limit > 0) {
+                        html += renderQuotaTrack(used, limit);
+                    }
+                }
+
+                html += '<div class="md-qcard-meta">';
+                var threads = acc.concurrency != null ? acc.concurrency : (snap.concurrency != null ? snap.concurrency : '-');
+                html += '<span>' + escapeHtml(I18n.t('md_quota_threads', '线程')) + ' <b>' + escapeHtml(threads) + '</b></span>';
+                if (snap.perMinuteLimit != null && snap.perMinuteLimit > 0) {
+                    html += '<span>' + escapeHtml(I18n.t('md_quota_per_min', '每分钟上限')) + ' <b>' + escapeHtml(snap.perMinuteLimit) + '</b></span>';
+                }
+                if (extras.requestsKoToday != null) {
+                    html += '<span>' + escapeHtml(I18n.t('md_quota_ko', '今日失败')) + ' <b>' + escapeHtml(extras.requestsKoToday) + '</b></span>';
+                }
+                if (extras.userNiveau != null && extras.userNiveau !== '') {
+                    html += '<span>' + escapeHtml(I18n.t('quota_level_short', '等级')) + ' <b>' + escapeHtml(extras.userNiveau) + '</b></span>';
+                }
+                if (snap.resetAtEpochMs != null) {
+                    var resetKey = unit === 'month' ? 'md_quota_reset_at' : 'md_quota_daily_reset';
+                    var resetDef = unit === 'month' ? '额度刷新' : '每日重置';
+                    html += '<span>' + escapeHtml(I18n.t(resetKey, resetDef)) + ' <b>' + escapeHtml(formatTime(snap.resetAtEpochMs)) + '</b></span>';
+                }
+                if (snap.updatedAtEpochMs != null) {
+                    html += '<span>' + escapeHtml(I18n.t('md_quota_updated_at', '更新于')) + ' <b>' + escapeHtml(formatTime(snap.updatedAtEpochMs)) + '</b></span>';
+                }
+                html += '</div>';
+
+                if (extras.warning) {
+                    html += '<div class="md-qcard-warn">' + escapeHtml(extras.warning) + '</div>';
+                }
+            }
+            html += '</div>'; // end body
+            html += '</div>'; // end card
+            return html;
+        }
+
+        function renderQuotaTrack(used, limit) {
+            var pct = limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 0;
+            var cls = pct >= 90 ? 'is-danger' : (pct >= 70 ? 'is-warning' : 'is-success');
+            return '<div class="md-qcard-track-wrap">'
+                + '<div class="md-qcard-track"><div class="md-qcard-fill ' + cls + '" style="width:' + pct + '%"></div></div>'
+                + '<span class="md-qcard-pct ' + cls + '">' + pct + '%</span>'
+                + '</div>';
         }
 
         function updateQuotaBar(q) {
@@ -336,14 +461,18 @@
             var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
             var stLower = String(job.status || '').toLowerCase();
 
-            var html = '<div class="md-job-card md-status-' + escapeHtml(stLower) + '" draggable="true" data-job-id="' + job.id + '">';
+            var html = '<div class="md-job-card md-status-' + escapeHtml(stLower) + '" draggable="true" data-job-id="' + job.id + '" data-account-id="' + escapeHtml(job.accountId == null ? '' : job.accountId) + '">';
             html += '<div class="md-job-drag" title="">⋮⋮</div>';
             html += '<div class="md-job-main">';
 
             // 头部：编号 / 来源 / 标题 / 状态
             html += '<div class="md-job-head">';
             html += '<span class="md-job-id">#' + job.id + '</span>';
-            html += '<span class="md-job-source src-' + escapeHtml(job.source || '') + '">' + escapeHtml(sourceLabel(job.source)) + '</span>';
+            html += '<span class="md-job-source src-' + escapeHtml(job.source || '') + '">' + escapeHtml(job.sourceName || sourceLabel(job.source)) + '</span>';
+            var accName = job.accountLabel || (job.accountId != null ? ('#' + job.accountId) : '');
+            if (accName) {
+                html += '<span class="md-job-account" title="' + escapeHtml(I18n.t('md_job_account', '账号')) + '">' + escapeHtml(accName) + '</span>';
+            }
             html += '<span class="md-job-title">' + escapeHtml(jobTitle(job)) + '</span>';
             html += '<span class="md-job-badge badge-' + escapeHtml(stLower) + '">' + escapeHtml(jobStatusLabel(job.status)) + '</span>';
             html += '</div>';
@@ -561,8 +690,10 @@
 
         function renderJobDetail(job) {
             var p = job.params || {};
+            var o = p.options || {};
             var sum = '<div class="md-sum-grid">';
-            sum += sumItem('md_job_source', '来源', sourceLabel(job.source));
+            sum += sumItem('md_job_source', '来源', job.sourceName || sourceLabel(job.source));
+            sum += sumItem('md_job_account', '账号', job.accountLabel || (job.accountId != null ? ('#' + job.accountId) : '-'));
             sum += sumItem('md_job_title_label', '任务', jobTitle(job));
             sum += sumItem('md_job_status_label', '状态', jobStatusLabel(job.status));
             sum += sumItem('md_job_games_total', '游戏', job.totalGames || 0);
@@ -571,8 +702,11 @@
             sum += sumItem('md_job_created', '创建于', formatTime(job.createdAt));
             sum += sumItem('md_job_started', '开始于', formatTime(job.startedAt));
             sum += sumItem('md_job_finished', '结束于', formatTime(job.finishedAt));
-            var mediaDesc = p.scrapeAllMedia ? I18n.t('md_media_all', '全部媒体') : ((p.mediaTypes || []).join(', ') || '-');
-            mediaDesc += ' · ' + (p.overwrite ? I18n.t('md_overwrite_yes', '覆盖已有') : I18n.t('md_overwrite_no', '不覆盖'));
+            var allMedia = p.scrapeAllMedia != null ? p.scrapeAllMedia : o.scrapeAllMedia;
+            var mts = (o.mediaTypes && o.mediaTypes.length ? o.mediaTypes : (p.mediaTypes || []));
+            var mediaDesc = allMedia ? I18n.t('md_media_all', '全部媒体') : (mts.join(', ') || '-');
+            var overwrite = p.overwrite != null ? p.overwrite : o.overwrite;
+            mediaDesc += ' · ' + (overwrite ? I18n.t('md_overwrite_yes', '覆盖已有') : I18n.t('md_overwrite_no', '不覆盖'));
             sum += sumItem('md_params_media', '媒体范围', mediaDesc);
             sum += '</div>';
             if (job.errorMessage) {
@@ -690,14 +824,13 @@
             if (ph) ph.remove();
 
             if (zoneType === 'RUNNING') {
-                // 运行区全局唯一：从其他区拖入时，把原运行任务挤出到待下载区顶部
-                if (!dragEl.closest('#zoneRunning')) {
-                    var pendingBody = $('zonePending');
-                    var others = Array.prototype.slice.call(body.querySelectorAll('.md-job-card'));
-                    for (var i = 0; i < others.length; i++) {
-                        if (others[i] !== dragEl) {
-                            pendingBody.insertBefore(others[i], pendingBody.firstChild);
-                        }
+                // 每账号最多一个运行任务（A 方案）：仅让同账号卡片让位到待下载区顶部，不同账号可并行
+                var dragAccount = dragEl.dataset.accountId || '';
+                var pendingBody = $('zonePending');
+                var others = Array.prototype.slice.call(body.querySelectorAll('.md-job-card'));
+                for (var i = 0; i < others.length; i++) {
+                    if (others[i] !== dragEl && (others[i].dataset.accountId || '') === dragAccount) {
+                        pendingBody.insertBefore(others[i], pendingBody.firstChild);
                     }
                 }
                 if (dragEl.parentElement !== body) {

@@ -24,16 +24,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamelist.mapper.MediaJobItemMapper;
 import com.gamelist.mapper.MediaJobMapper;
 import com.gamelist.model.Game;
+import com.gamelist.model.GameIdentity;
+import com.gamelist.model.IdentitySourceId;
 import com.gamelist.model.MediaJob;
 import com.gamelist.model.MediaJobItem;
 import com.gamelist.model.MediaJobItemStatusCount;
 import com.gamelist.model.MediaJobParams;
+import com.gamelist.model.MediaSourceAccount;
 import com.gamelist.model.MediaType;
 import com.gamelist.model.Platform;
 import com.gamelist.model.ScraperRequest;
+import com.gamelist.service.GameIdentityService;
 import com.gamelist.service.GameService;
+import com.gamelist.service.MediaSourceAccountService;
 import com.gamelist.service.PlatformService;
-import com.gamelist.service.ScrapeStatus;
 import com.gamelist.util.PathResolver;
 
 /**
@@ -42,7 +46,7 @@ import com.gamelist.util.PathResolver;
  * <p>三区状态机（RUNNING / PENDING / STOPPED，终态 COMPLETED / FAILED）：
  * <ul>
  *   <li>{@link #submit}：校验 → 解析目标游戏 → 去重（A3）→ 建 job + items → 调度；</li>
- *   <li>{@link #listZones}：三区列表 + 各任务 item 状态计数 + 配额面板（ScrapeStatus 唯一配额源）；</li>
+ *   <li>{@link #listZones}：三区列表 + 各任务 item 状态计数 + 按账号配额面板（QuotaSnapshot）；</li>
  *   <li>{@link #stop}/{@link #resume}/{@link #delete}/{@link #reorder}/{@link #pauseAll}/{@link #resumeAll}：任务级操作；</li>
  *   <li>删除：不等当前文件，直接中止；deleteDownloaded=true 时清理该 job 范围内已落盘媒体并清空 game 字段。</li>
  * </ul>
@@ -61,7 +65,8 @@ public class MediaJobService {
     private final GameService gameService;
     private final PlatformService platformService;
     private final GameMediaLinker gameMediaLinker;
-    private final ScrapeStatus scrapeStatus;
+    private final MediaSourceAccountService accountService;
+    private final GameIdentityService gameIdentityService;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
@@ -72,7 +77,8 @@ public class MediaJobService {
                            GameService gameService,
                            PlatformService platformService,
                            GameMediaLinker gameMediaLinker,
-                           ScrapeStatus scrapeStatus) {
+                           MediaSourceAccountService accountService,
+                           GameIdentityService gameIdentityService) {
         this.jobMapper = jobMapper;
         this.itemMapper = itemMapper;
         this.scheduler = scheduler;
@@ -80,7 +86,8 @@ public class MediaJobService {
         this.gameService = gameService;
         this.platformService = platformService;
         this.gameMediaLinker = gameMediaLinker;
-        this.scrapeStatus = scrapeStatus;
+        this.accountService = accountService;
+        this.gameIdentityService = gameIdentityService;
     }
 
     // ==================== 提交 ====================
@@ -101,13 +108,21 @@ public class MediaJobService {
         if (provider == null) {
             throw new IllegalArgumentException("未知数据源: " + params.getSource());
         }
-        if (!provider.isAvailable()) {
-            throw new IllegalArgumentException("数据源当前不可用: " + params.getSource());
+        // 数据源账号解析（显式 accountId 优先；否则取该源默认启用账号）
+        MediaSourceAccount accountRow = resolveAccount(params, provider.sourceId());
+        if (params.getAccountId() == null) {
+            params.setAccountId(accountRow.getId());
+        }
+        SourceAccount account = SourceAccount.from(accountRow, accountService.getCredentials(accountRow.getId()));
+        if (!provider.isAvailable(account)) {
+            throw new IllegalArgumentException("数据源当前不可用: " + params.getSource()
+                    + "（账号: " + accountRow.getLabel() + "）");
         }
 
-        // 媒体或文字至少一项
+        // 媒体或文字至少一项（兼容 options 与旧顶层字段）
         boolean hasMedia = Boolean.TRUE.equals(params.getScrapeAllMedia())
-                || (params.getMediaTypes() != null && !params.getMediaTypes().isEmpty());
+                || (params.getMediaTypes() != null && !params.getMediaTypes().isEmpty())
+                || optionsHasMedia(params.getOptions());
         boolean scrapeInfo = params.getScrapeInfo() == null || Boolean.TRUE.equals(params.getScrapeInfo());
         if (!hasMedia && !scrapeInfo) {
             throw new IllegalArgumentException("未选择任何媒体类型或文字字段");
@@ -116,7 +131,7 @@ public class MediaJobService {
         // 并发为 0 拒绝启动（maxthreads=0）
         int concurrency;
         try {
-            concurrency = provider.declareConcurrency();
+            concurrency = provider.declareConcurrency(account);
         } catch (Exception e) {
             concurrency = 0;
         }
@@ -205,8 +220,9 @@ public class MediaJobService {
 
         scheduler.tryStartNext();
 
-        logger.info("提交媒体任务: jobId={}, source={}, type={}, totalGames={}, skipped={}",
-                job.getId(), params.getSource(), params.getType(), remaining.size(), skippedIds.size());
+        logger.info("提交媒体任务: jobId={}, source={}, accountId={}, type={}, totalGames={}, skipped={}",
+                job.getId(), params.getSource(), params.getAccountId(), params.getType(),
+                remaining.size(), skippedIds.size());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -217,6 +233,28 @@ public class MediaJobService {
             result.put("skippedGameIds", skippedIds);
         }
         return result;
+    }
+
+    /** 解析并校验任务绑定的数据源账号（显式 accountId 优先校验来源匹配；否则取该源默认启用账号） */
+    private MediaSourceAccount resolveAccount(MediaJobParams params, String source) {
+        if (params.getAccountId() != null) {
+            MediaSourceAccount row = accountService.getById(params.getAccountId());
+            if (row == null) {
+                throw new IllegalArgumentException("账号不存在: id=" + params.getAccountId());
+            }
+            if (!source.equals(row.getSource())) {
+                throw new IllegalArgumentException("账号与数据源不匹配: " + row.getLabel());
+            }
+            if (!Boolean.TRUE.equals(row.getEnabled())) {
+                throw new IllegalArgumentException("数据源账号已禁用: " + row.getLabel());
+            }
+            return row;
+        }
+        MediaSourceAccount row = accountService.getDefaultAccount(source);
+        if (row == null) {
+            throw new IllegalArgumentException("数据源未配置可用账号: " + source);
+        }
+        return row;
     }
 
     /** 目标游戏解析（复刻旧 ScraperServiceImpl.getTargetGames 语义） */
@@ -296,8 +334,11 @@ public class MediaJobService {
         result.put("running", toJobMaps(running, counts));
         result.put("pending", toJobMaps(pending, counts));
         result.put("stopped", toJobMaps(stopped, counts));
+        result.put("quotas", buildQuotas(running));
+        // 兼容旧字段：默认 SS 账号配额面板
         result.put("quota", buildQuota());
         result.put("currentJobId", scheduler.currentJobId());
+        result.put("currentJobIds", scheduler.currentJobIds());
         return result;
     }
 
@@ -415,16 +456,21 @@ public class MediaJobService {
         scheduler.tryStartNext();
     }
 
-    /** 全局暂停：当前 RUNNING 任务进停止区 */
+    /** 全局暂停：所有 RUNNING 任务（各账号并行）进停止区 */
     public Map<String, Object> pauseAll() {
-        Long current = scheduler.currentJobId();
-        if (current != null) {
-            scheduler.requestStop(current);
+        List<Long> stoppedIds = new ArrayList<>();
+        for (Long runningId : scheduler.currentJobIds()) {
+            if (scheduler.requestStop(runningId)) {
+                stoppedIds.add(runningId);
+            }
         }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
-        r.put("stoppedJobId", current);
-        r.put("message", current != null ? "已请求停止当前任务（等待当前文件完成）" : "当前没有运行中的任务");
+        r.put("stoppedJobIds", stoppedIds);
+        r.put("stoppedJobId", stoppedIds.isEmpty() ? null : stoppedIds.get(0));
+        r.put("message", stoppedIds.isEmpty()
+                ? "当前没有运行中的任务"
+                : "已请求停止 " + stoppedIds.size() + " 个运行中的任务（等待当前文件完成）");
         return r;
     }
 
@@ -446,9 +492,11 @@ public class MediaJobService {
     // ==================== 拖拽整表 ====================
 
     /**
-     * 拖拽整表提交（跨区/区内）。
+     * 拖拽整表提交（跨区/区内），按账号独立调度（设计文档 §5.2）。
      * <ul>
-     *   <li>拖入 RUNNING 区：原 RUNNING 降回 PENDING 顶部（sort 最小），新目标紧随其后优先启动；</li>
+     *   <li>拖入 RUNNING 区：该账号若正跑其它任务则令其让位降回待下载区顶部（sort=top），
+     *       目标置 PENDING 优先位（sort=top-1），调度器在该账号空闲后优先启动；</li>
+     *   <li>同账号多条拖入 RUNNING：第一条生效，其余按待下载队尾处理；</li>
      *   <li>RUNNING 被拖出：收尾后按 payload 的区/位置落位；</li>
      *   <li>STOPPED → PENDING：重置未终结项（恢复语义）。</li>
      * </ul>
@@ -474,70 +522,83 @@ public class MediaJobService {
             return;
         }
 
-        Long currentRunning = scheduler.currentJobId();
-        ReorderEntry newRunningTarget = null;
-        for (ReorderEntry e : map.values()) {
-            if (MediaJob.STATUS_RUNNING.equals(e.getStatus())
-                    && (currentRunning == null || !e.getId().equals(currentRunning))) {
-                newRunningTarget = e;
-                break;
-            }
+        // 调度器当前在跑任务：jobId → accountId；反向 accountId → jobId
+        Map<Long, Long> runningAccountByJob = scheduler.runningAccountByJob();
+        Map<Long, Long> accountToRunningJob = new HashMap<>();
+        for (Map.Entry<Long, Long> en : runningAccountByJob.entrySet()) {
+            accountToRunningJob.putIfAbsent(en.getValue(), en.getKey());
         }
 
-        // 取待下载区顶部基准（min-1）
         int top = scheduler.nextTopSort();
+        Set<Long> handledRunning = new HashSet<>();
+        Set<Long> accountTargetChosen = new HashSet<>();
 
-        // 1) 当前 RUNNING 的让位/降级
-        if (currentRunning != null) {
-            ReorderEntry cur = map.get(currentRunning);
-            if (newRunningTarget != null) {
-                // 另一个任务被拖入运行区：原 RUNNING 降回待下载区顶部
-                int demoteSort = (cur != null && !MediaJob.STATUS_RUNNING.equals(cur.getStatus())
-                        && MediaJob.STATUS_PENDING.equals(cur.getStatus()) && cur.getSortOrder() != null)
-                        ? cur.getSortOrder() : top;
-                scheduler.requestStopWithPostState(currentRunning, MediaJob.STATUS_PENDING, demoteSort, null);
-                logger.info("拖拽让位: runningJobId={} 降回待下载区, newTarget={}", currentRunning, newRunningTarget.getId());
-            } else if (cur != null && !MediaJob.STATUS_RUNNING.equals(cur.getStatus())) {
-                // 用户把 RUNNING 拖出运行区
-                String targetStatus = MediaJob.STATUS_PENDING.equals(cur.getStatus())
-                        ? MediaJob.STATUS_PENDING : MediaJob.STATUS_STOPPED;
-                scheduler.requestStopWithPostState(currentRunning, targetStatus, cur.getSortOrder(), null);
-                logger.info("拖拽移出运行区: runningJobId={} 目标状态={}", currentRunning, targetStatus);
-            }
-        }
-
-        // 2) 其它 entry 落库
+        // 1) 运行中的任务被拖出运行区：收尾后按 payload 落位
         for (ReorderEntry e : map.values()) {
-            if (e.getId().equals(currentRunning)) {
+            if (!scheduler.isRunning(e.getId())) {
                 continue;
             }
+            String target = e.getStatus();
+            if (!MediaJob.STATUS_PENDING.equals(target) && !MediaJob.STATUS_STOPPED.equals(target)) {
+                continue;
+            }
+            MediaJob job = jobMapper.selectJobById(e.getId());
+            if (job == null || isTerminal(job.getStatus())) {
+                continue;
+            }
+            scheduler.requestStopWithPostState(e.getId(), target, e.getSortOrder(), null);
+            handledRunning.add(e.getId());
+            logger.info("拖拽移出运行区: runningJobId={} 目标状态={}", e.getId(), target);
+        }
+
+        // 2) 其它 entry 落库（含拖入运行区/同账号让位）
+        for (ReorderEntry e : map.values()) {
             MediaJob job = jobMapper.selectJobById(e.getId());
             if (job == null) {
                 continue;
             }
             String st = job.getStatus();
-            if (MediaJob.STATUS_COMPLETED.equals(st) || MediaJob.STATUS_FAILED.equals(st)) {
+            if (isTerminal(st)) {
                 continue; // 终态不可拖
             }
             String target = e.getStatus();
+            boolean runningNow = scheduler.isRunning(e.getId());
+            Long accountId = resolveAccountIdForJob(job, parseParams(job.getParamsJson()));
             if (MediaJob.STATUS_RUNNING.equals(target)) {
-                if (newRunningTarget != null && e.getId().equals(newRunningTarget.getId())) {
-                    // 新运行目标：排到 PENDING 最前（比降级的原 RUNNING 更靠前）→ 当前任务收尾后被调度器优先启动
-                    if (MediaJob.STATUS_STOPPED.equals(st)) {
-                        itemMapper.resetItemsForResume(e.getId());
-                        jobMapper.refreshProgressFromItems(e.getId());
+                if (runningNow) {
+                    if (!handledRunning.contains(e.getId())) {
+                        // 已在运行且未要求移出：保持运行，并占住所属账号
+                        if (accountId != null) {
+                            accountTargetChosen.add(accountId);
+                        }
                     }
-                    jobMapper.updateStatusAndSortOrder(e.getId(), MediaJob.STATUS_PENDING, top - 1);
-                } else {
-                    // 多余的 RUNNING：按待下载队尾处理
-                    if (MediaJob.STATUS_STOPPED.equals(st)) {
-                        itemMapper.resetItemsForResume(e.getId());
-                        jobMapper.refreshProgressFromItems(e.getId());
-                    }
-                    Integer max = jobMapper.selectMaxSortOrder(MediaJob.STATUS_PENDING);
-                    jobMapper.updateStatusAndSortOrder(e.getId(), MediaJob.STATUS_PENDING, max != null ? max + 1 : 0);
+                    // 已被让位/拖出的运行中任务：收尾落位已确定，不重复处理
+                    continue;
                 }
-            } else if (MediaJob.STATUS_PENDING.equals(target) || MediaJob.STATUS_STOPPED.equals(target)) {
+                if (accountId != null && !accountTargetChosen.add(accountId)) {
+                    // 同账号多条拖入运行区：第一条生效，其余按待下载队尾处理
+                    moveToPendingTail(e.getId(), st);
+                    continue;
+                }
+                // 让位：该账号当前任务（若与目标不同且未被用户拖出）降回待下载区顶部
+                Long cur = accountId != null ? accountToRunningJob.get(accountId) : null;
+                if (cur != null && !cur.equals(e.getId()) && !handledRunning.contains(cur)) {
+                    scheduler.requestStopWithPostState(cur, MediaJob.STATUS_PENDING, top, null);
+                    handledRunning.add(cur);
+                    logger.info("拖拽让位: runningJobId={} 降回待下载区, newTarget={}", cur, e.getId());
+                }
+                // 目标置待下载区优先位（比让位任务更靠前）→ 账号空闲后调度器优先启动
+                if (MediaJob.STATUS_STOPPED.equals(st)) {
+                    itemMapper.resetItemsForResume(e.getId());
+                    jobMapper.refreshProgressFromItems(e.getId());
+                }
+                jobMapper.updateStatusAndSortOrder(e.getId(), MediaJob.STATUS_PENDING, top - 1);
+                continue;
+            }
+            if (MediaJob.STATUS_PENDING.equals(target) || MediaJob.STATUS_STOPPED.equals(target)) {
+                if (runningNow || handledRunning.contains(e.getId())) {
+                    continue; // 已由第 1 步按 payload 让出
+                }
                 if (MediaJob.STATUS_STOPPED.equals(target) && MediaJob.STATUS_PENDING.equals(st)) {
                     jobMapper.updateStatusAndSortOrder(e.getId(), MediaJob.STATUS_STOPPED, e.getSortOrder());
                 } else if (MediaJob.STATUS_PENDING.equals(target) && MediaJob.STATUS_STOPPED.equals(st)) {
@@ -555,6 +616,64 @@ public class MediaJobService {
         scheduler.tryStartNext();
     }
 
+    /** 把任务放回待下载区队尾（同账号多条 RUNNING 目标时的第 2 条起） */
+    private void moveToPendingTail(Long jobId, String currentStatus) {
+        MediaJob job = jobMapper.selectJobById(jobId);
+        if (job == null) {
+            return;
+        }
+        String st = currentStatus != null ? currentStatus : job.getStatus();
+        if (MediaJob.STATUS_STOPPED.equals(st)) {
+            itemMapper.resetItemsForResume(jobId);
+            jobMapper.refreshProgressFromItems(jobId);
+        }
+        Integer max = jobMapper.selectMaxSortOrder(MediaJob.STATUS_PENDING);
+        jobMapper.updateStatusAndSortOrder(jobId, MediaJob.STATUS_PENDING, max != null ? max + 1 : 0);
+    }
+
+    private static boolean isTerminal(String status) {
+        return MediaJob.STATUS_COMPLETED.equals(status) || MediaJob.STATUS_FAILED.equals(status);
+    }
+
+    /** options 中是否勾选了媒体（scrapeAllMedia=true 或 mediaTypes 非空） */
+    private static boolean optionsHasMedia(Map<String, Object> options) {
+        if (options == null || options.isEmpty()) {
+            return false;
+        }
+        if (optionsScrapeAll(options)) {
+            return true;
+        }
+        return optionsMediaTypes(options) != null && !optionsMediaTypes(options).isEmpty();
+    }
+
+    private static boolean optionsScrapeAll(Map<String, Object> options) {
+        if (options == null) {
+            return false;
+        }
+        Object v = options.get("scrapeAllMedia");
+        if (v instanceof Boolean b) {
+            return b;
+        }
+        return v != null && Boolean.parseBoolean(v.toString());
+    }
+
+    private static List<String> optionsMediaTypes(Map<String, Object> options) {
+        if (options == null) {
+            return null;
+        }
+        Object v = options.get("mediaTypes");
+        if (!(v instanceof java.util.Collection<?> c)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (Object o : c) {
+            if (o != null) {
+                out.add(o.toString());
+            }
+        }
+        return out;
+    }
+
     // ==================== 删除已下载媒体 ====================
 
     private void cleanupDownloadedMedia(MediaJob job) {
@@ -562,10 +681,17 @@ public class MediaJobService {
         if (params == null) {
             return;
         }
-        boolean all = Boolean.TRUE.equals(params.getScrapeAllMedia());
+        // 任务绑定源（params.source 优先，回退 job.source）
+        String jobSource = !isBlank(params.getSource()) ? params.getSource().trim()
+                : (job != null && !isBlank(job.getSource()) ? job.getSource().trim() : null);
+        boolean all = Boolean.TRUE.equals(params.getScrapeAllMedia()) || optionsScrapeAll(params.getOptions());
+        List<String> mediaTypeList = params.getMediaTypes();
+        if ((mediaTypeList == null || mediaTypeList.isEmpty()) && params.getOptions() != null) {
+            mediaTypeList = optionsMediaTypes(params.getOptions());
+        }
         Set<String> requestedTypes = new HashSet<>();
-        if (!all && params.getMediaTypes() != null) {
-            for (String t : params.getMediaTypes()) {
+        if (!all && mediaTypeList != null) {
+            for (String t : mediaTypeList) {
                 if (t == null) {
                     continue;
                 }
@@ -594,7 +720,8 @@ public class MediaJobService {
             if (sysId == null || sysId <= 0) {
                 continue;
             }
-            Path dir = PathResolver.resolveGameMediaDir(game, sysId);
+            // 按任务绑定源只清对应源目录（ss → ss/{sys}/{id}；tgdb → tgdb/{sys}/{id}；无源 ID 时 local/{sys}/{stem}）
+            Path dir = resolveCleanupDir(game, jobSource, sysId);
             if (!Files.isDirectory(dir)) {
                 continue;
             }
@@ -635,6 +762,40 @@ public class MediaJobService {
                 // 忽略
             }
         }
+    }
+
+    /** 任务清理定位的媒体目录：有源侧 ID 时清对应源目录，否则回退 local 目录 */
+    private Path resolveCleanupDir(Game game, String source, Integer sysId) {
+        if (!isBlank(source)) {
+            String sourceGameId = resolveSourceGameId(game, source);
+            if (!isBlank(sourceGameId)) {
+                return PathResolver.resolveGameMediaDir(game, sysId, source, sourceGameId);
+            }
+        }
+        return PathResolver.resolveLocalMediaDir(game, sysId);
+    }
+
+    private String resolveSourceGameId(Game game, String source) {
+        if (game == null || isBlank(source)) {
+            return null;
+        }
+        if (GameIdentityService.SOURCE_SS.equals(source) && game.getSsGameId() != null) {
+            return String.valueOf(game.getSsGameId());
+        }
+        try {
+            GameIdentity identity = gameIdentityService.findIdentity(game);
+            if (identity != null && identity.getId() != null) {
+                for (IdentitySourceId sid : gameIdentityService.findSourceIds(identity.getId())) {
+                    if (sid != null && source.equals(sid.getSource()) && !isBlank(sid.getSourceGameId())) {
+                        return sid.getSourceGameId().trim();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.debug("查询任务源侧 ID 失败(忽略): gameId={}, source={}, err={}",
+                    game.getId(), source, e.getMessage());
+        }
+        return null;
     }
 
     private void deleteTypeFiles(Path dir, String nomcourt) {
@@ -679,15 +840,22 @@ public class MediaJobService {
 
     private Map<String, Object> toJobMap(MediaJob job, Map<Long, Map<String, Integer>> counts) {
         Map<String, Object> m = new LinkedHashMap<>();
+        MediaJobParams params = parseParams(job.getParamsJson());
+        Long accountId = resolveAccountIdForJob(job, params);
+        MediaSourceAccount accountRow = accountId != null ? accountService.getById(accountId) : null;
+        SourceDescriptor desc = registry.descriptor(job.getSource());
         m.put("id", job.getId());
         m.put("source", job.getSource());
+        m.put("sourceName", desc != null && desc.getDisplayName() != null ? desc.getDisplayName() : job.getSource());
+        m.put("accountId", accountId);
+        m.put("accountLabel", accountRow != null ? accountRow.getLabel() : null);
         m.put("status", job.getStatus());
         m.put("sortOrder", job.getSortOrder());
         m.put("totalGames", job.getTotalGames());
         m.put("doneGames", job.getDoneGames());
         m.put("failedGames", job.getFailedGames());
         m.put("errorMessage", job.getErrorMessage());
-        m.put("params", parseParams(job.getParamsJson()));
+        m.put("params", params);
         m.put("itemCounts", counts.getOrDefault(job.getId(), Collections.emptyMap()));
         m.put("createdAt", job.getCreatedAt());
         m.put("startedAt", job.getStartedAt());
@@ -724,18 +892,102 @@ public class MediaJobService {
         return result;
     }
 
-    /** 配额面板：ScrapeStatus 为唯一配额数据源 */
+    /** 兼容旧字段配额面板：取默认 SS 账号的 QuotaSnapshot 映射为旧字段名 */
     private Map<String, Object> buildQuota() {
+        QuotaSnapshot snap = null;
+        try {
+            MediaSourceProvider ss = registry.get(MediaSourceAccountService.SOURCE_SS);
+            MediaSourceAccount def = accountService.getDefaultAccount(MediaSourceAccountService.SOURCE_SS);
+            if (ss != null && def != null) {
+                snap = ss.quotaSnapshot(accountService.toRuntimeAccount(def));
+            }
+        } catch (Exception e) {
+            logger.debug("读取默认 SS 账号配额快照失败(忽略): {}", e.getMessage());
+        }
+        Map<String, Object> extras = snap != null && snap.getExtras() != null
+                ? snap.getExtras() : Collections.emptyMap();
         Map<String, Object> quota = new LinkedHashMap<>();
-        quota.put("maxThreads", scrapeStatus.getMaxThreads());
-        quota.put("requestsToday", scrapeStatus.getRequestsToday());
-        quota.put("maxRequestsPerDay", scrapeStatus.getMaxRequestsPerDay());
-        quota.put("maxRequestsPerMin", scrapeStatus.getMaxRequestsPerMin());
-        quota.put("maxDownloadSpeed", scrapeStatus.getMaxDownloadSpeed());
-        quota.put("requestsKoToday", scrapeStatus.getRequestsKoToday());
-        quota.put("userNiveau", scrapeStatus.getUserNiveau());
-        quota.put("userContribution", scrapeStatus.getUserContribution());
+        quota.put("maxThreads", snap != null && snap.getConcurrency() != null ? snap.getConcurrency() : 0);
+        quota.put("requestsToday", snap != null && snap.getUsed() != null ? snap.getUsed() : 0);
+        quota.put("maxRequestsPerDay", snap != null && snap.getLimit() != null ? snap.getLimit() : 0);
+        quota.put("maxRequestsPerMin", snap != null && snap.getPerMinuteLimit() != null ? snap.getPerMinuteLimit() : 0);
+        quota.put("maxDownloadSpeed", extras.getOrDefault("maxDownloadSpeed", 0));
+        quota.put("requestsKoToday", extras.getOrDefault("requestsKoToday", 0));
+        quota.put("userNiveau", extras.getOrDefault("userNiveau", ""));
+        quota.put("userContribution", extras.getOrDefault("userContribution", ""));
         return quota;
+    }
+
+    /** 按账号配额面板（媒体下载页每账号一行）：账号状态 + 并发 + 配额快照 */
+    private List<Map<String, Object>> buildQuotas(List<MediaJob> runningJobs) {
+        Set<Long> inUseAccounts = new HashSet<>(scheduler.runningAccountIds());
+        if (runningJobs != null) {
+            for (MediaJob j : runningJobs) {
+                Long aid = resolveAccountIdForJob(j, parseParams(j.getParamsJson()));
+                if (aid != null) {
+                    inUseAccounts.add(aid);
+                }
+            }
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (MediaSourceAccount row : accountService.listAll()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("accountId", row.getId());
+            m.put("source", row.getSource());
+            SourceDescriptor desc = registry.descriptor(row.getSource());
+            m.put("displayName", desc != null && desc.getDisplayName() != null
+                    ? desc.getDisplayName() : row.getSource());
+            m.put("label", row.getLabel());
+            boolean enabled = Boolean.TRUE.equals(row.getEnabled());
+            m.put("enabled", enabled);
+            m.put("isDefault", Boolean.TRUE.equals(row.getIsDefault()));
+            String state = !enabled ? "DISABLED"
+                    : (inUseAccounts.contains(row.getId()) ? "IN_USE" : "IDLE");
+            m.put("state", state);
+            QuotaSnapshot snap = null;
+            MediaSourceProvider provider = registry.get(row.getSource());
+            if (provider != null) {
+                try {
+                    snap = provider.quotaSnapshot(accountService.toRuntimeAccount(row));
+                } catch (Exception e) {
+                    logger.debug("读取账号配额快照失败(忽略): accountId={}, err={}", row.getId(), e.getMessage());
+                }
+            }
+            Integer concurrency = snap != null && snap.getConcurrency() != null
+                    ? snap.getConcurrency() : row.getConcurrency();
+            m.put("concurrency", concurrency);
+            m.put("quota", toQuotaMap(snap));
+            list.add(m);
+        }
+        return list;
+    }
+
+    private static Map<String, Object> toQuotaMap(QuotaSnapshot q) {
+        if (q == null) {
+            return null;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("source", q.getSource());
+        m.put("accountId", q.getAccountId());
+        m.put("limit", q.getLimit());
+        m.put("used", q.getUsed());
+        m.put("remaining", q.getRemaining());
+        m.put("unit", q.getUnit());
+        m.put("perMinuteLimit", q.getPerMinuteLimit());
+        m.put("concurrency", q.getConcurrency());
+        m.put("resetAtEpochMs", q.getResetAtEpochMs());
+        m.put("extras", q.getExtras());
+        m.put("updatedAtEpochMs", q.getUpdatedAtEpochMs());
+        return m;
+    }
+
+    /** 解析任务绑定的账号 ID（params.accountId 优先；否则取该源默认账号）；无则 null */
+    private Long resolveAccountIdForJob(MediaJob job, MediaJobParams params) {
+        if (params != null && params.getAccountId() != null) {
+            return params.getAccountId();
+        }
+        MediaSourceAccount def = accountService.getDefaultAccount(job.getSource());
+        return def != null ? def.getId() : null;
     }
 
     private MediaJobParams parseParams(String json) {

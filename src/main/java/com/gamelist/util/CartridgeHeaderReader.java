@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  *   <li>Dreamcast (systemId=23): 搜索 "SEGA SEGAKATANA" magic → magic+0x40 读 10 字节（.bin/.cue/.iso/.cdi/.gdi；CDI 需全文件扫描，GDI 需解析索引遍历数据轨）</li>
  *   <li>NDS (systemId=15): 偏移 0x0C，4 字节 game code（如 YUGJ、AMCP）</li>
  *   <li>3DS (systemId=17): .3ds/.cci 头部搜索 product code（形如 CTR-P-A3RP，实测稳定于 0x1150）</li>
- *   <li>Wii (systemId=16): .iso game ID @0x00 / .wbfs disc header @0x200，取前 4 字节 game code（见 extractWiiGameId，由 matchByDiscFile 调用）</li>
+ *   <li>Wii (systemId=16): .iso game ID @0x00 / .wbfs disc header @0x200，取前 4 字节 game code（含第 4 位区域码；见 extractWiiGameId，由 matchByDiscFile 调用）</li>
  * </ul>
  */
 public final class CartridgeHeaderReader {
@@ -499,7 +499,8 @@ public final class CartridgeHeaderReader {
      *   <li>.iso/.gcm：disc header @0x000（Wii magic @0x18）</li>
      *   <li>.wbfs：WBFS 单游戏容器预置 512B 头，disc header @0x200（Wii magic @0x218）</li>
      * </ul>
-     * 返回前 4 字节 game code（如 "RSPW"），因 rom_db 多按 4 位码建键（6 位全码常命中空元数据行）。
+     * 返回前 4 字节 game code（如 "RSPW"：前 3 位标题码 + 第 4 位区域码），
+     * 因 rom_db 多按 4 位码建键（6 位全码常命中空元数据行），且前 4 位已含区域位可供区域识别。
      * 由 RomDbServiceImpl.matchByDiscFile 对 systemId=16 调用（Wii 属 disc 系统，不走卡带 else 分支）。
      */
     public static String extractWiiGameId(String filePath) throws IOException {
@@ -535,7 +536,7 @@ public final class CartridgeHeaderReader {
      * Wii: 返回**完整 6 位 disc ID**（如 "REJEAF"），供 WBFS 命名/导出使用。
      * <p>
      * 与 {@link #extractWiiGameId(String)} 读同一头部（ISO/GCM @0x00、WBFS @0x200），
-     * 但**不截断到 4 位**：前 4 位是 Game Code，第 5 位区域码、第 6 位版本/类型码。
+     * 但**不截断到 4 位**：6 位 disc ID 结构为 前 3 位标题码 + 第 4 位（index 3）区域码（如 ROWE08 第 4 位 E=USA、RTOJ08 第 4 位 J=JPN）+ 第 5-6 位厂商/版本码。
      * 真机样本实测（K:\wbfs 1123 个 .wbfs）后两位永远存在且为可打印 alnum，
      * 故这里按定长 6 字节保留，仅剔除尾部 NUL 填充，不用 trim 以免误删合法位。
      * 仅校验前 4 位可打印作为“是不是有效盘头”的判据；magic 不匹配只记日志不阻断。

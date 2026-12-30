@@ -1,6 +1,25 @@
 # Changelog
 
-## [Unreleased]
+## [2.1] - 2026-12-27
+
+### Added
+- **多数据源刮削（TheGamesDB 接入 + 账号管理）**：新增刮削源账号体系（`media_source_account` 表、`/api/source-accounts` 账号管理与测试、`/api/scrape-sources` 源目录、系统设置「刮削与媒体」标签页中的刮削源账号区块），同一数据源可配置多个账号并设默认；旧 ScreenScraper 配置首次启动自动迁移为第一条 SS 账号。刮削弹窗（游戏列表 / 平台管理 / 游戏编辑）支持选择数据源与账号；新增 `TgdbProvider`（TheGamesDB 搜索 / 详情 / 图片 / 额度查询，平台 ↔ TGDB platform id 映射表 `media_source_platform_map` + 种子数据、缓存与限流）；媒体下载页配额面板按账号通用展示。
+- **媒体目录改为源优先布局**：`data/scraper/games/` 下按数据源分命名空间——`ss/{systemId}/{ssGameId}/`、`tgdb/{systemId}/{tgdbGameId}/`、`local/{systemId}/{stem}/`、`libretro/...`（旧布局为 `{systemId}/{ssGameId}/`、`{systemId}/local/{stem}/`）。同一游戏可同时保留不同数据源下载的媒体而互不覆盖；媒体扫描 / relink / 任务清理 / 导出模板等触手均已适配新布局。
+- **刮削流水线重写（P1–P5，`1604dba`，2026-12-23）**：新增 `game_identity`（身份链 serial → crc32 → stem、`identity_source_id`、`identity_key`）与 `media_asset` 媒体资产索引表，通过统一的 `GameMediaLinker` 把缓存媒体挂接到游戏字段；新增 `media_job` / `media_job_item` 统一媒体任务队列（`/api/media-jobs`：三区拖拽、停止 / 恢复 / 删除（可选删除已下载文件）/ 排序 / 全部暂停 / 全部恢复），失败 URL 复用、重启恢复（PENDING 保留、RUNNING → STOPPED）、原子落盘（tmp + move）；`/api/media-cache` 提供 `relink`（按源重连缓存媒体，填充缺失或覆盖）与 `libretro/import`（Libretro Thumbnails 导入）；`scraper_system` 改为本地只读系统字典（不再从 ScreenScraper 在线拉取）；新增 CRC 懒算缓存（`game.crc_file_size` / `crc_file_mtime`）。
+- **游戏服务 / Agent API v1**：系统设置新增「游戏服务」标签页（开关、生成配对码——新码使旧码失效、设备列表改名 / 轮换令牌 / 吊销、手动创建设备）；管理接口 `/api/agent-admin/*`（overview、settings、pair-codes、devices）；设备接口 `/api/agent/v1/*`（Bearer `fka_<64hex>`、统一信封 `{success, ...}`：register（配对码 / 匿名，不重试）、meta、heartbeat、platforms（+ icon、BIOS）、games、games/{id}、games/{id}/files、files/{id}（Range / ETag / 304 / 416）、media/**），契约见 `docs/agent-api-v1.md`；新增 `agent_device` / `agent_token` / `agent_pair_code` 表（V1.0.33 迁移，同时 DROP 本地模拟器遗留表）；配套 Java SDK 0.1.0（`com.fkl:fkl-sdk:0.1.0`）已发布于 https://github.com/fansmall2008/fkl-sdk（tag `v0.1.0`）。
+- **缓存清理与媒体路径迁移提示**：新增缓存清理接口 `/api/settings/cache`（`CacheCleanupService`，不删除 platform / game 行、文字、`field_translation`、`rom_db` 数据）；媒体路径布局迁移完成后首页显示一次性提示条（`/api/system/media-path-migration` 查询、`/ack` 确认后不再出现）。
+
+### ⚠️ Upgrade Notice
+- **媒体目录布局为破坏性变更**：新版媒体目录按数据源分命名空间（`ss/`、`tgdb/`、`local/`、`libretro/`），旧版本程序只认识旧布局，迁移后**不可直接降级**。
+- **首次启动自动迁移（无需手工操作）**：升级后首次启动会在 Web 端口对外开放前自动完成：① H2 原生备份到 `data/backup/pre-media-path-<时间戳>.zip`（备份失败则中止迁移、不写标记，下次重启重试）；② 将旧目录搬移到新命名空间（`{sys}/{numericId}/` → `ss/{sys}/{numericId}/`，`{sys}/local/{stem}/` → `local/{sys}/{stem}/`；跨盘回退复制、冲突逐文件合并并保留两边）；③ 分批重写 `game` 表全部媒体路径列与 `media_asset.file_path`；④ 写入迁移标记 `media_path_source_ns_v1`。完成后日志输出统计横幅并生成报告 `data/backup/pre-media-path-<时间戳>.json`，首页会显示一次性提示条（点「知道了」后不再出现）。
+- **首次启动可能稍慢**：耗时取决于媒体文件数量与数据库大小（同盘搬移为 rename，通常很快）；迁移中途中断不会丢数据，下次重启会自动续跑（已搬移目录与已重写行自动跳过）。
+- **回滚办法**：用 `data/backup/pre-media-path-*.zip` 恢复 H2 数据库，并把 `data/scraper/games/` 下的 `ss/` 与 `local/` 目录手工搬回旧位置（`ss/{sys}/{id}` → `{sys}/{id}`；`local/{sys}/{stem}` → `{sys}/local/{stem}`），即可使用旧版本程序。
+
+### Changed
+- **安全基线收紧**：`app.auth.localhost-bypass` 默认值由 `true` 改为 `false`（本机回环来源默认也需登录，显式设置 `APP_AUTH_LOCALHOST_BYPASS=true` 可恢复免登录）；`spring.h2.console.enabled` 默认 `false`（需 `H2_CONSOLE_ENABLED=true` 临时开启，`web-allow-others` 始终为 `false`）；`/api/agent/v1/**` 移交 Bearer 令牌过滤器 `AgentAuthFilter`，`/api/system/local-shutdown` 由守护令牌 `FK_GUARDIAN_TOKEN` 保护；`/api/agent-admin/**` 仍走登录 Cookie。
+
+### Notes
+- 文档同步（2026-12-30）：wiki 全站 15 页按 2.1 重写（Home / Features / Quick-Start / Installation / Configuration / API（含 Agent API v1）/ How-to-Use（中英）/ Import（v3）/ Export（v3）/ Translation（UI 语言包 + 游戏字段 AI 翻译工具）/ Troubleshooting / Contributing）；`docs/scrape-multi-source-design.md`、`docs/scrape-rewrite-design.md`、`docs/screenscraper-media-mapping.md` 更新状态与代码位置；`THIRD-PARTY-NOTICES.md` 三语补充 TheGamesDB 段；README（中/英/日）功能、技术栈、路线图更新；三语使用说明书统一至 `docs/software-guide/`（20 章 × 中/英/日 + `README.md` 索引，原 `使用说明书/` 目录并入，内部讨论稿移至 `docs/guidance-nodes-cn.md`），移除重复的旧版 `docs/software-guide/{00–15}-{cn,en}.md` 与 `docs/software-guide-{cn,en,ja}.md`（其部署与配置细节已由 `wiki/Installation.md`、`wiki/Configuration.md` 覆盖）。
 
 ## [2.0.3] - 2026-12-21
 

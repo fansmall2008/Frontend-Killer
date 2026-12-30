@@ -34,7 +34,8 @@ public interface GameIdentityMapper {
 
     // ==================== identity_source_id ====================
 
-    IdentitySourceId selectSourceId(@Param("source") String source, @Param("sourceGameId") String sourceGameId);
+    IdentitySourceId selectSourceIdByIdentityAndSource(@Param("identityId") Long identityId,
+            @Param("source") String source, @Param("sourceGameId") String sourceGameId);
 
     List<IdentitySourceId> selectSourceIdsByIdentityId(@Param("identityId") Long identityId);
 

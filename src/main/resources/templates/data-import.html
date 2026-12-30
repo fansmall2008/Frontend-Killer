@@ -5,22 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Frontend-Killer · Data Import</title>
     <link rel="stylesheet" th:href="@{/css/theme.css}">
-    <style>
-        /* Libretro Thumbnails 导入结果（R4） */
-        .lr-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
-        .lr-stat { background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 10px 12px; text-align: center; }
-        .lr-stat-value { font-size: 20px; font-weight: 700; color: var(--accent-primary); }
-        .lr-stat-label { font-size: 12px; color: var(--text-tertiary); margin-top: 2px; }
-        .lr-section-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 12px 0 6px; }
-        .lr-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-        .lr-chip { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--bg-overlay); color: var(--accent-secondary); border: 1px solid var(--border-default); }
-        .lr-platform-row { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; background: var(--bg-elevated); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
-        .lr-platform-name { font-weight: 600; color: var(--text-primary); }
-        .lr-skipped { color: var(--accent-warning); }
-        .lr-error-list { margin: 4px 0 0; padding-left: 18px; color: var(--accent-danger); font-size: 12px; line-height: 1.6; }
-    </style>
     <script src="/js/i18n.js"></script>
     <script src="/js/template-vars.js"></script>
+    <script src="/js/dir-picker.js"></script>
 </head>
 <body>
     <div class="app-layout">
@@ -44,13 +31,7 @@
                             <div class="form-group">
                                 <label for="path" data-i18n="scan_path_label">请输入要扫描的根路径：</label>
                                 <input type="text" id="path" name="path" placeholder="/roms" value="/roms" required>
-                                <button type="button" class="btn btn-sm" style="margin-top:10px" onclick="browseDirectories()" data-i18n="browse_directories">浏览目录</button>
-                            </div>
-
-                            <!-- Directory Browser -->
-                            <div class="form-group" id="directoryList" style="display:none">
-                                <label data-i18n="subdirectories">子目录：</label>
-                                <div id="directoryItems" class="dir-browser"></div>
+                                <button type="button" class="btn btn-sm" style="margin-top:10px" onclick="openDirPicker()" data-i18n="browse_directories">浏览目录</button>
                             </div>
 
                             <!-- Scan Levels -->
@@ -155,38 +136,10 @@
                         </form>
                     </div>
 
-                    <!-- Libretro Thumbnails 导入（R4：仅入缓存，不改游戏字段） -->
-                    <div class="form-card" id="libretroImportCard">
-                        <div class="form-card-title" data-i18n="libretro_import_title">Libretro Thumbnails 导入</div>
-                        <div class="form-group">
-                            <label for="libretroPath" data-i18n="libretro_import_path_label">Thumbnails 目录路径：</label>
-                            <input type="text" id="libretroPath" placeholder="例如：/path/to/thumbnails 或 .../Nintendo - NES" data-i18n-placeholder="libretro_import_path_placeholder">
-                            <button type="button" class="btn btn-sm" style="margin-top:10px" onclick="browseLibretroDirs()" data-i18n="browse_directories">浏览目录</button>
-                            <div id="libretroDirectoryList" style="display:none; margin-top:10px;">
-                                <div style="font-size:12px; color:var(--text-tertiary); margin-bottom:6px;" data-i18n="libretro_browse_hint">点击目录进入；输入框当前内容即所选目录</div>
-                                <div id="libretroDirectoryItems" class="dir-browser"></div>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="libretroPlatformSelect" data-i18n="libretro_import_platform_label">归属平台（可选）：</label>
-                            <select id="libretroPlatformSelect">
-                                <option value="" data-i18n="libretro_import_platform_auto">自动识别（按目录名推断系统）</option>
-                            </select>
-                        </div>
-                        <div class="hint-box" data-i18n="libretro_import_desc">将 Libretro Thumbnails 目录（含 Named_Boxarts / Named_Snaps / Named_Titles / Named_Logos）中的图片复制到媒体缓存并建立索引；只写入缓存，不会修改任何游戏字段。</div>
-                        <div class="button-group" style="margin-top:16px;">
-                            <button type="button" class="btn" id="libretroImportBtn" onclick="startLibretroImport()">
-                                <span id="libretroImportSpinner" class="loading-spinner" style="display:none"></span>
-                                <span id="libretroImportBtnText" data-i18n="libretro_import_start">开始导入到缓存</span>
-                            </button>
-                        </div>
-                        <div id="libretroImportResult" style="display:none; margin-top:16px;"></div>
-                    </div>
-
                     <!-- Footer -->
                     <div class="page-footer">
                         <p data-i18n="copyright">© 2023–2026 Frontend Killer | 模拟游戏元数据管理平台</p>
-                        <p class="version" data-i18n="version">版本：2.0.3</p>
+                        <p class="version" data-i18n="version">版本：2.1</p>
                     </div>
                 </div>
             </main>
@@ -458,249 +411,15 @@
             }
         }
 
-        // ========== Directory Browser ==========
-        window.browseDirectories = function browseDirectories() {
-            var path = document.getElementById('path').value;
-            var dirItems = document.getElementById('directoryItems');
-            var dirList = document.getElementById('directoryList');
-            dirItems.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary)">' + getI18nText('dash_loading', '加载中...') + '</div>';
-            dirList.style.display = 'block';
-            fetch('/api/scan/browse', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: path })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(result) {
-                if (result.success) {
-                    dirItems.innerHTML = '';
-                    // Parent dir
-                    if (path && path !== '/' && !/^[A-Za-z]:\\?$/.test(path) && path !== '\\\\') {
-                        var parentEl = document.createElement('div');
-                        parentEl.className = 'dir-item parent-dir';
-                        parentEl.innerHTML = '<span class="dir-icon">📁</span> .. (' + getI18nText('back_to_parent_directory', '返回上级') + ')';
-                        parentEl.addEventListener('click', function() {
-                            var isUnc = path.startsWith('\\\\');
-                            var isUnix = !isUnc && path.startsWith('/');
-                            var isDrive = !isUnc && !isUnix && /^[A-Za-z]:/.test(path);
-                            var sep = (isUnc || isDrive) ? '\\' : '/';
-                            var parts = path.split(/[\\/]/).filter(Boolean);
-                            parts.pop();
-                            var parentPath = '';
-                            if (isUnc) {
-                                // UNC: \\server\share\dir → \\server\share\dir (保留 \\)
-                                parentPath = parts.length > 0 ? '\\\\' + parts.join('\\') : '\\\\';
-                            } else if (isUnix) {
-                                parentPath = parts.length > 0 ? '/' + parts.join('/') : '/';
-                            } else if (isDrive) {
-                                parentPath = parts.length > 0 ? parts[0] + (parts.length > 1 ? '\\' + parts.slice(1).join('\\') : '\\') : parts[0] + '\\';
-                            } else {
-                                parentPath = parts.join('/');
-                            }
-                            document.getElementById('path').value = parentPath;
-                            browseDirectories();
-                        });
-                        dirItems.appendChild(parentEl);
-                    }
-                    // Subdirs
-                    if (result.directories && result.directories.length > 0) {
-                        result.directories.forEach(function(dir) {
-                            var el = document.createElement('div');
-                            el.className = 'dir-item';
-                            el.innerHTML = '<span class="dir-icon">📁</span> ' + escapeHtml(dir);
-                            el.addEventListener('click', function() { document.getElementById('path').value = dir; browseDirectories(); });
-                            dirItems.appendChild(el);
-                        });
-                    } else {
-                        dirItems.innerHTML = '<div class="dir-empty">' + getI18nText('no_subdirectories', '该目录下没有子目录') + '</div>';
-                    }
-                } else {
-                    dirItems.innerHTML = '<div class="dir-error">' + escapeHtml(result.message || getI18nText('browse_failed', '无法浏览目录')) + '</div>';
+        // ========== Directory Picker ==========
+        function openDirPicker() {
+            var input = document.getElementById('path');
+            DirPicker.open({
+                initialPath: input.value.trim(),
+                title: getI18nText('dir_picker_scan_title', '选择扫描根目录'),
+                onSelect: function(selected) {
+                    input.value = selected;
                 }
-            })
-            .catch(function(e) {
-                dirItems.innerHTML = '<div class="dir-error">' + getI18nText('browse_error_prefix', '浏览目录失败: ') + escapeHtml(e.message) + '</div>';
-            });
-        }
-
-        // ========== Libretro Thumbnails 导入（R4） ==========
-        let libretroPlatformsLoaded = false;
-
-        function loadLibretroPlatforms() {
-            if (libretroPlatformsLoaded) return;
-            fetch('/api/platforms')
-                .then(function(r) { return r.json(); })
-                .then(function(platforms) {
-                    var sel = document.getElementById('libretroPlatformSelect');
-                    if (!sel || !Array.isArray(platforms)) return;
-                    platforms.forEach(function(p) {
-                        var opt = document.createElement('option');
-                        opt.value = p.id;
-                        opt.textContent = (p.name || p.system || ('#' + p.id)) + ' (#' + p.id + ')';
-                        sel.appendChild(opt);
-                    });
-                    libretroPlatformsLoaded = true;
-                })
-                .catch(function(e) { console.error('Error loading platforms:', e); });
-        }
-
-        function browseLibretroDirs() {
-            var path = document.getElementById('libretroPath').value.trim();
-            var itemsEl = document.getElementById('libretroDirectoryItems');
-            var listEl = document.getElementById('libretroDirectoryList');
-            itemsEl.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-tertiary)">' + getI18nText('dash_loading', '加载中...') + '</div>';
-            listEl.style.display = 'block';
-            fetch('/api/scan/browse', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: path })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(result) {
-                if (!result.success) {
-                    itemsEl.innerHTML = '<div class="dir-error">' + escapeHtml(result.message || getI18nText('browse_failed', '无法浏览目录')) + '</div>';
-                    return;
-                }
-                itemsEl.innerHTML = '';
-                // 返回上级
-                if (path && path !== '/' && !/^[A-Za-z]:\\?$/.test(path) && path !== '\\\\') {
-                    var parentEl = document.createElement('div');
-                    parentEl.className = 'dir-item parent-dir';
-                    parentEl.innerHTML = '<span class="dir-icon">📁</span> .. (' + getI18nText('back_to_parent_directory', '返回上级') + ')';
-                    parentEl.addEventListener('click', function() {
-                        var isUnc = path.indexOf('\\\\') === 0;
-                        var isUnix = !isUnc && path.charAt(0) === '/';
-                        var isDrive = !isUnc && !isUnix && /^[A-Za-z]:/.test(path);
-                        var parts = path.split(/[\\/]/).filter(Boolean);
-                        parts.pop();
-                        var parentPath = '';
-                        if (isUnc) parentPath = parts.length > 0 ? '\\\\' + parts.join('\\') : '\\\\';
-                        else if (isUnix) parentPath = parts.length > 0 ? '/' + parts.join('/') : '/';
-                        else if (isDrive) parentPath = parts.length > 0 ? parts[0] + (parts.length > 1 ? '\\' + parts.slice(1).join('\\') : '\\') : parts[0] + '\\';
-                        else parentPath = parts.join('/');
-                        document.getElementById('libretroPath').value = parentPath;
-                        browseLibretroDirs();
-                    });
-                    itemsEl.appendChild(parentEl);
-                }
-                if (result.directories && result.directories.length > 0) {
-                    result.directories.forEach(function(dir) {
-                        var el = document.createElement('div');
-                        el.className = 'dir-item';
-                        el.innerHTML = '<span class="dir-icon">📁</span> ' + escapeHtml(dir);
-                        el.addEventListener('click', function() {
-                            document.getElementById('libretroPath').value = dir;
-                            browseLibretroDirs();
-                        });
-                        itemsEl.appendChild(el);
-                    });
-                } else if (result.directories) {
-                    var empty = document.createElement('div');
-                    empty.className = 'dir-empty';
-                    empty.textContent = getI18nText('no_subdirectories', '该目录下没有子目录');
-                    itemsEl.appendChild(empty);
-                }
-            })
-            .catch(function(e) {
-                itemsEl.innerHTML = '<div class="dir-error">' + getI18nText('browse_error_prefix', '浏览目录失败: ') + escapeHtml(e.message) + '</div>';
-            });
-        }
-
-        function renderLibretroResult(d) {
-            var box = document.getElementById('libretroImportResult');
-            var html = '';
-            var totalLabel = getI18nText('libretro_result_total', '扫描文件');
-            var copiedLabel = getI18nText('libretro_result_copied', '已复制');
-            var skippedLabel = getI18nText('libretro_result_skipped', '已存在跳过');
-            var indexedLabel = getI18nText('libretro_result_indexed', '已建索引');
-            var matchedLabel = getI18nText('libretro_result_matched', '匹配到身份');
-            var stats = [
-                [totalLabel, d.totalFiles || 0],
-                [copiedLabel, d.copied || 0],
-                [skippedLabel, d.skipped || 0],
-                [indexedLabel, d.indexed || 0],
-                [matchedLabel, d.matchedIdentity || 0]
-            ];
-            html += '<div class="lr-stat-grid">';
-            stats.forEach(function(s) {
-                html += '<div class="lr-stat"><div class="lr-stat-value">' + s[1] + '</div><div class="lr-stat-label">' + escapeHtml(s[0]) + '</div></div>';
-            });
-            html += '</div>';
-            var byTypeKeys = d.byType ? Object.keys(d.byType) : [];
-            if (byTypeKeys.length) {
-                html += '<div class="lr-section-title">' + escapeHtml(getI18nText('libretro_result_by_type', '媒体类型分布')) + '</div><div class="lr-chip-row">';
-                byTypeKeys.forEach(function(k) {
-                    html += '<span class="lr-chip">' + escapeHtml(k) + ': ' + d.byType[k] + '</span>';
-                });
-                html += '</div>';
-            }
-            if (Array.isArray(d.platforms) && d.platforms.length) {
-                html += '<div class="lr-section-title">' + escapeHtml(getI18nText('libretro_result_platforms', '平台目录明细')) + '</div>';
-                d.platforms.forEach(function(ps) {
-                    html += '<div class="lr-platform-row"><span class="lr-platform-name">' + escapeHtml(ps.libretroPlatform || ps.dir || '') + '</span>';
-                    if (ps.skippedDir) {
-                        html += '<span class="lr-skipped">' + escapeHtml(getI18nText('libretro_result_dir_skipped', '已跳过')) + (ps.reason ? ': ' + escapeHtml(ps.reason) : '') + '</span>';
-                    } else {
-                        html += '<span>' + escapeHtml(totalLabel) + ': ' + (ps.files || 0) + '</span>';
-                        html += '<span>' + escapeHtml(copiedLabel) + ': ' + (ps.copied || 0) + '</span>';
-                        html += '<span>' + escapeHtml(skippedLabel) + ': ' + (ps.skipped || 0) + '</span>';
-                        html += '<span>' + escapeHtml(matchedLabel) + ': ' + (ps.matchedIdentity || 0) + '</span>';
-                    }
-                    html += '</div>';
-                });
-            }
-            if (Array.isArray(d.errors) && d.errors.length) {
-                html += '<div class="lr-section-title">' + escapeHtml(getI18nText('libretro_result_errors', '错误')) + ' (' + d.errors.length + ')</div><ul class="lr-error-list">';
-                d.errors.slice(0, 20).forEach(function(err) {
-                    html += '<li>' + escapeHtml(err) + '</li>';
-                });
-                if (d.errors.length > 20) {
-                    html += '<li>... +' + (d.errors.length - 20) + '</li>';
-                }
-                html += '</ul>';
-            }
-            box.innerHTML = html;
-            box.style.display = 'block';
-        }
-
-        function startLibretroImport() {
-            var path = document.getElementById('libretroPath').value.trim();
-            if (!path) {
-                showNotification(getI18nText('libretro_need_path', '请填写 Libretro Thumbnails 目录路径'), 'error');
-                return;
-            }
-            var sel = document.getElementById('libretroPlatformSelect');
-            var platformId = sel.value ? parseInt(sel.value, 10) : null;
-            var btn = document.getElementById('libretroImportBtn');
-            var spinner = document.getElementById('libretroImportSpinner');
-            var btnText = document.getElementById('libretroImportBtnText');
-            var originalText = btnText.textContent;
-            btn.disabled = true;
-            spinner.style.display = 'inline-block';
-            btnText.textContent = getI18nText('libretro_import_running', '正在导入...');
-            fetch('/api/media-cache/libretro/import', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: path, platformId: platformId })
-            })
-            .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
-            .then(function(res) {
-                var d = res.data || {};
-                if (res.ok && d.success) {
-                    renderLibretroResult(d);
-                    showNotification(getI18nText('libretro_import_done', '导入完成：复制 {0}，跳过 {1}，建索引 {2}')
-                        .replace('{0}', d.copied || 0).replace('{1}', d.skipped || 0).replace('{2}', d.indexed || 0), 'success');
-                } else {
-                    showNotification(getI18nText('libretro_import_failed', '导入失败') + ': ' + (d.message || ''), 'error');
-                }
-            })
-            .catch(function(err) {
-                showNotification(getI18nText('libretro_import_failed', '导入失败') + ': ' + err.message, 'error');
-            })
-            .finally(function() {
-                btn.disabled = false;
-                spinner.style.display = 'none';
-                btnText.textContent = originalText;
             });
         }
 
@@ -822,8 +541,6 @@
             document.getElementById('path').value = gamePath || '/roms';
             loadScraperSystems();
             toggleTemplateOptions();
-            browseDirectories();
-            loadLibretroPlatforms();
         });
 
         // bfcache 恢复页面时，浏览器还原下拉选中值不会触发 change，这里主动同步一次说明区
@@ -832,12 +549,11 @@
         });
 
         // 本页脚本包裹在 IIFE 内，而 HTML 内联 onchange/onclick 处理器在全局作用域查找函数，
-        // 因此需将这些被内联 handler 引用的函数显式暴露到 window（与 browseDirectories 一致）
+        // 因此需将这些被内联 handler 引用的函数显式暴露到 window（与 openDirPicker 一致）
+        window.openDirPicker = openDirPicker;
         window.toggleTemplateOptions = toggleTemplateOptions;
         window.onSystemSelect = onSystemSelect;
         window.updateTemplateDescription = updateTemplateDescription;
-        window.browseLibretroDirs = browseLibretroDirs;
-        window.startLibretroImport = startLibretroImport;
     })();
     </script>
 </body>

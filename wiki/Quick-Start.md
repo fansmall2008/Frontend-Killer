@@ -1,6 +1,6 @@
 ﻿# Quick Start Guide
 
-Get started with Frontend-Killer in just a few minutes!
+Get started with Frontend-Killer in a few minutes. Current version: **2.1**.
 
 ## Step 1: Start the Application
 
@@ -15,7 +15,7 @@ Then run the container:
 ```bash
 docker run -d \
   --name frontend-killer \
-  -p 8081:8080 \
+  -p 8080:8080 \
   -v ./data:/data \
   -v /path/to/roms:/data/roms \
   -e SPRING_PROFILES_ACTIVE=default \
@@ -27,58 +27,61 @@ docker run -d \
   fansmall/frontendkiller:latest
 ```
 
-**Note:** Replace `/path/to/output` and `/path/to/roms` with your actual paths.
-
 ### Using JAR File
 
 ```bash
-java -jar webGamelistOper-1.2.jar
+java -jar webGamelistOper-2.1.jar
 ```
 
-## Step 2: Access the Application
+## Step 2: Access and Log In
 
 Open your browser and navigate to:
 ```
-http://localhost:8081
+http://localhost:8080
 ```
 
-## Step 3: Import Game Data
+Since 2.0.3 the application requires login, including from localhost. On first start the password is auto-generated into `data/config/access.properties` (or provided via `FK_ACCESS_PASSWORD`); open that file to read the password. After login you land on the **mode select page** (`/`).
 
-1. Click **Data Import** from the navigation menu
-2. Select the import template (Pegasus, RetroBat, etc.)
-3. Choose your game list XML file
-4. Click **Start Import**
+> Note: `start.bat` starts on port 8080 and automatically tries 8081–8085 if the port is occupied.
 
-## Step 4: Manage Games
+## Step 3: Choose a Mode
+
+- **Curator Mode** (`/curator`) — import, scrape, edit, export
+- **Game Mode** (`/gamemode`) — play in the browser (bring your own cores/BIOS)
+- **Big Screen Mode** (`/bigscreen`) — full-screen gamepad UI
+
+## Step 4: Import Game Data
+
+1. In Curator Mode, open **Data Import**
+2. Select the import template (ES-DE, RetroArch, Pegasus, RetroBat, EmuELEC, WebGamelistOper v3, …) or choose a no-data scan
+3. Choose the source file / ROM directory
+4. Click **Start Import** — platforms are created automatically when needed
+
+## Step 5: Manage Games
 
 Once imported, you can:
 
-- **View Games**: Browse your game library
-- **Edit Games**: Click the edit button to modify game details
-- **Add Games**: Click the "+ New Game" button
-- **Delete Games**: Select games and click delete
+- **View Games**: open a platform or the game list; filter and search
+- **Edit Games**: click the edit button to modify game details
+- **Scrape**: open **Media Download** (`/curator/media-download`) or click **Scrape** on a platform / game list — first choose **data source + account** (ScreenScraper / TheGamesDB), then options for that source
+- **Translate**: use the translation tool in **Toolbox** (`/curator/tools`) or edit translated fields directly
+- **Delete Games**: select games and click delete
 
-## Step 5: Export Game Data
+## Step 6: Export Game Data
 
-1. Click **Export** from the navigation menu
-2. Select the export format (Pegasus, RetroBat, etc.)
-3. Choose the platforms/games to export
+1. Click **Export** in the sidebar
+2. Select the export template (ES-DE, RetroArch, Pegasus, RetroBat, EmuELEC, USB Loader GX (Wii), games-media, …)
+3. Choose the platforms/games to export and options (ROM files, media, resize, actions such as CHD conversion or WBFS split)
 4. Click **Start Export**
-5. Find exported files in the `output` directory
-
-## Step 6: Translate Games (Optional)
-
-1. Select games from the game list
-2. Click **Batch Translate**
-3. Choose target language
-4. Click **Translate**
+5. Find exported files in the chosen output directory (default `data/output`)
 
 ## Quick Tips
 
-- **Language Switch**: Use the dropdown in the top-right corner to switch languages
-- **Search**: Use the search bar to quickly find games
-- **Filters**: Use filters to narrow down your game list
-- **Media Files**: Click "View Media Files" to see game images/videos
+- **Language Switch**: Settings → General → Language (简体中文 / English / 日本語)
+- **Search / Filters**: Use the search bar and filter panel in the game list
+- **Media Files**: open Media Download to manage media jobs, relink cache and import Libretro Thumbnails
+- **Source Accounts**: Settings → Scrape & Media → Source accounts — add ScreenScraper / TheGamesDB accounts (multiple per source supported)
+- **Game Service (Agent)**: Settings → Game Service — enable the service, generate a pair code for the FK Agent
 
 ## Next Steps
 

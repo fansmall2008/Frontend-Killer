@@ -159,8 +159,8 @@ public class GameMediaLinker {
 
     /**
      * 未匹配游戏升级为已匹配后（写入源侧 ID），把
-     * {MEDIA_BASE}/{systemId}/local/{stem}/ 下已有媒体搬到
-     * {MEDIA_BASE}/{systemId}/{matchedId}/，并同步 game 媒体字段路径。
+     * {MEDIA_BASE}/local/{systemId}/{stem}/ 下已有媒体搬到
+     * {MEDIA_BASE}/ss/{systemId}/{matchedId}/，并同步 game 媒体字段路径。
      * 目标同名文件已存在则跳过（保留匹配目录版本）；空目录删除。
      */
     public void migrateLocalToMatchedDir(Game game, Integer systemId, Long matchedId) {
@@ -168,12 +168,12 @@ public class GameMediaLinker {
             return;
         }
         String stem = PathResolver.extractGameStem(game);
-        Path localDir = Paths.get(PathResolver.MEDIA_BASE, String.valueOf(systemId), "local", stem);
+        Path localDir = Paths.get(PathResolver.MEDIA_BASE, "local", String.valueOf(systemId), stem);
         if (!Files.isDirectory(localDir)) {
             return;
         }
         try {
-            Path matchedDir = Paths.get(PathResolver.MEDIA_BASE, String.valueOf(systemId), String.valueOf(matchedId));
+            Path matchedDir = Paths.get(PathResolver.MEDIA_BASE, "ss", String.valueOf(systemId), String.valueOf(matchedId));
             Files.createDirectories(matchedDir);
             String localDirDb = PathResolver.normalizeForDb(localDir);
 

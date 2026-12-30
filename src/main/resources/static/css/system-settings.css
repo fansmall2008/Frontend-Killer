@@ -148,6 +148,13 @@
     color: var(--accent-danger);
 }
 
+.status.info {
+    display: block;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+
 /* ---- Backup Section ---- */
 .backup-section {
     margin-top: var(--space-5);
@@ -373,6 +380,61 @@
     font-family: var(--font-sans);
 }
 
+/* ---- Settings Tabs ---- */
+.settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: var(--space-5);
+    border-bottom: 1px solid var(--border-default);
+}
+
+.settings-tab-btn {
+    padding: 10px 18px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: color var(--transition), border-color var(--transition), background var(--transition);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.settings-tab-btn:hover {
+    color: var(--accent-primary);
+    background: var(--accent-primary-subtle);
+}
+
+.settings-tab-btn.active {
+    color: var(--accent-primary);
+    border-bottom-color: var(--accent-primary);
+    background: var(--accent-primary-subtle);
+    font-weight: 600;
+}
+
+.settings-section[data-settings-tab] {
+    display: none;
+}
+
+.settings-section.settings-tab-active {
+    display: block;
+}
+
+/* ---- Libretro Thumbnails Import Result ---- */
+.lr-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.lr-stat { background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 10px 12px; text-align: center; }
+.lr-stat-value { font-size: 20px; font-weight: 700; color: var(--accent-primary); }
+.lr-stat-label { font-size: 12px; color: var(--text-tertiary); margin-top: 2px; }
+.lr-section-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 12px 0 6px; }
+.lr-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lr-chip { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--bg-overlay); color: var(--accent-secondary); border: 1px solid var(--border-default); }
+.lr-platform-row { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; background: var(--bg-elevated); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.lr-platform-name { font-weight: 600; color: var(--text-primary); }
+.lr-skipped { color: var(--accent-warning); }
+.lr-error-list { margin: 4px 0 0; padding-left: 18px; color: var(--accent-danger); font-size: 12px; line-height: 1.6; }
+
 /* ---- Responsive ---- */
 @media (max-width: 768px) {
     .pg-container {
@@ -556,3 +618,226 @@
     align-items: center;
     cursor: pointer;
 }
+
+/* ---- Scrape Source Accounts ---- */
+.ss-toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-4);
+}
+
+.ss-add-wrap {
+    position: relative;
+}
+
+.ss-add-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 260px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    z-index: 50;
+    overflow: hidden;
+}
+
+.ss-add-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-family: var(--font-sans);
+}
+
+.ss-add-item:hover {
+    background: var(--accent-primary-subtle);
+}
+
+.ss-add-item-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ss-add-item-desc {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+}
+
+.ss-account-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.ss-account-empty {
+    padding: var(--space-5);
+    text-align: center;
+    color: var(--text-tertiary);
+    border: 1px dashed var(--border-default);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-family: var(--font-sans);
+}
+
+.ss-account-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    transition: border-color var(--transition);
+}
+
+.ss-account-card:hover {
+    border-color: var(--border-accent);
+}
+
+.ss-account-card.is-disabled {
+    opacity: 0.65;
+}
+
+.ss-account-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-2);
+}
+
+.ss-account-name {
+    font-weight: 700;
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-sans);
+}
+
+.ss-account-source {
+    font-size: 12px;
+    color: var(--accent-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    padding: 1px 8px;
+    font-family: var(--font-sans);
+}
+
+.ss-account-badge {
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 99px;
+    padding: 1px 8px;
+    background: var(--accent-primary-subtle);
+    color: var(--accent-primary);
+    font-family: var(--font-sans);
+}
+
+.ss-account-badge-default {
+    background: var(--accent-success-subtle);
+    color: var(--accent-success);
+}
+
+.ss-account-meta {
+    display: flex;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: var(--space-3);
+    font-family: var(--font-sans);
+}
+
+.ss-account-meta b {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.ss-account-actions {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.ss-account-actions .btn {
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+.ss-account-enable {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    margin-right: auto;
+    font-family: var(--font-sans);
+}
+
+.ss-account-enable input {
+    width: auto;
+    cursor: pointer;
+}
+
+.ss-field {
+    margin-bottom: var(--space-4);
+}
+
+.ss-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-family: var(--font-sans);
+}
+
+.ss-field input[type="text"],
+.ss-field input[type="password"],
+.ss-field input[type="number"] {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-sans);
+}
+
+.ss-field input:focus {
+    outline: none;
+    border-color: var(--border-accent);
+}
+
+.ss-field-tip {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-tertiary);
+    font-family: var(--font-sans);
+}
+
+.ss-field-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.ss-field-check input {
+    width: auto;
+    cursor: pointer;
+}
+

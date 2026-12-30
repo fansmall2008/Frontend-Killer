@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.SsRomIndexMapper">
+
+    <resultMap id="SsRomIndexMap" type="com.gamelist.model.SsRomIndex">
+        <id     column="id"           property="id"/>
+        <result column="ss_game_id"   property="ssGameId"/>
+        <result column="system_id"    property="systemId"/>
+        <result column="rom_id"       property="romId"/>
+        <result column="crc32"        property="crc32"/>
+        <result column="md5"          property="md5"/>
+        <result column="sha1"         property="sha1"/>
+        <result column="rom_size"     property="romSize"/>
+        <result column="rom_filename" property="romFilename"/>
+        <result column="regions"      property="regions"/>
+        <result column="rom_type"     property="romType"/>
+        <result column="rom_flags"    property="romFlags"/>
+        <result column="created_at"   property="createdAt"/>
+    </resultMap>
+
+    <sql id="Columns">
+        id, ss_game_id, system_id, rom_id, crc32, md5, sha1, rom_size, rom_filename, regions, rom_type, rom_flags, created_at
+    </sql>
+
+    <insert id="insertBatch">
+        INSERT INTO ss_rom_index (
+            ss_game_id, system_id, rom_id, crc32, md5, sha1, rom_size, rom_filename, regions, rom_type, rom_flags, created_at
+        ) VALUES
+        <foreach collection="list" item="it" separator=",">
+            (
+                #{it.ssGameId}, #{it.systemId}, #{it.romId, jdbcType=BIGINT}, #{it.crc32, jdbcType=VARCHAR},
+                #{it.md5, jdbcType=VARCHAR}, #{it.sha1, jdbcType=VARCHAR}, #{it.romSize, jdbcType=BIGINT},
+                #{it.romFilename, jdbcType=VARCHAR}, #{it.regions, jdbcType=VARCHAR}, #{it.romType, jdbcType=VARCHAR},
+                #{it.romFlags, jdbcType=VARCHAR}, CURRENT_TIMESTAMP
+            )
+        </foreach>
+    </insert>
+
+    <delete id="deleteBySsGameId">
+        DELETE FROM ss_rom_index WHERE ss_game_id = #{ssGameId}
+    </delete>
+
+    <delete id="deleteAll">
+        DELETE FROM ss_rom_index
+    </delete>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM ss_rom_index
+    </select>
+
+    <select id="countBySsGameId" resultType="int">
+        SELECT COUNT(*) FROM ss_rom_index WHERE ss_game_id = #{ssGameId}
+    </select>
+
+    <select id="selectBySystemAndCrc32" resultMap="SsRomIndexMap">
+        SELECT <include refid="Columns"/>
+        FROM ss_rom_index
+        WHERE system_id = #{systemId} AND crc32 = #{crc32}
+    </select>
+
+    <select id="selectBySystemAndMd5" resultMap="SsRomIndexMap">
+        SELECT <include refid="Columns"/>
+        FROM ss_rom_index
+        WHERE system_id = #{systemId} AND md5 = #{md5}
+    </select>
+
+    <select id="selectBySystemAndSha1" resultMap="SsRomIndexMap">
+        SELECT <include refid="Columns"/>
+        FROM ss_rom_index
+        WHERE system_id = #{systemId} AND sha1 = #{sha1}
+    </select>
+
+    <select id="selectBySsGameId" resultMap="SsRomIndexMap">
+        SELECT <include refid="Columns"/>
+        FROM ss_rom_index
+        WHERE ss_game_id = #{ssGameId}
+        ORDER BY id
+    </select>
+
+</mapper>

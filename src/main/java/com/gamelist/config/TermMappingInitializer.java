@@ -32,7 +32,8 @@ import com.gamelist.service.TermMappingService;
  * 项目已禁用 Flyway（spring.flyway.enabled=false），schema 由 DatabaseInitializer 通过 init.sql 同步，
  * 因此 term_mapping 的建表与种子数据由此初始化器负责：
  *   1. 执行 V1.0.17__term_mapping.sql 中的幂等 DDL（CREATE TABLE IF NOT EXISTS / CREATE UNIQUE INDEX IF NOT EXISTS）；
- *   2. 表为空时才执行 INSERT 种子数据（系统别名 → ScreenScraper systemId）。
+ *   2. 表为空时才执行 INSERT 种子数据（系统别名 → ScreenScraper systemId）；
+ *   3. 逐条补缺 genre / region 分类种子（ss-genre-map.json / ss-region-map.json，已存在不覆盖）。
  * 全部操作幂等，重启安全；失败仅告警，匹配功能自动降级为无映射表模式。
  */
 @Component
@@ -50,6 +51,12 @@ public class TermMappingInitializer implements ApplicationRunner {
     /** genre 种子分类名 */
     private static final String CATEGORY_GENRE = "genre";
 
+    /** 区域标签同义词 → ScreenScraper 区域短名（category=region 种子，供 RegionResolver 自动区域使用） */
+    private static final String REGION_MAP_PATH = "ss-region-map.json";
+
+    /** region 种子分类名 */
+    private static final String CATEGORY_REGION = "region";
+
     @Autowired
     private DataSource dataSource;
 
@@ -62,6 +69,7 @@ public class TermMappingInitializer implements ApplicationRunner {
         // 通过 addMapping 写入以自动刷新模板引擎方言缓存。放在最前，避免 system_alias
         // 分支提前 return 跳过本步骤
         seedGenreMappings();
+        seedRegionMappings();
         try (Connection connection = dataSource.getConnection()) {
             List<String> statements = loadSqlStatements();
 
@@ -97,7 +105,7 @@ public class TermMappingInitializer implements ApplicationRunner {
      */
     private void seedGenreMappings() {
         try {
-            Map<String, String> genreMap = loadGenreMap();
+            Map<String, String> genreMap = loadFlatMap(GENRE_MAP_PATH);
             int inserted = 0;
             int skipped = 0;
             for (Map.Entry<String, String> entry : genreMap.entrySet()) {
@@ -114,10 +122,33 @@ public class TermMappingInitializer implements ApplicationRunner {
         }
     }
 
-    /** 读取 classpath 下的 ss-genre-map.json（跳过 _comment 元数据键） */
+    /**
+     * 插入区域标签同义词 → SS 区域短名的 region 种子。
+     * addMapping 按归一化 source 判重，已存在的映射（含用户修改）保持不变。
+     */
+    private void seedRegionMappings() {
+        try {
+            Map<String, String> regionMap = loadFlatMap(REGION_MAP_PATH);
+            int inserted = 0;
+            int skipped = 0;
+            for (Map.Entry<String, String> entry : regionMap.entrySet()) {
+                String error = termMappingService.addMapping(entry.getKey(), entry.getValue(), CATEGORY_REGION);
+                if (error == null) {
+                    inserted++;
+                } else {
+                    skipped++;
+                }
+            }
+            logger.info("region 方言种子初始化完成: 新增 {} 条, 已存在跳过 {} 条", inserted, skipped);
+        } catch (Exception e) {
+            logger.warn("region 方言种子初始化失败（自动区域将仅使用内置同义词表）: {}", e.getMessage());
+        }
+    }
+
+    /** 读取 classpath 下的扁平 JSON 映射（跳过 _comment 元数据键） */
     @SuppressWarnings("unchecked")
-    private Map<String, String> loadGenreMap() throws Exception {
-        ClassPathResource resource = new ClassPathResource(GENRE_MAP_PATH);
+    private Map<String, String> loadFlatMap(String path) throws Exception {
+        ClassPathResource resource = new ClassPathResource(path);
         Map<String, String> result = new LinkedHashMap<>();
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {

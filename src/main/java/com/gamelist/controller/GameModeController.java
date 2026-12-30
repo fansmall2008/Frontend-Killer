@@ -428,9 +428,10 @@ public class GameModeController {
      */
     @GetMapping("/games/{gameId}/launch")
     public ResponseEntity<Map<String, Object>> launchGame(@PathVariable Long gameId,
-            @RequestParam(value = "force", required = false, defaultValue = "false") boolean force) {
+            @RequestParam(value = "force", required = false, defaultValue = "false") boolean force,
+            @RequestParam(value = "format", required = false) String format) {
         try {
-            return ResponseEntity.ok(gameLaunchService.buildLaunch(gameId, force));
+            return ResponseEntity.ok(gameLaunchService.buildLaunch(gameId, force, format));
         } catch (GameLaunchException e) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("success", false);
@@ -463,7 +464,7 @@ public class GameModeController {
     private void serveRom(Long gameId, HttpServletRequest request, HttpServletResponse response) throws IOException {
         GameLaunchService.RomFile rom;
         try {
-            rom = gameLaunchService.resolveRom(gameId);
+            rom = gameLaunchService.resolveRom(gameId, request.getParameter("format"));
         } catch (GameLaunchException e) {
             response.setStatus(e.getHttpStatus());
             response.setContentType("application/json;charset=UTF-8");
@@ -471,6 +472,9 @@ public class GameModeController {
             body.put("success", false);
             body.put("code", e.getCode());
             body.put("message", e.getMessage());
+            if (e.getDetails() != null) {
+                body.putAll(e.getDetails());
+            }
             response.getWriter().write(objectMapper.writeValueAsString(body));
             return;
         }

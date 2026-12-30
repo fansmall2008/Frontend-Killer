@@ -243,6 +243,22 @@ public class GameCrcService {
         return s.substring(i);
     }
 
+    /**
+     * 归一化并左侧补零为 8 位十六进制 CRC（ScreenScraper API 要求完整 8 位，缺前导零会返回 400）。
+     * 非法输入返回 null。
+     */
+    public static String formatCrc8(String crc) {
+        String normalized = normalizeCrc(crc);
+        if (normalized == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(normalized);
+        while (sb.length() < 8) {
+            sb.insert(0, '0');
+        }
+        return sb.toString();
+    }
+
     private Integer resolveSystemId(Long platformId) {
         if (platformId == null) {
             return null;

@@ -6,6 +6,41 @@
 
 <p align="center">A one-stop, web-based ROM curation &amp; play tool for retro game frontends — import, manage, scrape and export game metadata across multiple frontend formats, and play your games directly in the browser with Game Mode.</p>
 
+## What's New in 2.1
+
+### 🎬 Multi-source scraping (TheGamesDB + source accounts)
+
+- **Scrape source accounts**: manage multiple accounts per source (default account, encrypted credentials, connectivity / quota test) in the Source Accounts section under Settings → Scraping & Media; the legacy ScreenScraper configuration is auto-migrated into the first SS account on first start
+- **Pick source & account at scrape time**: the scrape dialogs (game list / platform management / game edit) now offer a source selector and account dropdown; the Media Downloads page shows per-account quota cards
+- **TheGamesDB provider**: search / details / artwork / quota endpoint, platform ↔ TGDB platform id mapping table seeded automatically, response caching and rate limiting
+
+### 🕷️ Scrape pipeline rewrite (identity, media assets, three-zone job queue)
+
+- **Game identity & media asset index**: new `game_identity` (identity chain serial → crc32 → stem, `identity_source_id`, `identity_key`) and `media_asset` tables; media files are indexed per source / game / type and linked to game media fields through the single `GameMediaLinker` mapping
+- **Unified media jobs**: `media_job` / `media_job_item` with a three-zone drag-and-drop queue (`/api/media-jobs`: stop / resume / delete with optional downloaded-file deletion / reorder / pause-all / resume-all); FAILED URL reuse, restart recovery (PENDING kept, RUNNING → STOPPED), atomic file writes (tmp + move)
+- **Media cache tools**: relink cached media files per source (`POST /api/media-cache/relink`, fill-missing or overwrite), Libretro Thumbnails import (`POST /api/media-cache/libretro/import`), cache cleanup (`/api/settings/cache`)
+- **Local system dictionary**: `scraper_system` is a read-only local baseline (no longer fetched from ScreenScraper); lazy CRC cache (`game.crc_file_size` / `crc_file_mtime`)
+
+### 🔌 Game Service / Agent API v1
+
+- **System Settings → Game Service** tab: enable/disable the service, generate pair codes (a new code invalidates the old one), device list with rename / rotate token / revoke, manual device creation
+- **Admin API** `/api/agent-admin/*` (login cookie): overview, settings, pair codes, devices
+- **Device API** `/api/agent/v1/*` (Bearer `fka_<64hex>`, JSON envelope `{success, ...}`): register (pair code, anonymous, no retry), meta, heartbeat, platforms (+icon, BIOS), games, game detail, game files, file download with Range / ETag / 304 / 416, media — full contract in `docs/agent-api-v1.md`
+- **Clients**: Java SDK 0.1.0 (`com.fkl:fkl-sdk:0.1.0`) at [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk); Agent skeleton at [fansmall2008/fkl-agent](https://github.com/fansmall2008/fkl-agent)
+
+### 🔐 Security baseline tightening
+
+- **Localhost now requires login by default**: `app.auth.localhost-bypass` default changed from `true` to `false`; set `APP_AUTH_LOCALHOST_BYPASS=true` only if you explicitly want local bypass (not recommended)
+- **H2 console disabled by default**: enable temporarily with `H2_CONSOLE_ENABLED=true` (`web-allow-others` stays `false`)
+- `/api/agent/v1/**` is delegated to the Bearer-token filter; `/api/system/local-shutdown` is protected by the guardian token (`FK_GUARDIAN_TOKEN`)
+
+### ⚠️ Breaking change — source-first media layout (upgrade notice)
+
+- **New layout**: media under `data/scraper/games/` is now namespaced by source — `ss/{systemId}/{ssGameId}/`, `tgdb/{systemId}/{tgdbGameId}/`, `local/{systemId}/{stem}/`, `libretro/...` (previously `{systemId}/{ssGameId}/` and `{systemId}/local/{stem}/`) — so media downloaded from different sources never overwrite each other
+- **Automatic migration on first launch (zero manual steps)**: before the web port opens, the app ① backs up the H2 database to `data/backup/pre-media-path-<timestamp>.zip` (if the backup fails, migration aborts without writing the marker and retries on the next start), ② moves old folders into the new namespaces (cross-volume falls back to copy, conflicts are merged file-by-file keeping both copies), ③ rewrites all media path columns of `game` and `media_asset.file_path` in batches, ④ writes migration marker `media_path_source_ns_v1`. A summary banner is logged, a report `data/backup/pre-media-path-<timestamp>.json` is generated, and the dashboard shows a one-time dismissible notice (click “Got it” to hide it permanently)
+- **First launch may be slower**: duration depends on the number of media files and database size (same-volume moves are renames and usually fast); an interrupted migration loses no data and resumes automatically on the next start, skipping already-moved folders and already-rewritten rows
+- **No direct downgrade**: older versions only understand the old layout. To roll back, restore the H2 database from `data/backup/pre-media-path-*.zip` and manually move `data/scraper/games/ss/` and `local/` back to the old positions (`ss/{sys}/{id}` → `{sys}/{id}`, `local/{sys}/{stem}` → `{sys}/local/{stem}`)
+
 ## What's New in 2.0.3
 
 ### 📺 Big Screen Mode (v2.1) — now usable
@@ -16,7 +51,7 @@
 
 - **Full-site access control**: a global auth filter now guards every page and API — anonymous visitors are redirected to a login page (pages) or receive 401 (APIs), covering static assets, media files, ROM streams and the H2 console; login issues an HttpOnly + SameSite cookie with a 30-day sliding session
 - **Password bootstrap**: first launch auto-generates a 12-char random password stored in `data/config/access.properties` (delete the file to reset, or preset via the `FK_ACCESS_PASSWORD` env)
-- **Localhost bypass**: requests from the machine itself skip login by default (`app.auth.localhost-bypass=true`), keeping jar/exe local use friction-free and working with the fnOS unified gateway; every other source must log in
+- **Localhost bypass**: requests from the machine itself skip login by default (`app.auth.localhost-bypass=true`), keeping jar/exe local use friction-free and working with the fnOS unified gateway; every other source must log in *(changed in 2.1: the default is now `false` — localhost requires login too, see What's New in 2.1)*
 - **Homepage warning banner**: the mode-select home page now carries a "LAN-only software" notice urging users not to expose the service to the public internet
 
 ## What's New in 2.0.2
@@ -255,14 +290,15 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 ## English
 
 ### Features
-- **Two working modes**: the root page `/` is a mode select page that splits the app into **Curator Mode** (`/curator`) for metadata management and **Game Mode** (`/gamemode`) for playing in the browser (Big Screen Mode planned for 2.1)
+- **Three working modes**: the root page `/` is a mode select page that splits the app into **Curator Mode** (`/curator`) for metadata management, **Game Mode** (`/gamemode`) for playing in the browser and **Big Screen Mode** (`/bigscreen`, v2.1, in testing — aimed at Steam Deck / handhelds / DIY devices; TVs most likely won't work)
 - **Game Mode — play in the browser**: bundled EmulatorJS 4.2.3 runtime with 36 supported systems; **no emulator cores or BIOS files are bundled** — bring your own and FK recognizes, renames and archives them (multi-file / folder / ZIP, MD5-aware)
 - **Game library & play page**: platform folders, search, pagination, **hover preview cards** (video → cover → system icon, with genre / players / developer / publisher / rating / description) and a fullscreen play page with launch diagnostics
 - **Three-tier settings**: Game settings > Platform settings > System settings > Built-in defaults, with inheritance hints, merged core options preview and source labels
 - Game list management (CRUD) with search and filtering
-- Import from multiple frontend templates (Pegasus, RetroBat, ES-DE, EmuELEC, Lakka, Skraper, and more)
-- Export to multiple frontend templates with v3 expression engine
-- ScreenScraper integration for automated game metadata and media scraping
+- Import from v3 templates (ES-DE, RetroArch, Pegasus, RetroBat, EmuELEC, Skraper-ES, WebGamelistOper) plus no-data-file scanning and Libretro Thumbnails import
+- Export to v3 templates (ES-DE, RetroArch, Pegasus, RetroBat, EmuELEC, USB Loader GX for Wii, games + media) with a v3 expression engine, translated variants and external tools (`chdman` / `ffmpeg` / `wit`)
+- Multi-source scraping (ScreenScraper + TheGamesDB) with per-source accounts, a unified media job queue (three-zone drag-and-drop) and source-first media layout
+- AI translation of game names / descriptions (Google / Microsoft / DeepSeek or any OpenAI-compatible engine)
 - Media file management (images, videos, manuals)
 - Platform merge and data migration
 - Background task management with progress tracking
@@ -290,7 +326,7 @@ Any cartridge / arcade system not listed above falls back to **whole-file CRC32*
 ### Tech Stack
 - Java 17 + Spring Boot 3.2.x
 - H2 Database (embedded)
-- MyBatis + Flyway
+- MyBatis + H2 (schema managed by an idempotent init.sql; Flyway disabled)
 - HTML5 + JavaScript (no frontend framework)
 - Bundled EmulatorJS 4.2.3 runtime (GPL-3.0, see `THIRD-PARTY-NOTICES.md`)
 - Docker support
@@ -345,7 +381,7 @@ Run: `docker compose up -d`
 #### Option 3: JAR File
 Requires Java 17+.
 ```bash
-java -jar webGamelistOper-2.0.3.jar
+java -jar webGamelistOper-2.1.jar
 ```
 
 #### Option 4: Windows EXE (No Java Required)
@@ -370,14 +406,15 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 ## 中文
 
 ### 功能特性
-- **双工作模式**：根页面 `/` 为模式选择页，把软件分为 **整理模式**（`/curator`，管理元数据）与 **游戏模式**（`/gamemode`，在浏览器里玩游戏）；大屏幕模式计划于 2.1 推出
+- **三工作模式**：根页面 `/` 为模式选择页，把软件分为 **整理模式**（`/curator`，管理元数据）、**游戏模式**（`/gamemode`，在浏览器里玩游戏）与 **大屏幕模式**（`/bigscreen`，v2.1 测试阶段，主要面向 Steam Deck、Windows 掌机与 DIY 设备；电视/电视盒子大概率无法使用）
 - **游戏模式——浏览器直接游玩**：内置 EmulatorJS 4.2.3 运行时，支持 36 个机种；**不随包分发任何核心（Core）与 BIOS 文件**——由你自备，软件负责识别、规范命名与归档（支持多文件 / 文件夹 / ZIP，带 MD5 校验）
 - **游戏库与播放页**：平台目录、搜索、分页，**悬停预览卡片**（视频 → 封面 → 系统图标，附类型 / 人数 / 开发商 / 发行商 / 评分 / 描述），全屏播放页与启动诊断
 - **三层设置**：游戏设置 > 平台设置 > 系统设置 > 内置默认，带继承提示、核心选项合并预览与来源标签
 - 游戏列表管理（增删改查），支持搜索和过滤
-- 支持多种前端模板导入（Pegasus、RetroBat、ES-DE、EmuELEC、Lakka、Skraper 等）
-- 支持多种前端模板导出，v3 表达式引擎支持
-- ScreenScraper 集成，自动刮削游戏元数据和媒体文件
+- 支持 v3 模板导入（ES-DE、RetroArch、Pegasus、RetroBat、EmuELEC、Skraper-ES、WebGamelistOper），另有「无数据文件导入」与 Libretro Thumbnails 导入
+- 支持 v3 模板导出（ES-DE、RetroArch、Pegasus、RetroBat、EmuELEC、USB Loader GX (Wii)、games + media 等），v3 表达式引擎、翻译变体模板与外部工具（`chdman` / `ffmpeg` / `wit`）
+- 多数据源刮削（ScreenScraper + TheGamesDB），按数据源管理账号，统一媒体任务队列（三区拖拽）与源优先媒体目录布局
+- 游戏名称/描述 AI 翻译（Google / Microsoft / DeepSeek 或任意 OpenAI 兼容引擎）
 - 媒体文件管理（图片、视频、手册）
 - 平台合并与数据迁移
 - 后台任务管理与进度追踪
@@ -405,7 +442,7 @@ http://localhost:8080 — opens the mode select page (Curator Mode / Game Mode)
 ### 技术栈
 - Java 17 + Spring Boot 3.2.x
 - H2 数据库（嵌入式）
-- MyBatis + Flyway
+- MyBatis + H2（schema 由幂等 init.sql 管理；Flyway 已禁用）
 - HTML5 + JavaScript（无前端框架）
 - 内置 EmulatorJS 4.2.3 运行时（GPL-3.0，见 `THIRD-PARTY-NOTICES.md`）
 - Docker 支持
@@ -460,7 +497,7 @@ services:
 #### 方式三：JAR 包运行
 需要 Java 17+。
 ```bash
-java -jar webGamelistOper-2.0.3.jar
+java -jar webGamelistOper-2.1.jar
 ```
 
 #### 方式四：Windows EXE（无需 Java）
@@ -485,14 +522,14 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 ## 日本語
 
 ### 機能特徴
-- **2つのワークモード**：ルート `/` はモード選択ページで、**整理モード**（`/curator`、メタデータ管理）と **ゲームモード**（`/gamemode`、ブラウザでプレイ）に分かれています。大画面モードは 2.1 で予定
+- **3つのワークモード**：ルート `/` はモード選択ページで、**整理モード**（`/curator`、メタデータ管理）、**ゲームモード**（`/gamemode`、ブラウザでプレイ）、**大画面モード**（`/bigscreen`、v2.1 テスト段階。Steam Deck・Windows ハンドヘルド・DIY 機器向けで、テレビ／TV ボックスではほぼ動作しません）に分かれています
 - **ゲームモード——ブラウザで直接プレイ**：EmulatorJS 4.2.3 ランタイムを内蔵し、36 機種に対応。**コア（Core）と BIOS ファイルは一切同梱しません**——ご自身で用意したファイルを本ソフトが識別・正規命名・アーカイブします（複数ファイル / フォルダ / ZIP 対応、MD5 検証付き）
 - **ライブラリとプレイページ**：プラットフォームフォルダ、検索、ページ送り、**ホバープレビューカード**（動画 → カバー → システムアイコン、ジャンル / 人数 / 開発元 / 発売元 / 評価 / 説明）、全画面プレイページと起動診断
 - **3層設定**：ゲーム設定 > プラットフォーム設定 > システム設定 > 組み込みデフォルト、継承ヒント・コアオプションのマージプレビュー・出所ラベル付き
 - ゲームリスト管理（追加、削除、更新、検索）、フィルタリング対応
-- 複数のフロントエンドテンプレートからのインポート（Pegasus、RetroBat、ES-DE、EmuELEC、Lakka、Skraper など）
-- 複数のフロントエンドテンプレートへのエクスポート、v3 式エンジン対応
-- ScreenScraper 統合、ゲームメタデータとメディアファイルの自動スクレイピング
+- v3 テンプレートからのインポート（ES-DE、RetroArch、Pegasus、RetroBat、EmuELEC、Skraper-ES、WebGamelistOper）、データファイルなしのインポート、Libretro Thumbnails インポート
+- v3 テンプレートへのエクスポート（ES-DE、RetroArch、Pegasus、RetroBat、EmuELEC、USB Loader GX (Wii)、games + media など）、v3 式エンジン、翻訳バリアントテンプレート、外部ツール（`chdman` / `ffmpeg` / `wit`）対応
+- マルチデータソーススクレイピング（ScreenScraper + TheGamesDB）、データソースごとのアカウント管理、統一メディアジョブキュー（3 ゾーンのドラッグ＆ドロップ）、ソース優先メディアディレクトリ構成
 - メディアファイル管理（画像、動画、マニュアル）
 - プラットフォーム統合とデータ移行
 - バックグラウンドタスク管理と進捗追跡
@@ -520,7 +557,7 @@ http://localhost:8080 —— 会先进入模式选择页（整理模式 / 游戏
 ### 技術スタック
 - Java 17 + Spring Boot 3.2.x
 - H2 データベース（組み込み）
-- MyBatis + Flyway
+- MyBatis + H2（スキーマは冪等な init.sql で管理、Flyway は無効）
 - HTML5 + JavaScript（フロントエンドフレームワークなし）
 - EmulatorJS 4.2.3 ランタイム内蔵（GPL-3.0、`THIRD-PARTY-NOTICES.md` 参照）
 - Docker サポート
@@ -575,7 +612,7 @@ services:
 #### オプション3：JARファイル
 Java 17+ が必要です。
 ```bash
-java -jar webGamelistOper-2.0.3.jar
+java -jar webGamelistOper-2.1.jar
 ```
 
 #### オプション4：Windows EXE（Java不要）
@@ -609,6 +646,10 @@ http://localhost:8080 —— まずモード選択ページ（整理モード / 
 - [x] Background task recovery
 - [x] Published to unRAID Community Applications & fnOS app stores
 - [x] Game Mode — run games in the browser (bundled EmulatorJS runtime, player-supplied cores and BIOS)
+- [x] Big Screen Mode (v2.1, in testing — Steam Deck / handhelds / DIY devices)
+- [x] Multi-source scraping (ScreenScraper + TheGamesDB), source accounts and source-first media layout
+- [x] Scrape pipeline rewrite — game identity / media asset index / unified media jobs
+- [x] Game Service / Agent API v1 and Java SDK ([fkl-sdk](https://github.com/fansmall2008/fkl-sdk))
 
 ### Planned
 - [ ] Folder export configuration with configurable parent directory levels
@@ -620,7 +661,7 @@ http://localhost:8080 —— まずモード選択ページ（整理モード / 
 - **1.5 (shipped in 2.0.0)** — Automatic runtime detection and external tool detection: check whether external tools such as chdman, ffmpeg and wit are usable, plus environment pre-checks
 - **1.6–1.9 (shipped in 2.0.0)** — EmulatorJS integration with related settings and external file import (e.g. BIOS archives and emulator cores supplied by players, recognized and named automatically); **no emulator cores or BIOS are bundled** — players provide these files, FK only offers the auto-import service
 - **2.0 (released)** — Game Mode: run games in the browser
-- **2.1 (planned)** — Big Screen mode
+- **2.1 (in testing)** — Big Screen mode, multi-source scraping (TheGamesDB), scrape pipeline rewrite, Agent API v1
 - Note: the EXE and Docker editions may follow two separate implementation tracks in the future
 
 ---
@@ -638,7 +679,7 @@ http://localhost:8080 —— まずモード選択ページ（整理モード / 
 - **1.5 — 🩺 Automatic runtime & external tool detection** (shipped in 2.0.0): check at a glance whether external tools such as chdman, ffmpeg and wit are actually usable, alongside environment pre-checks
 - **1.6–1.9 — 🎮 EmulatorJS integration** (shipped in 2.0.0): platform settings and external file import (e.g. BIOS archives); shipped together as 2.0
 - **2.0 — 🕹️ Game Mode** (released): run games directly in the browser
-- **2.1 — 📺 Big Screen mode** (planned)
+- **2.1 — 📺 Big Screen mode** (in testing), multi-source scraping, Agent API v1
 - Note: FK does not bundle any emulator cores or BIOS files — players provide their own files, and FK only provides the automatic import service
 - Note: the EXE and Docker editions may follow two separate implementation tracks in the future
 
@@ -783,4 +824,4 @@ Without your effort and support, this idea would never have existed, let alone c
 
 ---
 
-**Version**: 2.0.3
+**Version**: 2.1

@@ -1,10 +1,15 @@
 package com.gamelist.service.impl;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,11 +28,15 @@ import com.gamelist.model.FieldTranslation;
 import com.gamelist.model.Game;
 import com.gamelist.model.Platform;
 import com.gamelist.model.ScraperRequest;
+import com.gamelist.model.SsRomIndex;
+import com.gamelist.service.GameCrcService;
 import com.gamelist.service.GameManifestService;
 import com.gamelist.service.GameService;
 import com.gamelist.service.PlatformService;
 import com.gamelist.service.ScraperService;
 import com.gamelist.service.ScraperSettingsService;
+import com.gamelist.service.SsRomIndexService;
+import com.gamelist.service.media.RegionResolver;
 import com.gamelist.util.ScreenScraperApiException;
 import com.gamelist.util.ScreenScraperStatusHandler;
 
@@ -63,6 +72,15 @@ public class ScraperServiceImpl implements ScraperService {
     @Autowired
     private GameManifestService gameManifestService;
 
+    @Autowired
+    private RegionResolver regionResolver;
+
+    @Autowired
+    private GameCrcService gameCrcService;
+
+    @Autowired
+    private SsRomIndexService ssRomIndexService;
+
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper;
 
@@ -90,39 +108,6 @@ public class ScraperServiceImpl implements ScraperService {
         return s == null || s.trim().isEmpty();
     }
 
-    /**
-     * 以 gameid 主键拉完整 jeu 节点（同系统，无 crc/romnom 参与），供 fuzzy 兜底回提元数据使用。
-     */
-    private JsonNode callJeuInfosById(String gameId, Integer systemId) {
-        String baseUrl = scraperConfig.getBaseUrl();
-        okhttp3.HttpUrl.Builder ub = okhttp3.HttpUrl.parse(baseUrl + "/api2/jeuInfos.php").newBuilder();
-        ub.addQueryParameter("devid", scraperConfig.getDevPseudo());
-        ub.addQueryParameter("devpassword", scraperConfig.getDevPassword());
-        ub.addQueryParameter("softname", "FrontendKiller");
-        ub.addQueryParameter("output", "json");
-        Map<String, String> settings = scraperSettingsService.getSettings();
-        if (settings.containsKey("username") && !settings.get("username").isEmpty()) {
-            ub.addQueryParameter("ssid", settings.get("username"));
-        }
-        if (settings.containsKey("password") && !settings.get("password").isEmpty()) {
-            ub.addQueryParameter("sspassword", settings.get("password"));
-        }
-        ub.addQueryParameter("systemeid", systemId.toString());
-        ub.addQueryParameter("gameid", gameId);
-        String url = ub.build().toString();
-        logger.debug("SS fuzzy jeuInfos-by-gameid URL: {}", url);
-        try {
-            String response = executeRequest(url);
-            if (response == null || response.isEmpty()) return null;
-            JsonNode root = objectMapper.readTree(response);
-            JsonNode jeu = root.path("response").path("jeu");
-            return jeu.isMissingNode() || jeu.isNull() ? null : jeu;
-        } catch (Exception e) {
-            logger.warn("SS fuzzy jeuInfos-by-gameid 异常: {}", e.getMessage());
-            return null;
-        }
-    }
-    
     private String executeRequest(String url) throws ScreenScraperApiException {
         try {
             Request request = new Request.Builder()
@@ -382,15 +367,24 @@ public class ScraperServiceImpl implements ScraperService {
 
     /**
      * 将 SS 候选中的指定游戏元数据落库，并强制 matched=true。
+     * cache-first：manifest 已缓存时 0 请求；否则经 GameManifestService 受控拉取并落缓存。
      * 任何环节失败都返回 success=false，不会修改本地数据。
      */
     @Override
-    public Map<String, Object> applySsCandidate(Long gameId, String ssGameId) {
+    public Map<String, Object> applySsCandidate(Long gameId, String ssGameId, String language) {
         Map<String, Object> out = new HashMap<>();
         try {
             if (gameId == null || ssGameId == null || ssGameId.isEmpty()) {
                 out.put("success", false);
                 out.put("message", "gameId / ssGameId 不能为空");
+                return out;
+            }
+            Long ssId;
+            try {
+                ssId = Long.valueOf(ssGameId.trim());
+            } catch (NumberFormatException nfe) {
+                out.put("success", false);
+                out.put("message", "ssGameId 非法: " + ssGameId);
                 return out;
             }
             Game game = gameService.getGameById(gameId);
@@ -412,27 +406,32 @@ public class ScraperServiceImpl implements ScraperService {
                 return out;
             }
             Integer systemId = platform.getSystemId();
-            JsonNode jeu = callJeuInfosById(ssGameId, systemId);
+            boolean cachedBefore = gameManifestService.getCachedGame(ssId) != null;
+            JsonNode jeu;
+            try {
+                Map<String, String> settings = scraperSettingsService.getSettings();
+                jeu = gameManifestService.getOrFetchGame(ssId, systemId, true,
+                        settings.get("username"), settings.get("password"));
+            } catch (ScreenScraperApiException apiEx) {
+                out.put("success", false);
+                out.put("message", "jeuInfos.php 返回错误 (" + apiEx.getStatusCode() + "): " + apiEx.getMessage());
+                return out;
+            }
             if (jeu == null) {
                 out.put("success", false);
                 out.put("message", "jeuInfos.php 未返回该游戏元数据 (gameid=" + ssGameId + ")");
                 return out;
             }
 
-            // 构造一个最小 ScraperRequest（单条手动刮削），保留区域/语种使用默认
+            // 构造一个最小 ScraperRequest（单条手动刮削）
             ScraperRequest req = new ScraperRequest();
             req.setType("single");
             req.setPlatformId(platformId);
             req.setGameIds(java.util.Collections.singletonList(gameId));
-            String lang = "en";
-            try {
-                Map<String, String> settings = scraperSettingsService.getSettings();
-                if (settings.containsKey("language") && !settings.get("language").isEmpty()) {
-                    lang = settings.get("language");
-                }
-            } catch (Exception ignore) {}
-            req.setLanguage(lang);
-            req.setRegion("wor");
+            // 语言仅影响简介/类型文本；名称/日期按区域选择（不写死回退 en）
+            req.setLanguage(isBlank(language) ? null : language.trim());
+            // 区域默认自动：手动指定 > 编号/文件头 > 文件名括号标签 > 回退 wor
+            req.setRegion(RegionResolver.OPTION_AUTO);
             req.setPreserveLocalData(false);
 
             Map<String, Object> searchResult = new HashMap<>();
@@ -440,14 +439,17 @@ public class ScraperServiceImpl implements ScraperService {
             searchResult.put("game", jeu);
             // 不置 fuzzyHit，下面会手动写 matched=true
             updateGameRecord(game, searchResult, req);
-            // 强制确认匹配
+            // 强制确认匹配：清疑似标记，命中来源记为人工确认
             game.setMatched(true);
+            game.setMatchSuspect(false);
+            game.setMatchMethod("manual");
             gameService.updateGame(game);
 
             out.put("success", true);
-            out.put("message", "已应用 SS 候选 gameid=" + ssGameId);
+            out.put("message", (cachedBefore ? "已应用本地缓存候选 gameid=" : "已应用 SS 候选 gameid=") + ssGameId);
             out.put("ssGameId", game.getSsGameId());
             out.put("name", game.getName());
+            out.put("fromCache", cachedBefore);
             return out;
         } catch (Exception e) {
             logger.error("applySsCandidate 异常 gameId={}, ssGameId={}", gameId, ssGameId, e);
@@ -497,10 +499,17 @@ public class ScraperServiceImpl implements ScraperService {
                         }
                     }
 
-                    // releasedate：只补空
+                    // releasedate：只补空（自动区域：编号/文件头 → 文件名标签 → wor → ss）
                     if ((game.getReleasedate() == null || game.getReleasedate().isEmpty())
                             && jeu.has("dates") && jeu.get("dates").isArray()) {
-                        String releaseDate = extractDateFromRegionArray(jeu.get("dates"), "wor");
+                        List<String> dateRegions = new ArrayList<>(resolveTargetRegionsFor(game, null));
+                        if (!dateRegions.contains(RegionResolver.DEFAULT_REGION)) {
+                            dateRegions.add(RegionResolver.DEFAULT_REGION);
+                        }
+                        if (!dateRegions.contains("ss")) {
+                            dateRegions.add("ss");
+                        }
+                        String releaseDate = extractDateFromRegions(jeu.get("dates"), dateRegions);
                         if (releaseDate != null && !releaseDate.isEmpty()) {
                             game.setReleasedate(releaseDate);
                             changed = true;
@@ -526,6 +535,281 @@ public class ScraperServiceImpl implements ScraperService {
         }
     }
 
+    /** 名称重算时回退的界面语言区域（与刮削弹窗语言默认值 cn 一致） */
+    private static final String RECOMPUTE_DEFAULT_LANGUAGE = "cn";
+
+    /**
+     * 按新名称规则用本地 game_manifest 重算旧记录名称（A4）：零 SS 请求。
+     * 仅处理已绑 ssGameId 且本地有 manifest、未手工编辑（edited≠true）的记录；只改 name，不动译名。
+     */
+    @Override
+    public Map<String, Object> recomputeNamesFromManifest() {
+        int updated = 0, unchanged = 0, skippedEdited = 0, noManifest = 0, failed = 0;
+        try {
+            List<Game> games = gameService.getAllGames();
+            String fallbackTextRegion = RegionResolver.languageToRegion(RECOMPUTE_DEFAULT_LANGUAGE);
+            for (Game game : games) {
+                Long ssGameId = game.getSsGameId();
+                if (ssGameId == null) continue;
+                if (Boolean.TRUE.equals(game.getEdited())) {
+                    skippedEdited++;
+                    continue;
+                }
+                try {
+                    JsonNode jeu = gameManifestService.getCachedGame(ssGameId);
+                    if (jeu == null || jeu.isNull() || !jeu.has("noms") || !jeu.get("noms").isArray()) {
+                        noManifest++;
+                        continue;
+                    }
+                    List<String> targetRegions = resolveTargetRegionsFor(game, null);
+                    List<String> fileLanguageRegions = resolveFileLanguageRegionsFor(game);
+                    List<String> nomRegions = RegionResolver.buildNameRegionPriority(
+                            targetRegions, fileLanguageRegions, fallbackTextRegion);
+                    String newName = extractTextFromRegions(jeu.get("noms"), nomRegions);
+                    if (isBlank(newName)) {
+                        noManifest++;
+                        continue;
+                    }
+                    if (newName.equals(game.getName())) {
+                        unchanged++;
+                        continue;
+                    }
+                    logger.info("按 manifest 重算名称: gameId={}, ssGameId={}, {} -> {}",
+                            game.getId(), ssGameId, game.getName(), newName);
+                    game.setName(newName);
+                    gameService.updateGame(game);
+                    updated++;
+                } catch (Exception e) {
+                    logger.warn("重算名称失败: game={}, ssGameId={}, err={}", game.getName(), ssGameId, e.getMessage());
+                    failed++;
+                }
+            }
+            logger.info("按 manifest 重算名称完成: updated={}, unchanged={}, skippedEdited={}, noManifest={}, failed={}",
+                    updated, unchanged, skippedEdited, noManifest, failed);
+            return Map.of("updated", updated, "unchanged", unchanged, "skippedEdited", skippedEdited,
+                    "noManifest", noManifest, "failed", failed);
+        } catch (Exception e) {
+            logger.error("按 manifest 重算名称异常: {}", e.getMessage(), e);
+            return Map.of("updated", updated, "unchanged", unchanged, "skippedEdited", skippedEdited,
+                    "noManifest", noManifest, "failed", failed, "error", String.valueOf(e.getMessage()));
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> getLocalCandidates(Long gameId, String language) {
+        List<Map<String, Object>> results = new ArrayList<>();
+        try {
+            if (gameId == null) {
+                return results;
+            }
+            Game game = gameService.getGameById(gameId);
+            if (game == null) {
+                return results;
+            }
+            Integer systemId = resolveSystemIdForGame(game);
+            if (systemId == null || systemId <= 0) {
+                return results;
+            }
+            String crc = null;
+            try {
+                if (gameCrcService != null) {
+                    crc = gameCrcService.ensureCrc32(game);
+                }
+            } catch (Exception e) {
+                logger.debug("本地候选：CRC 懒算失败(忽略): gameId={}, err={}", gameId, e.getMessage());
+            }
+            if (isBlank(crc)) {
+                crc = game.getCrc32();
+            }
+            String filePath = resolveFilePathForGame(game);
+            Long localSize = null;
+            if (!isBlank(filePath)) {
+                try {
+                    Path p = Paths.get(filePath);
+                    if (Files.isRegularFile(p)) {
+                        localSize = Files.size(p);
+                    }
+                } catch (Exception ignore) {
+                    // 文件信息不可用时不参与大小消歧
+                }
+            }
+            List<String> targetRegions = resolveTargetRegionsFor(game, null);
+            SsRomIndexService.LocalResolution lr = ssRomIndexService.resolveLocal(
+                    systemId, crc, game.getMd5(), filePath, localSize, targetRegions);
+            if (lr == null || lr.getCandidateSsGameIds() == null || lr.getCandidateSsGameIds().isEmpty()) {
+                return results;
+            }
+            List<String> fileLanguageRegions = resolveFileLanguageRegionsFor(game);
+            String lang = isBlank(language) ? "cn" : language.trim();
+            String preferredTextRegion = RegionResolver.languageToRegion(lang);
+            String preferredLang = getLanguageMapping(lang);
+            List<String> nomRegions = RegionResolver.buildNameRegionPriority(
+                    targetRegions, fileLanguageRegions, preferredTextRegion);
+            for (Long ssGameId : lr.getCandidateSsGameIds()) {
+                if (ssGameId == null) continue;
+                Map<String, Object> cand = new LinkedHashMap<>();
+                cand.put("id", String.valueOf(ssGameId));
+                cand.put("local", true);
+                // 合并该 ssGameId 对应的本地 ROM 索引行（区域/文件名/大小）
+                List<String> regions = new ArrayList<>();
+                List<String> romFiles = new ArrayList<>();
+                if (lr.getRows() != null) {
+                    for (SsRomIndex row : lr.getRows()) {
+                        if (row == null || row.getSsGameId() == null || !row.getSsGameId().equals(ssGameId)) continue;
+                        if (!isBlank(row.getRegions())) {
+                            for (String token : row.getRegions().split(",")) {
+                                String t = token.trim().toLowerCase(Locale.ROOT);
+                                if (!t.isEmpty() && !regions.contains(t)) regions.add(t);
+                            }
+                        }
+                        if (!isBlank(row.getRomFilename()) && !romFiles.contains(row.getRomFilename())) {
+                            romFiles.add(row.getRomFilename());
+                        }
+                        if (!cand.containsKey("romSize") && row.getRomSize() != null) {
+                            cand.put("romSize", row.getRomSize());
+                        }
+                    }
+                }
+                if (!regions.isEmpty()) cand.put("localRegions", regions);
+                if (!romFiles.isEmpty()) cand.put("localRomFiles", romFiles);
+                // 从本地 manifest 提取展示文本（零 SS 请求）
+                JsonNode jeu = gameManifestService.getCachedGame(ssGameId);
+                if (jeu != null) {
+                    cand.put("cached", true);
+                    if (jeu.has("noms") && jeu.get("noms").isArray()) {
+                        Map<String, String> nomsMap = new LinkedHashMap<>();
+                        for (JsonNode nomNode : jeu.get("noms")) {
+                            if (nomNode.has("region") && nomNode.has("text")) {
+                                nomsMap.put(nomNode.get("region").asText(), nomNode.get("text").asText());
+                            }
+                        }
+                        if (!nomsMap.isEmpty()) cand.put("noms", nomsMap);
+                        String nm = extractTextFromRegions(jeu.get("noms"), nomRegions);
+                        if (!isBlank(nm)) cand.put("nom", nm);
+                    }
+                    if (!cand.containsKey("nom")) cand.put("nom", "SS #" + ssGameId);
+                    String ed = getTextValue(jeu.get("editeur"));
+                    if (!isBlank(ed)) cand.put("editeur", ed);
+                    String dev = getTextValue(jeu.get("developpeur"));
+                    if (!isBlank(dev)) cand.put("developpeur", dev);
+                    String joueurs = getTextValue(jeu.get("joueurs"));
+                    if (!isBlank(joueurs)) cand.put("joueurs", joueurs);
+                    String note = getTextValue(jeu.get("note"));
+                    if (!isBlank(note)) cand.put("note", note);
+                    if (jeu.has("dates") && jeu.get("dates").isArray()) {
+                        for (JsonNode dateNode : jeu.get("dates")) {
+                            if (dateNode.has("text")) {
+                                String dateText = dateNode.get("text").asText();
+                                if (dateText.length() >= 4) {
+                                    cand.put("annee", dateText.substring(0, 4));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (jeu.has("genres") && jeu.get("genres").isArray()) {
+                        for (JsonNode genreNode : jeu.get("genres")) {
+                            if (!genreNode.isObject()) continue;
+                            String gt = extractTextFromRegionArray(genreNode.get("noms"), preferredLang);
+                            if (isBlank(gt)) gt = extractTextFromRegionArray(genreNode.get("noms"), "en");
+                            if (!isBlank(gt)) {
+                                cand.put("genre", gt);
+                                break;
+                            }
+                        }
+                    }
+                    if (jeu.has("synopsis") && jeu.get("synopsis").isArray()) {
+                        String desc = extractTextFromRegionArray(jeu.get("synopsis"), preferredLang);
+                        if (isBlank(desc)) desc = extractTextFromRegionArray(jeu.get("synopsis"), "wor");
+                        if (!isBlank(desc)) cand.put("description", desc);
+                    }
+                } else {
+                    cand.put("cached", false);
+                    cand.put("nom", "SS #" + ssGameId);
+                }
+                results.add(cand);
+            }
+        } catch (Exception e) {
+            logger.warn("读取本地候选失败: gameId={}, err={}", gameId, e.getMessage());
+        }
+        return results;
+    }
+
+    /**
+     * 手动刷新指定 SS 游戏的 manifest 缓存（B4）：出网拉新，成功才覆盖旧缓存并重建索引；
+     * 失败时保留旧缓存并返回 success=false。
+     */
+    @Override
+    public Map<String, Object> refreshManifest(Long gameId, String ssGameId) {
+        Map<String, Object> out = new HashMap<>();
+        try {
+            Game game = gameId != null ? gameService.getGameById(gameId) : null;
+            String idText = ssGameId;
+            if (isBlank(idText) && game != null && game.getSsGameId() != null) {
+                idText = String.valueOf(game.getSsGameId());
+            }
+            if (isBlank(idText)) {
+                out.put("success", false);
+                out.put("message", "缺少 ssGameId");
+                return out;
+            }
+            Long ssId;
+            try {
+                ssId = Long.valueOf(idText.trim());
+            } catch (NumberFormatException nfe) {
+                out.put("success", false);
+                out.put("message", "ssGameId 非法: " + ssGameId);
+                return out;
+            }
+            Integer systemId = game != null ? resolveSystemIdForGame(game) : null;
+            JsonNode jeu;
+            try {
+                Map<String, String> settings = scraperSettingsService.getSettings();
+                jeu = gameManifestService.refreshManifest(ssId, systemId,
+                        settings.get("username"), settings.get("password"));
+            } catch (ScreenScraperApiException apiEx) {
+                out.put("success", false);
+                out.put("message", "jeuInfos.php 返回错误 (" + apiEx.getStatusCode() + "): " + apiEx.getMessage());
+                return out;
+            }
+            if (jeu == null) {
+                out.put("success", false);
+                out.put("message", "未获取到游戏元数据 (gameid=" + ssId + ")，已保留原缓存");
+                return out;
+            }
+            out.put("success", true);
+            out.put("message", "已刷新本地缓存 gameid=" + ssId);
+            out.put("ssGameId", ssId);
+            return out;
+        } catch (Exception e) {
+            logger.error("刷新 manifest 失败 gameId={}, ssGameId={}", gameId, ssGameId, e);
+            out.put("success", false);
+            out.put("message", e.getMessage() == null ? "未知错误" : e.getMessage());
+            return out;
+        }
+    }
+
+    /** 解析游戏所属平台的 SS 系统 ID（无平台/未绑定返回 null） */
+    private Integer resolveSystemIdForGame(Game game) {
+        if (game == null || game.getPlatformId() == null) {
+            return null;
+        }
+        Platform platform = platformService.getPlatformById(game.getPlatformId());
+        return platform != null ? platform.getSystemId() : null;
+    }
+
+    /** 取游戏本地文件路径（absolutePath 优先，回退 path） */
+    private String resolveFilePathForGame(Game game) {
+        if (game == null) {
+            return null;
+        }
+        String filePath = game.getAbsolutePath();
+        if (isBlank(filePath)) {
+            filePath = game.getPath();
+        }
+        return filePath;
+    }
+
     private void updateGameRecord(Game game, Map<String, Object> searchResult, ScraperRequest request) {
         try {
             logger.info("========== updateGameRecord 被调用 ==========");
@@ -539,9 +823,15 @@ public class ScraperServiceImpl implements ScraperService {
                 return;
             }
             
-            // 获取用户选择的语种，默认为WOR
+            // 获取用户选择的语种：noms/dates 的 region 用 SS 真实短名，genres/synopsis 的 langue 沿用旧映射
+            String preferredTextRegion = RegionResolver.languageToRegion(request.getLanguage());
             String preferredLang = getLanguageMapping(request.getLanguage());
-            logger.info("preferredLang: {}", preferredLang);
+            // 目标区域（手动指定 > 自动：编号/文件头 → 文件名括号标签 → 回退 wor）
+            List<String> targetRegions = resolveTargetRegionsFor(game, request.getRegion());
+            // 文件名语言标记区域（如 (Ja) → jp）：名称取值排在目标区域之后、界面语言之前
+            List<String> fileLanguageRegions = resolveFileLanguageRegionsFor(game);
+            logger.info("preferredLang: {}, preferredTextRegion: {}, targetRegions: {}, fileLanguageRegions: {}",
+                    preferredLang, preferredTextRegion, targetRegions, fileLanguageRegions);
 
             // 解析用户选择的更新字段和保护模式
             Set<String> fields = resolveFieldsToUpdate(request);
@@ -559,24 +849,24 @@ public class ScraperServiceImpl implements ScraperService {
                 }
             }
             
-            // 游戏名称 - 从 noms 数组中提取，优先使用用户选择的语种
+            // 游戏名称 - 从 noms 数组中提取：目标区域 → 文件名语言标记区域 → 界面语言区域 → wor → ss → 首个有效文本
             boolean translatedNameWritten = false;
             if (fields.contains("name") && jeu.has("noms") && jeu.get("noms").isArray()) {
-                // 优先使用用户选择的语种
-                String gameName = extractTextFromRegionArray(jeu.get("noms"), preferredLang);
-                // 如果用户选择的语种没有，使用WOR
-                if (gameName == null || gameName.isEmpty()) {
-                    gameName = extractTextFromRegionArray(jeu.get("noms"), "wor");
-                }
+                List<String> nomRegions = RegionResolver.buildNameRegionPriority(
+                        targetRegions, fileLanguageRegions, preferredTextRegion);
+                String gameName = extractTextFromRegions(jeu.get("noms"), nomRegions);
                 if (gameName != null && !gameName.isEmpty()) {
                     if (!protect || isBlank(game.getName())) {
                         game.setName(gameName);
                     }
                 }
                 
-                // 尝试获取中文翻译名称作为备用
-                if (fields.contains("translatedName") && !"zh".equals(preferredLang)) {
-                    String translatedName = extractTextFromRegionArray(jeu.get("noms"), "zh");
+                // 中文翻译名称：精确匹配 cn（SS noms 真实短名），兼容旧 zh，避免把其它区域主名误当译文
+                if (fields.contains("translatedName") && !"cn".equals(preferredTextRegion)) {
+                    String translatedName = extractExactRegionText(jeu.get("noms"), "cn");
+                    if (translatedName == null || translatedName.isEmpty()) {
+                        translatedName = extractExactRegionText(jeu.get("noms"), "zh");
+                    }
                     if (translatedName != null && !translatedName.isEmpty() && !translatedName.equals(gameName)) {
                         if (!protect || isBlank(game.getTranslatedName())) {
                             game.setTranslatedName(translatedName);
@@ -658,9 +948,12 @@ public class ScraperServiceImpl implements ScraperService {
                     }
                 }
                 
-                // 尝试获取中文翻译简介作为备用
+                // 中文翻译简介作为备用（精确匹配 zh，兼容 cn，避免把其它区域主简介误当译文）
                 if (fields.contains("translatedDesc") && !"zh".equals(preferredLang)) {
-                    String translatedDesc = extractTextFromRegionArray(jeu.get("synopsis"), "zh");
+                    String translatedDesc = extractExactRegionText(jeu.get("synopsis"), "zh");
+                    if (translatedDesc == null || translatedDesc.isEmpty()) {
+                        translatedDesc = extractExactRegionText(jeu.get("synopsis"), "cn");
+                    }
                     if (translatedDesc != null && !translatedDesc.isEmpty() && !translatedDesc.equals(desc)) {
                         if (!protect || isBlank(game.getTranslatedDesc())) {
                             game.setTranslatedDesc(translatedDesc);
@@ -670,9 +963,16 @@ public class ScraperServiceImpl implements ScraperService {
                 }
             }
             
-            // 发行日期 - 从 dates 数组中提取（使用WOR区域）
+            // 发行日期 - 从 dates 数组中提取（目标区域按序 → wor → ss → 首个有效日期）
             if (fields.contains("releasedate") && jeu.has("dates") && jeu.get("dates").isArray()) {
-                String releaseDate = extractDateFromRegionArray(jeu.get("dates"), "wor");
+                List<String> dateRegions = new ArrayList<>(targetRegions);
+                if (!dateRegions.contains(RegionResolver.DEFAULT_REGION)) {
+                    dateRegions.add(RegionResolver.DEFAULT_REGION);
+                }
+                if (!dateRegions.contains("ss")) {
+                    dateRegions.add("ss");
+                }
+                String releaseDate = extractDateFromRegions(jeu.get("dates"), dateRegions);
                 if (releaseDate != null && !releaseDate.isEmpty()) {
                     // 保留本地数据时：只有当本地只有年份（≤4字符）时才允许 SS 覆盖为完整日期
                     if (!protect || isBlank(game.getReleasedate())
@@ -692,6 +992,7 @@ public class ScraperServiceImpl implements ScraperService {
             boolean fuzzyHit = Boolean.TRUE.equals(searchResult.get("fuzzyHit"));
             if ("platform".equals(request.getType()) && !fuzzyHit) {
                 game.setMatched(true);
+                game.setMatchSuspect(false);
             }
 
             // 所有刮削成功的游戏无条件缓存 manifest（只要有 ssGameId 就缓存）
@@ -728,30 +1029,48 @@ public class ScraperServiceImpl implements ScraperService {
     }
 
     /**
-     * 将语种代码映射到ScreenScraper使用的区域代码
+     * 解析目标区域候选列表：手动有效选项优先，否则按编号/文件头 → 文件名括号标签自动解析；
+     * 无任何线索返回空列表（调用方回退 wor）。
+     */
+    private List<String> resolveTargetRegionsFor(Game game, String regionOption) {
+        if (regionResolver == null) {
+            String manual = RegionResolver.normalizeRegionOption(regionOption);
+            return manual != null ? List.of(manual) : List.of();
+        }
+        Integer systemId = null;
+        if (game != null && game.getPlatformId() != null) {
+            Platform platform = platformService.getPlatformById(game.getPlatformId());
+            if (platform != null) {
+                systemId = platform.getSystemId();
+            }
+        }
+        String filePath = null;
+        if (game != null) {
+            filePath = game.getAbsolutePath();
+            if (filePath == null || filePath.isEmpty()) {
+                filePath = game.getPath();
+            }
+        }
+        return regionResolver.resolveTargetRegions(filePath, systemId, regionOption);
+    }
+
+    /** 解析文件名语言标记对应的区域列表（如 (Ja) → jp）；无 regionResolver 时返回空列表 */
+    private List<String> resolveFileLanguageRegionsFor(Game game) {
+        if (regionResolver == null || game == null) {
+            return List.of();
+        }
+        String filePath = game.getAbsolutePath();
+        if (filePath == null || filePath.isEmpty()) {
+            filePath = game.getPath();
+        }
+        return regionResolver.parseLanguageRegionsFromFileName(filePath);
+    }
+
+    /**
+     * 将语种代码映射到 synopsis/genres 使用的 langue 代码（默认 wor）
      */
     private String getLanguageMapping(String language) {
-        if (language == null || language.isEmpty()) {
-            return "wor";
-        }
-        
-        return switch (language.toLowerCase()) {
-            case "cn", "zh" -> "zh";
-            case "en" -> "en";
-            case "jp", "ja" -> "ja";
-            case "fr" -> "fr";
-            case "de" -> "de";
-            case "es" -> "es";
-            case "it" -> "it";
-            case "pt" -> "pt";
-            case "kr", "ko" -> "ko";
-            case "tw" -> "zh"; // 繁体中文使用zh区域
-            case "ru" -> "ru";
-            case "nl" -> "nl";
-            case "pl" -> "pl";
-            case "se", "sv" -> "sv";
-            default -> "wor";
-        };
+        return RegionResolver.languageToLangue(language);
     }
     
     /**
@@ -828,31 +1147,82 @@ public class ScraperServiceImpl implements ScraperService {
     }
     
     /**
-     * 从日期数组中提取指定区域的日期
+     * 从区域/语种数组精确提取指定区域文本（region 或 langue 键均可）。
+     * 未命中指定区域时返回 null，不做任何 fallback：
+     * 供中文译名/译简介提取使用，避免 SS 无 zh 数据时把英/其它区域主文本误当译文。
      */
-    private String extractDateFromRegionArray(JsonNode arrayNode, String preferredRegion) {
-        if (arrayNode == null || !arrayNode.isArray()) return null;
+    private String extractExactRegionText(JsonNode arrayNode, String preferredRegion) {
+        if (arrayNode == null || !arrayNode.isArray() || preferredRegion == null) return null;
         
-        String fallback = null;
-        
+        String target = preferredRegion.toLowerCase();
         for (JsonNode item : arrayNode) {
-            String region = item.has("region") ? item.get("region").asText().toLowerCase() : "wor";
-            // SS 的 dates 用 text 键存日期（如 {"region":"wor","text":"1992"}），date 键兼容旧格式
-            String date = item.has("date") ? item.get("date").asText()
-                    : item.has("text") ? item.get("text").asText()
-                    : null;
+            String region = item.has("region") ? item.get("region").asText().toLowerCase()
+                    : item.has("langue") ? item.get("langue").asText().toLowerCase()
+                    : "wor";
+            String text = item.has("text") ? item.get("text").asText() : null;
             
-            if (isInvalidText(date)) continue;
+            if (isInvalidText(text)) continue;
             
-            if (region.equals(preferredRegion.toLowerCase())) {
-                return date.trim();
-            }
-            
-            if (fallback == null) {
-                fallback = date;
+            if (region.equals(target)) {
+                return text.trim();
             }
         }
-        
-        return fallback != null ? fallback.trim() : null;
+        return null;
+    }
+    
+    /**
+     * 按候选区域列表顺序提取文本（region 或 langue 键均可）：
+     * 依次精确匹配 preferredRegions[0..n]，全部未命中回退首个有效文本。
+     */
+    private String extractTextFromRegions(JsonNode arrayNode, List<String> preferredRegions) {
+        if (arrayNode == null || !arrayNode.isArray()) return null;
+
+        String firstValid = null;
+        for (String pref : preferredRegions) {
+            if (pref == null || pref.isEmpty()) continue;
+            String target = pref.toLowerCase(Locale.ROOT);
+            for (JsonNode item : arrayNode) {
+                String region = item.has("region") ? item.get("region").asText().toLowerCase(Locale.ROOT)
+                        : item.has("langue") ? item.get("langue").asText().toLowerCase(Locale.ROOT)
+                        : "wor";
+                String text = item.has("text") ? item.get("text").asText() : null;
+                if (isInvalidText(text)) continue;
+                if (firstValid == null) {
+                    firstValid = text.trim();
+                }
+                if (region.equals(target)) {
+                    return text.trim();
+                }
+            }
+        }
+        return firstValid;
+    }
+
+    /**
+     * 按候选区域列表顺序提取发行日期（dates 用 text 键，date 键兼容旧格式）：
+     * 依次精确匹配 preferredRegions[0..n]，全部未命中回退首个有效日期。
+     */
+    private String extractDateFromRegions(JsonNode arrayNode, List<String> preferredRegions) {
+        if (arrayNode == null || !arrayNode.isArray()) return null;
+
+        String firstValid = null;
+        for (String pref : preferredRegions) {
+            if (pref == null || pref.isEmpty()) continue;
+            String target = pref.toLowerCase(Locale.ROOT);
+            for (JsonNode item : arrayNode) {
+                String region = item.has("region") ? item.get("region").asText().toLowerCase(Locale.ROOT) : "wor";
+                String date = item.has("date") ? item.get("date").asText()
+                        : item.has("text") ? item.get("text").asText()
+                        : null;
+                if (isInvalidText(date)) continue;
+                if (firstValid == null) {
+                    firstValid = date.trim();
+                }
+                if (region.equals(target)) {
+                    return date.trim();
+                }
+            }
+        }
+        return firstValid;
     }
 }

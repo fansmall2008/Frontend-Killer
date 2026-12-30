@@ -1,7 +1,7 @@
 # 刮削重写设计文档（缓存导入机制 + 下载机制）
 
 > 来源：`output/scrape-rewrite-requirements.md`（R1–R12、A–E 全部 ✅ 定稿）
-> 状态：设计定稿，待实施（2026-12）
+> 状态：已实施（P1–P5 于 2026-12-23 提交 `1604dba`）。后续 2.1 多源改造在此基础上调整了 §8.1 的媒体目录布局（见下方 8.1 注记与 `scrape-multi-source-design.md` §8）。
 > 约束速记：无 SS 必须能工作（SS 是可选 Provider，不是地基）；核心系统零 SS 词汇；
 > 本地匹配必须 100% 精确（serial → crc32 → stem；名称模糊不做；改版 ROM 不做本地匹配）；
 > 页面改动已放开（三区拖拽任务页）；文件布局 SS 沿用不动、新源各自命名空间。
@@ -280,6 +280,8 @@ public interface MediaSourceProvider {
 | SS 未匹配 | `./data/scraper/games/{ssSystemId}/local/{stem}/{type}.{ext}` | 现状 local 兜底 |
 | Libretro（新，C2 复制入库） | `./data/scraper/games/libretro/{libretroPlatform}/{stem}/{type}.{ext}` | 按统一布局复制一份，独立寿命（包删了缓存还在） |
 | 未来新源 | `./data/scraper/games/{source}/...` 各自命名空间 | `media_asset.file_path` 为权威索引 |
+
+> **2.1 注记（源优先布局）**：多源改造已把上述布局统一为**源优先**：`data/scraper/games/ss/{sys}/{ssGameId}/`、`data/scraper/games/tgdb/{sys}/{tgdbId}/`、`data/scraper/games/local/{sys}/{stem}/`、`data/scraper/games/libretro/...`。首次启动自动幂等迁移（H2 备份 → 搬目录 → 重写 `media_asset.file_path` → marker `media_path_source_ns_v1`），详见 `scrape-multi-source-design.md` §8 与 `CHANGELOG.md` 2.1。
 
 - `{type}` = MediaType.nomcourt；`{ext}` 保持原扩展名。
 - 原子落盘对复制同样生效（tmp + move）。

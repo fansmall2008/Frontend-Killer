@@ -164,17 +164,17 @@ public class GameIdentityService {
         return list != null ? list : List.of();
     }
 
-    /** 把源侧游戏 ID 挂到指定身份（幂等；已属其它身份则跳过） */
+    /**
+     * 把源侧游戏 ID 挂到指定身份（幂等）。
+     * 同一源侧 ID 可挂到多个身份（如 Europe/USA 等不同区域版本共享同一 SS 元数据），
+     * 仅按 (identity_id, source, source_game_id) 去重，不再对 (source, source_game_id) 独占。
+     */
     public void attachSourceId(Long identityId, String source, String sourceGameId, String extra) {
         if (identityId == null || source == null || sourceGameId == null || sourceGameId.isEmpty()) {
             return;
         }
-        IdentitySourceId existing = gameIdentityMapper.selectSourceId(source, sourceGameId);
+        IdentitySourceId existing = gameIdentityMapper.selectSourceIdByIdentityAndSource(identityId, source, sourceGameId);
         if (existing != null) {
-            if (!identityId.equals(existing.getIdentityId())) {
-                logger.warn("源侧 ID 已属其它身份，跳过挂接: source={}, sourceGameId={}, owner={}, target={}",
-                        source, sourceGameId, existing.getIdentityId(), identityId);
-            }
             return;
         }
         IdentitySourceId row = new IdentitySourceId();
@@ -185,7 +185,7 @@ public class GameIdentityService {
         try {
             gameIdentityMapper.insertSourceId(row);
         } catch (DuplicateKeyException e) {
-            logger.debug("源侧 ID 并发冲突，跳过: source={}, sourceGameId={}", source, sourceGameId);
+            logger.debug("源侧 ID 并发冲突，跳过: identityId={}, source={}, sourceGameId={}", identityId, source, sourceGameId);
         }
     }
 

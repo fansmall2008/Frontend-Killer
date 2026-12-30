@@ -1,423 +1,120 @@
-# Translation Configuration
+# Translation
 
-Frontend-Killer supports multi-language translation for game data using a JSON-based translation configuration.
+Frontend-Killer has two separate translation systems:
 
-## File Location
+1. **UI languages** — the interface text of the application itself (简体中文 / English / 日本語)
+2. **Game-field translation tool** — batch-translating game metadata (`name`, `desc`, ROM-DB `game_name`) into a target language and storing the result in the database
 
-Place the translation configuration file at:
-```
-data/rules/translation-config.json
-```
+They are configured differently; do not confuse them with the legacy `translation-config.json` UI-string format used before 1.x.
 
-## File Structure
+## 1. UI Languages
+
+- Files: `src/main/resources/static/locales/zh-CN.json`, `en-US.json`, `ja-JP.json`
+- Loader: `src/main/resources/static/js/i18n.js`
+  - fetches `/locales/{lang}.json`
+  - current language stored in `localStorage.getItem('language')` (default `zh-CN`)
+  - elements are translated via `data-i18n` (text), `data-i18n-html` (rich HTML), `data-i18n-placeholder` and `data-i18n-title`
+- Users switch the language in **Settings → General → Language** (or the language selector where shown); the page applies the new language without a reload.
+
+### Adding a UI language
+
+1. Copy `zh-CN.json` to e.g. `ko-KR.json` in `static/locales/` and translate all values (keys stay identical).
+2. Add the language option to the language selector(s) in the templates / locale settings JS (search for `zh-CN` in `templates/` and `static/js/`).
+3. Rebuild and test: `localStorage.language = 'ko-KR'` should load `/locales/ko-KR.json`.
+
+> Keys are flat strings grouped by prefix (e.g. `nav_*`, `mode_*`, `agent_*`). Keep all three locale files in sync when adding a key.
+
+## 2. Game-Field Translation Tool
+
+Located in **Toolbox → Translation** (`/curator/tools`). Backend: `ToolsController` (`/api/tools/translation`), `TranslationToolServiceImpl`, `ConfigManager`, `TranslationServiceManager`.
+
+### Supported tables / fields
+
+| `srcTable` | `srcField` | Label | Notes |
+|---|---|---|---|
+| `game` | `name` | 游戏名称 | |
+| `game` | `desc` | 游戏描述 | |
+| `rom_db` | `game_name` | ROM 游戏名 | trailing annotations such as `(USA) (Disc 1)` are kept and only the core name is translated |
+
+Results are stored in the `field_translation` table (`src_table, src_id, src_field, lang, trans_value`). The game list/edit UI and `-translated` export templates (`esde-v3-translated`, `pegasus-v3-translated`) read from it; export lets you choose the language code.
+
+### Language codes
+
+`auto` (source only), `en`, `ja`, `zh`, `fr`, `es`, `de`, `it`, `ko`, `pt`, `ru` — defined in `TranslationLanguages` and passed to the engine as `{sourceLang}` / `{targetLang}`.
+
+### API
+
+| Method / Path | Description |
+|---|---|
+| `GET /api/tools/translation/meta` | Supported fields, language lists, valid engines |
+| `POST /api/tools/translation/run` | Start a batch: `{srcTable, srcField, sourceLang, targetLang, serviceId, overwriteExisting?, platformId?, gameIds?, platforms?, all?}` → `{taskId}` |
+| `GET /api/tools/translation/progress/{taskId}` | Progress / log lines |
+| `POST /api/tools/translation/stop/{taskId}` | Stop a running batch |
+| `GET /api/tools/translation/engines` | List all engines (with validity and credential state) and the default engine |
+| `POST /api/tools/translation/engines` | Add / update an engine (`mode: "openai"` or `"raw"`) |
+| `DELETE /api/tools/translation/engines/{id}` | Remove an engine |
+| `POST /api/tools/translation/engines/{id}/test` | Send a probe text ("Hello world") and return the preview |
+| `POST /api/tools/translation/engines/default` | Set the default engine `{id}` |
+
+Batch runs skip rows already translated unless `overwriteExisting` is true; identical source texts are de-duplicated before calling the engine.
+
+### Engine configuration — `data/rules/translation-config.json`
+
+The file is created on demand in `data/rules/` (runtime; git-ignored) and managed by `ConfigManager`. Structure:
 
 ```json
 {
-  "defaultLanguage": "en",
-  "supportedLanguages": ["en", "zh", "ja"],
-  "translations": {
-    "en": { ... },
-    "zh": { ... },
-    "ja": { ... }
-  },
-  "fieldConfig": { ... }
-}
-```
-
-## Complete Example
-
-```json
-{
-  "defaultLanguage": "en",
-  "supportedLanguages": ["en", "zh", "ja"],
-  "translations": {
-    "en": {
-      "game-name": "Game Name",
-      "game-path": "Game Path",
-      "game-description": "Description",
-      "developer": "Developer",
-      "publisher": "Publisher",
-      "genre": "Genre",
-      "release-date": "Release Date",
-      "players": "Players",
-      "rating": "Rating",
-      "platform": "Platform",
-      "import": "Import",
-      "export": "Export",
-      "translate": "Translate",
-      "search": "Search",
-      "filter": "Filter",
-      "edit": "Edit",
-      "delete": "Delete",
-      "save": "Save",
-      "cancel": "Cancel",
-      "confirm": "Confirm",
-      "success": "Success",
-      "error": "Error",
-      "loading": "Loading...",
-      "no-data": "No data available",
-      "select-language": "Select Language",
-      "chinese": "中文",
-      "english": "English",
-      "japanese": "日本語"
-    },
-    "zh": {
-      "game-name": "游戏名称",
-      "game-path": "游戏路径",
-      "game-description": "游戏描述",
-      "developer": "开发商",
-      "publisher": "发行商",
-      "genre": "游戏类型",
-      "release-date": "发行日期",
-      "players": "玩家数量",
-      "rating": "评分",
-      "platform": "平台",
-      "import": "导入",
-      "export": "导出",
-      "translate": "翻译",
-      "search": "搜索",
-      "filter": "筛选",
-      "edit": "编辑",
-      "delete": "删除",
-      "save": "保存",
-      "cancel": "取消",
-      "confirm": "确认",
-      "success": "成功",
-      "error": "错误",
-      "loading": "加载中...",
-      "no-data": "暂无数据",
-      "select-language": "选择语言",
-      "chinese": "中文",
-      "english": "English",
-      "japanese": "日本語"
-    },
-    "ja": {
-      "game-name": "ゲーム名",
-      "game-path": "ゲームパス",
-      "game-description": "説明",
-      "developer": "開発者",
-      "publisher": "発売元",
-      "genre": "ジャンル",
-      "release-date": "発売日",
-      "players": "プレイヤー数",
-      "rating": "評価",
-      "platform": "プラットフォーム",
-      "import": "インポート",
-      "export": "エクスポート",
-      "translate": "翻訳",
-      "search": "検索",
-      "filter": "フィルター",
-      "edit": "編集",
-      "delete": "削除",
-      "save": "保存",
-      "cancel": "キャンセル",
-      "confirm": "確認",
-      "success": "成功",
-      "error": "エラー",
-      "loading": "読み込み中...",
-      "no-data": "データがありません",
-      "select-language": "言語を選択",
-      "chinese": "中文",
-      "english": "English",
-      "japanese": "日本語"
-    }
-  },
-  "fieldConfig": {
-    "game-name": {
-      "maxLength": 255,
-      "required": true
-    },
-    "game-path": {
-      "maxLength": 500,
-      "required": true
-    },
-    "game-description": {
-      "maxLength": 2000
-    }
+  "variables": { "llm_deepseek_api_key": "sk-..." },
+  "translation": {
+    "defaultService": "llm_deepseek",
+    "services": [
+      {
+        "id": "llm_deepseek",
+        "name": "DeepSeek",
+        "type": "openai-compatible",
+        "url": "https://api.deepseek.com/chat/completions",
+        "method": "POST",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer ${llm_deepseek_api_key}"
+        },
+        "requestBody": {
+          "model": "deepseek-chat",
+          "messages": [
+            { "role": "system", "content": "You are a professional game localization translator..." },
+            { "role": "user", "content": "Translate the following text to {targetLang}. Output ONLY the translation:\n{text}" }
+          ],
+          "temperature": 0.3,
+          "stream": false
+        },
+        "responsePath": "choices[0].message.content",
+        "validation": { "requiredVariables": ["llm_deepseek_api_key"] }
+      }
+    ]
   }
 }
 ```
 
-## Configuration Sections
+- `variables` holds secret values referenced as `${name}` inside `url` / `headers` / `requestBody`.
+- `requestBody` / message text supports `{text}`, `{sourceLang}`, `{targetLang}` placeholders.
+- `responsePath` is a dotted path (with `[n]` array indices) to the translated string in the response JSON.
+- `validation.requiredVariables` lists variables that must be non-empty for the engine to be considered valid.
+- The seed file (`rules/translation-config.json`) ships five built-in definitions: `google` (Google Translate), `microsoft`, `microsoft-both`, `deepseek` (default) and `deepseek-both` — the `-both` variants translate game name and description in one request. An engine stays invalid until its API key variable is filled.
 
-### defaultLanguage
+#### Adding an engine from the UI
 
-Specifies the default language when no translation is available:
+- **Quick form** (OpenAI-compatible): name, Base URL, model, API key, system prompt, temperature → saved as `type: "openai-compatible"`, id `llm_<slug>`, key stored in `variables.<id>_api_key`.
+- **Raw JSON**: paste a full service JSON object plus values for its `requiredVariables`.
 
-```json
-"defaultLanguage": "en"
-```
+#### Adding an engine by hand
 
-### supportedLanguages
-
-Lists all supported language codes:
-
-```json
-"supportedLanguages": ["en", "zh", "ja"]
-```
-
-### translations
-
-Contains all translation key-value pairs for each language:
-
-```json
-"translations": {
-  "en": {
-    "game-name": "Game Name",
-    ...
-  },
-  "zh": {
-    "game-name": "游戏名称",
-    ...
-  },
-  "ja": {
-    "game-name": "ゲーム名",
-    ...
-  }
-}
-```
-
-### fieldConfig
-
-Optional configuration for validation:
-
-```json
-"fieldConfig": {
-  "game-name": {
-    "maxLength": 255,
-    "required": true
-  }
-}
-```
-
-## UI Text Translations
-
-### Navigation
-```json
-{
-  "game-list": "Game List",
-  "data-import": "Data Import",
-  "export": "Export",
-  "platform-management": "Platform Management",
-  "system-settings": "System Settings"
-}
-```
-
-### Buttons
-```json
-{
-  "new-game": "New Game",
-  "edit-game": "Edit Game",
-  "delete-game": "Delete Game",
-  "batch-edit": "Batch Edit",
-  "batch-translate": "Batch Translate",
-  "import": "Import",
-  "export": "Export",
-  "start-import": "Start Import",
-  "start-export": "Start Export",
-  "save": "Save",
-  "cancel": "Cancel",
-  "close": "Close",
-  "confirm": "Confirm",
-  "reset": "Reset"
-}
-```
-
-### Labels
-```json
-{
-  "game-name": "Game Name",
-  "game-path": "Game Path",
-  "platform": "Platform",
-  "developer": "Developer",
-  "publisher": "Publisher",
-  "genre": "Genre",
-  "release-date": "Release Date",
-  "players": "Players",
-  "rating": "Rating",
-  "description": "Description",
-  "image": "Image",
-  "video": "Video",
-  "thumbnail": "Thumbnail"
-}
-```
-
-### Messages
-```json
-{
-  "success": "Success",
-  "error": "Error",
-  "warning": "Warning",
-  "info": "Information",
-  "loading": "Loading...",
-  "saving": "Saving...",
-  "deleting": "Deleting...",
-  "importing": "Importing...",
-  "exporting": "Exporting...",
-  "translating": "Translating...",
-  "no-data": "No data available",
-  "confirm-delete": "Are you sure you want to delete?",
-  "operation-success": "Operation completed successfully",
-  "operation-failed": "Operation failed"
-}
-```
-
-## Media File Translations
-
-```json
-{
-  "media-files": "Media Files",
-  "box-front": "Box Front",
-  "box-back": "Box Back",
-  "screenshot": "Screenshot",
-  "banner": "Banner",
-  "wheel": "Wheel",
-  "video": "Video",
-  "thumbnail": "Thumbnail",
-  "manual": "Manual",
-  "no-media-files": "No media files found",
-  "view-media": "View Media Files",
-  "download-media": "Download Media"
-}
-```
-
-## Language Codes
-
-| Code | Language | 中文 |
-|------|----------|------|
-| `en` | English | 英语 |
-| `zh` | Chinese (Simplified) | 中文 |
-| `ja` | Japanese | 日语 |
-| `ko` | Korean | 韩语 |
-| `fr` | French | 法语 |
-| `de` | German | 德语 |
-| `es` | Spanish | 西班牙语 |
-| `pt` | Portuguese | 葡萄牙语 |
-| `it` | Italian | 意大利语 |
-| `ru` | Russian | 俄语 |
-
-## Adding New Languages
-
-### Step 1: Add Language Code
-
-Add the new language code to `supportedLanguages`:
-
-```json
-"supportedLanguages": ["en", "zh", "ja", "ko"]
-```
-
-### Step 2: Add Translations
-
-Add a new section in `translations`:
-
-```json
-"translations": {
-  "ko": {
-    "game-name": "게임 이름",
-    "game-path": "게임 경로",
-    ...
-  }
-}
-```
-
-## Dynamic Translations
-
-### Game Names Translation
-
-For game-specific translations, use the `gameTranslations` section:
-
-```json
-{
-  "gameTranslations": {
-    "Super Mario Bros.": {
-      "zh": "超级马里奥兄弟",
-      "ja": "スーパーマリオブラザーズ"
-    },
-    "The Legend of Zelda": {
-      "zh": "塞尔达传说",
-      "ja": "ゼルダの伝説"
-    }
-  }
-}
-```
-
-### Genre Translation
-
-```json
-{
-  "genreTranslations": {
-    "Action": { "zh": "动作", "ja": "アクション" },
-    "Adventure": { "zh": "冒险", "ja": "アドベンチャー" },
-    "RPG": { "zh": "角色扮演", "ja": "RPG" },
-    "Sports": { "zh": "体育", "ja": "スポーツ" },
-    "Puzzle": { "zh": "益智", "ja": "パズル" }
-  }
-}
-```
-
-## Using Translations in Code
-
-### JavaScript
-
-```javascript
-// Get translated text
-const text = translations[currentLanguage][key];
-
-// Example
-const gameNameLabel = translations['zh']['game-name'];
-// Returns: "游戏名称"
-```
-
-### HTML
-
-```html
-<!-- Using data-i18n attribute -->
-<label data-i18n="game-name">Game Name</label>
-
-<!-- JavaScript will replace with translated text -->
-```
-
-### Java
-
-```java
-// Get translation
-String text = translationService.get(key, language);
-
-// Example
-String gameName = translationService.get("game-name", "zh");
-// Returns: "游戏名称"
-```
-
-## Best Practices
-
-### Key Naming
-- Use lowercase with hyphens: `game-name`
-- Be descriptive: `game-description` not `desc`
-- Be consistent across all languages
-
-### Translation Quality
-- Keep translations accurate
-- Maintain consistent tone
-- Consider cultural context
-
-### Maintenance
-- Update all languages when adding keys
-- Remove unused keys periodically
-- Keep the file organized
+1. Edit `data/rules/translation-config.json` (or use the raw JSON mode in the UI).
+2. Add a service object with a unique `id`, set `translation.defaultService` if needed.
+3. Reload engines (or restart) — `GET /api/tools/translation/meta` should list it under `services`.
 
 ## Troubleshooting
 
-### Translation Not Loading
-- Ensure `translation-config.json` is valid JSON
-- Check file is in correct directory
-- Verify `translations` object is properly structured
-
-### Missing Translations
-- Check all required keys exist in each language
-- Use `defaultLanguage` fallback
-- Add missing translations
-
-### Language Switch Not Working
-- Verify `supportedLanguages` includes the language
-- Check browser console for errors
-- Ensure translations object is properly loaded
+- **Engine shows invalid**: a `requiredVariables` entry is empty — fill the API key variable and test the engine.
+- **Batch stops immediately**: engine not available (invalid credentials / missing variable) or quota/rate-limit response from the provider.
+- **UI language not changing**: hard refresh (Ctrl+Shift+R) and check that `/locales/<lang>.json` loads (browser dev tools → Network); verify the file is valid JSON.
+- **Duplicate `translation-config.json` confusion**: UI strings are NOT in this file — only the translation engines are.

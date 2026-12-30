@@ -62,11 +62,57 @@ public class ScraperController {
             }
             Long gameId = Long.parseLong(request.get("gameId").toString());
             String ssGameId = request.get("ssGameId").toString();
-            Map<String, Object> result = scraperService.applySsCandidate(gameId, ssGameId);
+            Object langObj = request.get("language");
+            String language = langObj == null ? null : langObj.toString();
+            Map<String, Object> result = scraperService.applySsCandidate(gameId, ssGameId, language);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             logger.error("应用 SS 候选失败", e);
             return ResponseEntity.ok(Map.of("success", false, "message", "应用 SS 候选失败: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * 本地 ROM 索引候选（B2 修订方案 A）：零 SS 请求，供确认弹窗优先展示本地冲突候选。
+     * @param gameId 本地游戏 ID
+     * @param language 界面语言（可选，仅影响展示文本）
+     */
+    @GetMapping("/local-candidates")
+    public ResponseEntity<?> localCandidates(@RequestParam Long gameId,
+                                             @RequestParam(required = false) String language) {
+        try {
+            List<Map<String, Object>> results = scraperService.getLocalCandidates(gameId, language);
+            Map<String, Object> response = new java.util.HashMap<>();
+            response.put("success", true);
+            response.put("data", results);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            logger.error("读取本地候选失败", e);
+            return ResponseEntity.ok(Map.of("success", false, "message", "读取本地候选失败: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * 手动刷新指定 SS 游戏的本地 manifest 缓存（B4）：出网拉新，成功才覆盖旧缓存并重建索引。
+     * body: { gameId?, ssGameId }
+     */
+    @PostMapping("/refresh-manifest")
+    public ResponseEntity<?> refreshManifest(@RequestBody Map<String, Object> request) {
+        try {
+            Long gameId = null;
+            if (request.get("gameId") != null) {
+                String g = request.get("gameId").toString().trim();
+                if (!g.isEmpty()) gameId = Long.parseLong(g);
+            }
+            String ssGameId = request.get("ssGameId") == null ? null : request.get("ssGameId").toString();
+            if ((ssGameId == null || ssGameId.trim().isEmpty()) && gameId == null) {
+                return ResponseEntity.ok(Map.of("success", false, "message", "缺少 gameId 或 ssGameId"));
+            }
+            Map<String, Object> result = scraperService.refreshManifest(gameId, ssGameId);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            logger.error("刷新 manifest 失败", e);
+            return ResponseEntity.ok(Map.of("success", false, "message", "刷新缓存失败: " + e.getMessage()));
         }
     }
 
@@ -80,6 +126,21 @@ public class ScraperController {
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             logger.error("元数据回填失败: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * 按新名称规则（目标区域 → 文件名语言标记 → 界面语言 → wor → ss）
+     * 用本地 game_manifest 重算旧记录名称（零 SS 请求；跳过手工编辑记录，不改译名）
+     */
+    @PostMapping("/recompute-names")
+    public ResponseEntity<?> recomputeNames() {
+        try {
+            Map<String, Object> result = scraperService.recomputeNamesFromManifest();
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            logger.error("重算名称失败: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
         }
     }

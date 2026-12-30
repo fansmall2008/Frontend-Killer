@@ -819,15 +819,18 @@ CREATE TABLE IF NOT EXISTS identity_key (
 );
 CREATE INDEX IF NOT EXISTS idx_identity_key_identity ON identity_key(identity_id);
 
+-- 同一源侧 ID 可挂多个本地身份（如共享 SS 元数据的不同区域版本），按 (identity_id, source, source_game_id) 去重
+-- 存量库迁移：去掉旧的 (source, source_game_id) 唯一约束 uk_identity_source_id，改由下方唯一索引兜底
 CREATE TABLE IF NOT EXISTS identity_source_id (
     id             BIGINT AUTO_INCREMENT PRIMARY KEY,
     identity_id    BIGINT NOT NULL,
     source         VARCHAR(32) NOT NULL,
     source_game_id VARCHAR(64) NOT NULL,
     extra          VARCHAR(512),
-    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_identity_source_id UNIQUE (source, source_game_id)
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE identity_source_id DROP CONSTRAINT IF EXISTS uk_identity_source_id;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_identity_source_identity ON identity_source_id(identity_id, source, source_game_id);
 CREATE INDEX IF NOT EXISTS idx_identity_source_identity ON identity_source_id(identity_id);
 
 -- R12：CRC 懒算缓存的文件指纹（大小 + 修改时间毫秒）
@@ -896,3 +899,117 @@ CREATE INDEX IF NOT EXISTS idx_media_asset_identity ON media_asset(identity_id, 
 -- ============================================================
 DROP TABLE IF EXISTS media_download_task;
 DROP TABLE IF EXISTS scrape_task;
+
+-- ============================================================
+-- 多源刮削 P1：数据源账号（media_source_account）
+--   同一源可多账号；凭据为按字段加密后的 JSON；同源至多一个默认账号（服务层保证）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS media_source_account (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    source      VARCHAR(32)  NOT NULL,
+    label       VARCHAR(100) NOT NULL,
+    credentials CLOB         NOT NULL,
+    enabled     BOOLEAN      NOT NULL DEFAULT TRUE,
+    is_default  BOOLEAN      NOT NULL DEFAULT FALSE,
+    concurrency INT,
+    sort_order  INT          DEFAULT 0,
+    created_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_source_account_label UNIQUE (source, label)
+);
+CREATE INDEX IF NOT EXISTS idx_source_account_source ON media_source_account(source);
+
+-- ============================================================
+-- 多源刮削 P6：平台映射（media_source_platform_map）
+--   system_id = 本地平台 system_id（与 SS systemid 编号体系一致）
+--   source_platform_id = 源侧平台 id（如 TGDB platform id 字符串）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS media_source_platform_map (
+    source               VARCHAR(32) NOT NULL,
+    system_id            INT         NOT NULL,
+    source_platform_id   VARCHAR(32) NOT NULL,
+    source_platform_name VARCHAR(100),
+    updated_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source, system_id)
+);
+
+-- ============================================================
+-- Agent 游戏服务：设备 / 令牌 / 一次性注册码（契约见 docs/agent-api-v1.md）
+--   agent_device    : 接入设备（一台设备一条，状态 ACTIVE/REVOKED）
+--   agent_token     : 设备令牌（同设备可多令牌，同一时刻仅一个 ACTIVE；库中只存 SHA-256 哈希与前缀）
+--   agent_pair_code : 一次性注册码（8 位、10 分钟有效；库中只存 SHA-256 哈希）
+--   服务开关保存在 system_settings: agent.service.enabled（默认 false，即默认不对外提供服务）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS agent_device (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    device_uid      VARCHAR(64)  NOT NULL,
+    name            VARCHAR(128) NOT NULL,
+    os              VARCHAR(64),
+    arch            VARCHAR(32),
+    hostname        VARCHAR(128),
+    agent_version   VARCHAR(64),
+    status          VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at    TIMESTAMP,
+    last_ip         VARCHAR(64),
+    last_user_agent VARCHAR(255),
+    CONSTRAINT uk_agent_device_uid UNIQUE (device_uid)
+);
+
+CREATE TABLE IF NOT EXISTS agent_token (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    device_id    BIGINT      NOT NULL,
+    token_prefix VARCHAR(16) NOT NULL,
+    token_hash   VARCHAR(64) NOT NULL,
+    status       VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    created_at   TIMESTAMP   DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TIMESTAMP,
+    revoked_at   TIMESTAMP,
+    CONSTRAINT uk_agent_token_hash UNIQUE (token_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_token_device ON agent_token(device_id);
+
+CREATE TABLE IF NOT EXISTS agent_pair_code (
+    id                BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code_hash         VARCHAR(64) NOT NULL,
+    status            VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    expires_at        TIMESTAMP   NOT NULL,
+    used_at           TIMESTAMP,
+    used_by_device_id BIGINT,
+    created_at        TIMESTAMP   DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_agent_pair_code_hash UNIQUE (code_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_pair_code_status ON agent_pair_code(status);
+
+-- 退役：FK 本地模拟器（EXE 专属）由 agent 接管，清理历史表
+DROP TABLE IF EXISTS game_local_emulator;
+DROP TABLE IF EXISTS platform_local_emulator;
+DROP TABLE IF EXISTS system_local_emulator;
+DROP TABLE IF EXISTS local_emulator_config;
+
+-- ============================================================
+-- 本地 ROM 匹配索引（ss_rom_index）：从 game_manifest.roms[] 展开
+--   供 identify 本地优先匹配（system_id + crc32/md5/sha1 → ss_game_id），零 SS 请求。
+--   crc32 存归一化值（去前导零/大写，与 GameCrcService.normalizeCrc 一致）；md5/sha1 存大写。
+--   清缓存时与 game_manifest 同步清空；可随时从 manifest 零请求重建。
+-- ============================================================
+CREATE TABLE IF NOT EXISTS ss_rom_index (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    ss_game_id   BIGINT       NOT NULL,
+    system_id    INTEGER      NOT NULL,
+    rom_id       BIGINT,
+    crc32        VARCHAR(16),
+    md5          VARCHAR(40),
+    sha1         VARCHAR(64),
+    rom_size     BIGINT,
+    rom_filename VARCHAR(512),
+    regions      VARCHAR(128),
+    rom_type     VARCHAR(32),
+    rom_flags    VARCHAR(128),
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ss_rom_index_sys_crc ON ss_rom_index(system_id, crc32);
+CREATE INDEX IF NOT EXISTS idx_ss_rom_index_sys_md5 ON ss_rom_index(system_id, md5);
+CREATE INDEX IF NOT EXISTS idx_ss_rom_index_sys_sha1 ON ss_rom_index(system_id, sha1);
+CREATE INDEX IF NOT EXISTS idx_ss_rom_index_game ON ss_rom_index(ss_game_id);
+CREATE INDEX IF NOT EXISTS idx_ss_rom_index_sys_filename ON ss_rom_index(system_id, rom_filename);

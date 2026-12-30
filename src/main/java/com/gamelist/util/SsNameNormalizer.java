@@ -31,9 +31,14 @@ public final class SsNameNormalizer {
     /** 括号 / 方括号 dump 标签：{@code (XX)}、{@code [XX]}、{@code {XX}}。 */
     private static final Pattern PAREN_TAG = Pattern.compile("[\\(\\[\\{][^\\)\\]\\}]*[\\)\\]\\}]");
 
-    /** 常见光盘/多碟/版本尾缀：Disc 1 / Disk 2 / Track 03 / Rev A / v1.0 / (Rev-1) 等。 */
+    /**
+     * 常见光盘/多碟/版本尾缀：Disc 1 / Disk 2 / Track 03 / Rev A / Version 2 / (Rev-1) 等。
+     *
+     * <p>关键字后必须有分隔符（空格/点/连字符），否则会把 Reversi、Version 这类以 rev/ver
+     * 开头的普通单词误当标签剥掉。</p>
+     */
     private static final Pattern TRAILING_DUMP_TAIL = Pattern.compile(
-            "(?i)\\b(disc|disk|track|rev|version|ver)[\\s\\.\\-]?[a-z0-9]+\\b");
+            "(?i)\\b(disc|disk|track|rev|version|ver)[\\s\\.\\-]+[a-z0-9]+\\b");
 
     /** 归一化：只保留字母数字与空格。 */
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{IsAlphabetic}\\p{IsDigit}]+");

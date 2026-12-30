@@ -3,6 +3,8 @@ package com.gamelist.mapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 import com.gamelist.model.GameManifest;
 
 /**
@@ -19,4 +21,10 @@ public interface GameManifestMapper {
 
     /** 按 SS 全局游戏ID 删除缓存 */
     int deleteBySsGameId(@Param("ssGameId") Long ssGameId);
+
+    /** 查询全部缓存行（本地 ROM 索引回填/重建用，零 SS 请求） */
+    List<GameManifest> selectAll();
+
+    /** 缓存行总数 */
+    int countAll();
 }

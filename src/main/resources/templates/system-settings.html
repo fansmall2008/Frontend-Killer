@@ -6,7 +6,9 @@
     <title data-i18n="system_settings_title">系统设置 - 前端杀手</title>
     <link rel="stylesheet" th:href="@{/css/theme.css}">
     <link rel="stylesheet" th:href="@{/css/system-settings.css}">
+    <link rel="stylesheet" th:href="@{/css/agent-service.css}">
     <script src="/js/i18n.js"></script>
+    <script src="/js/dir-picker.js"></script>
 </head>
 <body>
     <div class="app-layout">
@@ -19,11 +21,29 @@
     <div class="pg-container">
         
         <div id="message" class="message" style="display: none;"></div>
+
+        <!-- 设置分类标签 -->
+        <div class="settings-tabs" role="tablist">
+            <button type="button" class="settings-tab-btn" data-settings-tab-btn="general" role="tab" onclick="switchSettingsTab('general')" data-i18n="settings_tab_general">常规</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab-btn="appearance" role="tab" onclick="switchSettingsTab('appearance')" data-i18n="settings_tab_appearance">外观与音效</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab-btn="scrape" role="tab" onclick="switchSettingsTab('scrape')" data-i18n="settings_tab_scrape">刮削与媒体</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab-btn="data" role="tab" onclick="switchSettingsTab('data')" data-i18n="settings_tab_data">数据与维护</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab-btn="gameService" role="tab" onclick="switchSettingsTab('gameService')" data-i18n="settings_tab_game_service">游戏服务</button>
+        </div>
+
+        <!-- 游戏服务（Agent 只读游戏库接口：设备 / 令牌 / 注册码；内容由 agent-service-settings.js 渲染） -->
+        <div class="settings-section" data-settings-tab="gameService">
+            <h2 data-i18n="settings_tab_game_service">游戏服务</h2>
+            <p class="section-tip" data-i18n="ags_tab_tip">面向 Agent 设备（本机模拟器等）的只读游戏库服务：设备凭一次性注册码注册并领取独立令牌，之后以令牌访问接口。详细契约见 docs/agent-api-v1.md。</p>
+            <div id="agentServiceRoot" class="ags-root">
+                <div class="ags-empty">加载中…</div>
+            </div>
+        </div>
         
 
         
         <!-- 运行环境 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="general">
             <h2 data-i18n="instance_settings_title">运行环境</h2>
             <div class="setting-item">
                 <label data-i18n="instance_current_label">当前识别结果</label>
@@ -45,7 +65,7 @@
         </div>
 
         <!-- 环境预检 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="general">
             <h2 data-i18n="health_title">环境预检</h2>
             <div class="button-group">
                 <button class="btn" id="runHealthCheckBtn" data-i18n="health_run">立即体检</button>
@@ -56,7 +76,7 @@
         </div>
 
         <!-- 语言设置 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="general">
             <h2 data-i18n="language_settings">语言设置</h2>
             <div class="language-settings">
                 <label for="languageSelect" data-i18n="select_language">选择语言：</label>
@@ -70,7 +90,7 @@
         </div>
         
         <!-- 🎨 主题包设置 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="appearance">
             <h2>🎨 <span data-i18n="theme_settings_title">主题包设置</span></h2>
             <div id="themeGrid" class="theme-grid">
                 <!-- 动态生成主题卡片 -->
@@ -79,7 +99,7 @@
         </div>
 
         <!-- 🔊 音效设置 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="appearance">
             <h2>🔊 <span data-i18n="sound_settings_title">音效设置</span></h2>
             <div class="setting-item">
                 <label style="display:flex;align-items:center;gap:8px;">
@@ -104,27 +124,49 @@
             <p class="section-tip" data-i18n="sound_tip">音效使用 Web Audio API 合成，无需音频文件。自定义主题可放置 mp3/wav 文件到主题目录。</p>
         </div>
 
-        <!-- ScreenScraper 设置 -->
-        <div class="settings-section">
-            <h2 data-i18n="scraper_settings_title">ScreenScraper 设置</h2>
+        <!-- 刮削源账号（多源多账号） -->
+        <div class="settings-section" data-settings-tab="scrape">
+            <h2 data-i18n="scrape_sources_title">刮削源账号</h2>
+            <div class="ss-toolbar">
+                <div class="ss-add-wrap">
+                    <button class="btn" id="addScrapeSourceBtn" type="button" data-i18n="scrape_source_add">+ 添加账号</button>
+                    <div class="ss-add-menu" id="addScrapeSourceMenu" style="display:none;"></div>
+                </div>
+                <button class="btn" id="fetchScraperSystemsBtn" type="button" data-i18n="fetch_scraper_systems">获取系统列表</button>
+            </div>
+            <div id="scrapeSourceList" class="ss-account-list"></div>
+            <p class="section-tip" data-i18n="scrape_sources_tip">同一刮削源可添加多个账号：每个账号独立计量配额/并发，调度时同一账号最多运行 1 个任务、不同账号可并行。旧版 ScreenScraper 设置已自动迁移为默认账号。</p>
+        </div>
+
+        <!-- Libretro Thumbnails 导入（R4：仅入缓存，不改游戏字段） -->
+        <div class="settings-section" data-settings-tab="scrape" id="libretroImportCard">
+            <h2>🖼️ <span data-i18n="libretro_import_title">Libretro Thumbnails 导入</span></h2>
             <div class="setting-item">
-                <label for="scraperUsername" data-i18n="scraper_username">用户名</label>
-                <input type="text" id="scraperUsername" placeholder="ScreenScraper用户名" data-i18n-placeholder="scraper_username_placeholder">
+                <label for="libretroPath" data-i18n="libretro_import_path_label">Thumbnails 目录路径：</label>
+                <input type="text" id="libretroPath" placeholder="例如：/path/to/thumbnails 或 .../Nintendo - NES" data-i18n-placeholder="libretro_import_path_placeholder">
+                <div class="button-group" style="margin-top:10px;">
+                    <button type="button" class="btn btn-sm" onclick="browseLibretroDirs()" data-i18n="browse_directories">浏览目录</button>
+                </div>
             </div>
             <div class="setting-item">
-                <label for="scraperPassword" data-i18n="scraper_password">密码</label>
-                <input type="password" id="scraperPassword" placeholder="ScreenScraper密码" data-i18n-placeholder="scraper_password_placeholder">
+                <label for="libretroPlatformSelect" data-i18n="libretro_import_platform_label">归属平台（可选）：</label>
+                <select id="libretroPlatformSelect">
+                    <option value="" data-i18n="libretro_import_platform_auto">自动识别（按目录名推断系统）</option>
+                </select>
             </div>
-            <div class="button-group">
-                <button class="btn" id="saveScraperSettingsBtn" data-i18n="save_scraper_settings">保存设置</button>
-                <button class="btn" id="testScraperConnectionBtn" data-i18n="test_scraper_connection">测试连接</button>
-                <button class="btn" id="fetchScraperSystemsBtn" data-i18n="fetch_scraper_systems">获取系统列表</button>
+            <div class="hint-box" data-i18n="libretro_import_desc">将 Libretro Thumbnails 目录（含 Named_Boxarts / Named_Snaps / Named_Titles / Named_Logos）中的图片复制到媒体缓存并建立索引；只写入缓存，不会修改任何游戏字段。</div>
+            <div class="button-group" style="margin-top:16px;">
+                <button type="button" class="btn" id="libretroImportBtn" onclick="startLibretroImport()">
+                    <span id="libretroImportSpinner" class="loading-spinner" style="display:none"></span>
+                    <span id="libretroImportBtnText" data-i18n="libretro_import_start">开始导入到缓存</span>
+                </button>
             </div>
-            <p class="section-tip" data-i18n="scraper_settings_tip">ScreenScraper账号用于获取游戏元数据。如不填写用户名密码，将使用游客模式（每日约20000次请求限制）。如需更高限额，请提前在 <a href="https://www.screenscraper.fr/" target="_blank">ScreenScraper.fr</a> 注册账号。</p>
+            <div id="libretroImportResult" style="display:none; margin-top:16px;"></div>
+            <p class="section-tip" data-i18n="libretro_import_after_tip">导入完成后请前往「游戏列表」或「平台管理」使用「关联媒体缓存文件」选择 Libretro Thumbnails 进行关联；此操作只写入缓存，不会修改游戏字段。</p>
         </div>
         
         <!-- 游戏列表展示设置 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="general">
             <h2 data-i18n="game_list_display">游戏列表展示设置</h2>
             <div class="setting-item">
                 <label for="gameListIconField" data-i18n="game_list_icon_field">游戏列表图标字段</label>
@@ -159,7 +201,7 @@
         </div>
 
         <!-- ROM 识别数据库导入 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="data">
             <h2>🗄️ <span data-i18n="rom_db_import_title">ROM 识别数据库导入</span></h2>
             <div class="setting-item">
                 <label data-i18n="rom_db_current_stats">当前数据量</label>
@@ -190,8 +232,36 @@
             </p>
         </div>
         
+        <!-- 🧹 缓存管理 -->
+        <div class="settings-section" data-settings-tab="data">
+            <h2>🧹 <span data-i18n="cache_management_title">缓存管理</span></h2>
+            <div class="setting-item">
+                <label data-i18n="cache_current_stats">当前缓存占用</label>
+                <div id="cacheStats" style="color:var(--text-secondary);font-size:13px;padding:4px 0;">
+                    <span data-i18n="loading">加载中...</span>
+                </div>
+            </div>
+            <div class="button-group">
+                <button class="btn btn-danger" id="clearAllCacheBtn" style="background:#c0392b;color:#fff;" data-i18n="clear_all_cache_btn">清理所有缓存</button>
+            </div>
+            <div id="cacheClearStatus" class="status" style="margin-top:10px;display:none;"></div>
+            <div class="button-group" style="margin-top:12px;">
+                <button class="btn" id="recomputeNamesBtn" data-i18n="recompute_names_btn">按新规则重算名称（零请求）</button>
+                <button class="btn" id="rebuildRomIndexBtn" data-i18n="rebuild_rom_index_btn">重建本地 ROM 索引（零请求）</button>
+            </div>
+            <div id="cacheMaintenanceStatus" class="status" style="margin-top:10px;display:none;"></div>
+            <p class="section-tip" data-i18n-html="cache_maintenance_tip">
+                按新规则（目标区域 → 文件名语言标记 → 界面语言 → wor → ss）用本地缓存的 ScreenScraper 游戏信息（manifest）重算旧记录名称：不发起任何 ScreenScraper 请求，跳过手工编辑过的游戏，不修改译名。重建本地 ROM 索引：从本地 manifest 重新生成离线匹配索引（ss_rom_index），同样零请求。
+            </p>
+            <p class="section-tip" data-i18n-html="cache_clear_tip">
+                默认仅清理本软件产生的可再生成缓存，包括：<b>ScreenScraper 游戏信息缓存</b>（game_manifest）、<b>平台统计缓存</b>以及<b>内存中的临时缓存</b>。<br/>
+                <b>默认不会删除</b>：已刮削的媒体文件（本地媒体缓存）、游戏媒体字段、媒体资产索引、游戏列表、平台配置、已刮削的文字信息、译文、匹配库（rom_db）和任务记录——已刮削内容的显示不受影响。<br/>
+                <b>注意</b>：清理后 game.cached 标记会被复位，再次刮削会重新请求 ScreenScraper（消耗配额）。可在弹出框中选择是否一起清理已刮削缓存文件（仅限软件缓存目录，模板导入的媒体文件不受影响）。此操作不可恢复。
+            </p>
+        </div>
+
         <!-- 数据库备份 -->
-        <div class="settings-section">
+        <div class="settings-section" data-settings-tab="data">
             <h2 data-i18n="database_backup">数据库备份</h2>
             <div class="button-group">
                 <button class="btn" id="backupDatabaseBtn" data-i18n="backup_database">备份数据库</button>
@@ -454,74 +524,337 @@
 
 
         
-        // 加载ScreenScraper设置
-        async function loadScraperSettings() {
+        // ==================== 刮削源账号管理（多源多账号） ====================
+        const SCRAPE_T = (key, def) => (window.ScrapeI18n ? ScrapeI18n.t(key, def) : (I18n.t(key, def) || key));
+        let scrapeSourceDescriptors = [];
+        let scrapeSourceAccounts = [];
+        let scrapeSourceModalState = null;
+
+        function ssEsc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // 加载刮削源描述与账号列表
+        async function loadScrapeSources() {
             try {
-                const response = await fetch('/api/settings/scraper');
-                if (response.ok) {
-                    const settings = await response.json();
-                    if (settings.data) {
-                        document.getElementById('scraperUsername').value = settings.data.username || '';
-                        document.getElementById('scraperPassword').value = settings.data.password || '';
-                    }
-                }
+                const [descResp, accResp] = await Promise.all([
+                    fetch('/api/scrape-sources'),
+                    fetch('/api/source-accounts')
+                ]);
+                const descJson = await descResp.json();
+                const accJson = await accResp.json();
+                scrapeSourceDescriptors = (descJson && descJson.success && Array.isArray(descJson.data)) ? descJson.data : [];
+                scrapeSourceAccounts = (accJson && accJson.success && Array.isArray(accJson.data)) ? accJson.data : [];
+                renderAddSourceMenu();
+                renderScrapeSourceList();
             } catch (error) {
-                console.error('加载ScreenScraper设置失败:', error);
+                console.error('加载刮削源账号失败:', error);
+                const list = document.getElementById('scrapeSourceList');
+                if (list) list.innerHTML = '<div class="ss-account-empty">' + getI18nText('scrape_modal_load_error') + '</div>';
             }
         }
 
-        // 保存ScreenScraper设置
-        async function saveScraperSettings() {
-            const username = document.getElementById('scraperUsername').value;
-            const password = document.getElementById('scraperPassword').value;
-            
-            try {
-                const response = await fetch('/api/settings/scraper', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ username, password })
+        // 渲染“+ 添加账号”下拉菜单（每个已注册数据源一项）
+        function renderAddSourceMenu() {
+            const menu = document.getElementById('addScrapeSourceMenu');
+            if (!menu) return;
+            menu.innerHTML = '';
+            if (scrapeSourceDescriptors.length === 0) {
+                menu.style.display = 'none';
+                return;
+            }
+            scrapeSourceDescriptors.forEach(desc => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'ss-add-item';
+                const title = document.createElement('span');
+                title.className = 'ss-add-item-title';
+                title.textContent = desc.displayName || desc.sourceId;
+                item.appendChild(title);
+                const descText = SCRAPE_T(desc.descriptionKey, '');
+                if (descText && descText !== desc.descriptionKey) {
+                    const d = document.createElement('span');
+                    d.className = 'ss-add-item-desc';
+                    d.textContent = descText;
+                    item.appendChild(d);
+                }
+                item.addEventListener('click', () => {
+                    menu.style.display = 'none';
+                    openScrapeSourceModal(desc, null);
                 });
-                
+                menu.appendChild(item);
+            });
+        }
+
+        function makeAccountBtn(text, onClick, danger) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn' + (danger ? ' btn-danger' : '');
+            b.textContent = text;
+            b.addEventListener('click', onClick);
+            return b;
+        }
+
+        // 渲染账号卡片列表
+        function renderScrapeSourceList() {
+            const list = document.getElementById('scrapeSourceList');
+            if (!list) return;
+            if (scrapeSourceAccounts.length === 0) {
+                list.innerHTML = '<div class="ss-account-empty">' + getI18nText('scrape_source_empty') + '</div>';
+                return;
+            }
+            list.innerHTML = '';
+            scrapeSourceAccounts.forEach(acc => {
+                const desc = scrapeSourceDescriptors.find(d => d.sourceId === acc.source) || null;
+                const card = document.createElement('div');
+                card.className = 'ss-account-card' + (acc.enabled ? '' : ' is-disabled');
+
+                const head = document.createElement('div');
+                head.className = 'ss-account-head';
+                const name = document.createElement('span');
+                name.className = 'ss-account-name';
+                name.textContent = acc.label || acc.displayName || acc.source;
+                head.appendChild(name);
+                const srcTag = document.createElement('span');
+                srcTag.className = 'ss-account-source';
+                srcTag.textContent = acc.displayName || acc.source;
+                head.appendChild(srcTag);
+                if (acc.isDefault) {
+                    const defBadge = document.createElement('span');
+                    defBadge.className = 'ss-account-badge ss-account-badge-default';
+                    defBadge.textContent = getI18nText('scrape_source_default');
+                    head.appendChild(defBadge);
+                }
+                card.appendChild(head);
+
+                const meta = document.createElement('div');
+                meta.className = 'ss-account-meta';
+                // 掩码凭据
+                const masked = acc.maskedCredentials || {};
+                const credParts = [];
+                (desc && Array.isArray(desc.credentialFields) ? desc.credentialFields : []).forEach(f => {
+                    const v = masked[f.key];
+                    if (v !== undefined && v !== null && v !== '') {
+                        credParts.push(SCRAPE_T(f.labelKey, f.key) + '：' + v);
+                    }
+                });
+                if (credParts.length > 0) {
+                    const s = document.createElement('span');
+                    s.textContent = credParts.join(' · ');
+                    meta.appendChild(s);
+                }
+                if (acc.concurrency) {
+                    const s = document.createElement('span');
+                    s.innerHTML = getI18nText('scrape_source_concurrency') + '：<b>' + acc.concurrency + '</b>';
+                    meta.appendChild(s);
+                }
+                if (acc.quota) {
+                    const q = acc.quota;
+                    let txt = '';
+                    if (q.remaining != null) {
+                        const unitTxt = q.unit === 'month' ? getI18nText('md_quota_per_month')
+                            : (q.unit === 'minute' ? getI18nText('md_quota_per_min') : getI18nText('md_quota_per_day'));
+                        txt = getI18nText('md_quota_remaining') + ' ' + q.remaining + (q.limit != null ? ' / ' + q.limit : '') + ' ' + unitTxt;
+                    } else if (q.used != null) {
+                        txt = getI18nText('md_quota_today_used') + ' ' + q.used;
+                    }
+                    if (txt) {
+                        const s = document.createElement('span');
+                        s.textContent = txt;
+                        meta.appendChild(s);
+                    }
+                }
+                card.appendChild(meta);
+
+                const actions = document.createElement('div');
+                actions.className = 'ss-account-actions';
+                const enableLabel = document.createElement('label');
+                enableLabel.className = 'ss-account-enable';
+                const enableCb = document.createElement('input');
+                enableCb.type = 'checkbox';
+                enableCb.checked = !!acc.enabled;
+                enableCb.addEventListener('change', () => toggleScrapeSourceEnabled(acc, enableCb.checked, enableCb));
+                const enableTxt = document.createElement('span');
+                enableTxt.textContent = getI18nText('scrape_source_enabled');
+                enableLabel.appendChild(enableCb);
+                enableLabel.appendChild(enableTxt);
+                actions.appendChild(enableLabel);
+                actions.appendChild(makeAccountBtn(getI18nText('scrape_source_test'), () => testScrapeSourceAccount(acc)));
+                if (!acc.isDefault) {
+                    actions.appendChild(makeAccountBtn(getI18nText('scrape_source_set_default'), () => setDefaultScrapeSourceAccount(acc)));
+                }
+                actions.appendChild(makeAccountBtn(getI18nText('scrape_source_edit'), () => openScrapeSourceModal(desc, acc)));
+                actions.appendChild(makeAccountBtn(getI18nText('scrape_source_delete'), () => deleteScrapeSourceAccount(acc), true));
+                card.appendChild(actions);
+                list.appendChild(card);
+            });
+        }
+
+        // 打开新增/编辑账号弹窗（凭据字段由 SourceDescriptor 驱动）
+        function openScrapeSourceModal(desc, acc) {
+            if (!desc && acc) {
+                desc = scrapeSourceDescriptors.find(d => d.sourceId === acc.source) || null;
+            }
+            if (!desc) {
+                showMessage(getI18nText('scrape_modal_load_error'), false);
+                return;
+            }
+            scrapeSourceModalState = { desc: desc, account: acc || null };
+            const title = document.getElementById('scrapeSourceModalTitle');
+            title.textContent = acc ? getI18nText('scrape_source_edit') : getI18nText('scrape_source_add');
+            title.setAttribute('data-i18n', acc ? 'scrape_source_edit' : 'scrape_source_add');
+
+            const fields = document.getElementById('scrapeSourceModalFields');
+            let html = '';
+            const credFields = Array.isArray(desc.credentialFields) ? desc.credentialFields : [];
+            credFields.forEach(f => {
+                const label = SCRAPE_T(f.labelKey, f.key);
+                const inputType = f.type === 'password' ? 'password' : 'text';
+                const ph = acc ? getI18nText('scrape_source_edit_credentials_hint') : '';
+                html += '<div class="ss-field">'
+                    + '<label for="ssCred_' + ssEsc(f.key) + '">' + ssEsc(label) + (f.required ? ' *' : '') + '</label>'
+                    + '<input type="' + inputType + '" id="ssCred_' + ssEsc(f.key) + '" data-ss-cred="' + ssEsc(f.key) + '" placeholder="' + ssEsc(ph) + '" autocomplete="off">'
+                    + '</div>';
+            });
+            html += '<div class="ss-field"><label for="ssAccountLabel">' + ssEsc(getI18nText('scrape_source_label')) + '</label>'
+                + '<input type="text" id="ssAccountLabel" maxlength="60" placeholder="' + ssEsc(getI18nText('scrape_source_label_placeholder')) + '" value="' + ssEsc(acc ? (acc.label || '') : '') + '"></div>';
+            if (desc.concurrencyAdjustable) {
+                const defConcurrency = acc && acc.concurrency ? acc.concurrency : (desc.defaultConcurrency || 1);
+                const minC = desc.minConcurrency || 1;
+                const maxC = desc.maxConcurrency || 10;
+                html += '<div class="ss-field"><label for="ssAccountConcurrency">' + ssEsc(getI18nText('scrape_source_concurrency')) + '</label>'
+                    + '<input type="number" id="ssAccountConcurrency" min="' + minC + '" max="' + maxC + '" value="' + defConcurrency + '">'
+                    + '<div class="ss-field-tip">' + ssEsc(getI18nText('scrape_source_concurrency_tip')) + ' (' + minC + '–' + maxC + ')</div></div>';
+            }
+            html += '<div class="ss-field"><label class="ss-field-check"><input type="checkbox" id="ssAccountEnabled" ' + (!acc || acc.enabled ? 'checked' : '') + '><span>' + ssEsc(getI18nText('scrape_source_enabled')) + '</span></label></div>';
+            fields.innerHTML = html;
+
+            document.getElementById('scrapeSourceModal').classList.add('active');
+        }
+
+        function closeScrapeSourceModal() {
+            const m = document.getElementById('scrapeSourceModal');
+            if (m) m.classList.remove('active');
+            scrapeSourceModalState = null;
+        }
+
+        // 保存账号（新增 POST / 编辑 PUT；编辑时凭据留空表示不变）
+        async function saveScrapeSourceAccount() {
+            const state = scrapeSourceModalState;
+            if (!state) return;
+            const desc = state.desc;
+            const acc = state.account;
+            const credFields = Array.isArray(desc.credentialFields) ? desc.credentialFields : [];
+            const credentials = {};
+            for (const f of credFields) {
+                const el = document.getElementById('ssCred_' + f.key);
+                const val = el ? el.value.trim() : '';
+                if (val) {
+                    credentials[f.key] = val;
+                } else if (!acc && f.required) {
+                    showMessage(getI18nText('scrape_source_required') + ' ' + SCRAPE_T(f.labelKey, f.key), false);
+                    if (el) el.focus();
+                    return;
+                }
+            }
+            const labelEl = document.getElementById('ssAccountLabel');
+            const enabledEl = document.getElementById('ssAccountEnabled');
+            const body = {
+                source: desc.sourceId,
+                label: labelEl ? labelEl.value.trim() : '',
+                credentials: credentials,
+                enabled: enabledEl ? enabledEl.checked : true
+            };
+            if (desc.concurrencyAdjustable) {
+                const cEl = document.getElementById('ssAccountConcurrency');
+                const cVal = cEl ? parseInt(cEl.value, 10) : NaN;
+                if (!isNaN(cVal)) body.concurrency = cVal;
+            }
+            try {
+                const url = acc ? '/api/source-accounts/' + acc.id : '/api/source-accounts';
+                const response = await fetch(url, {
+                    method: acc ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
                 const result = await response.json();
                 if (result.success) {
-                    showMessage(getI18nText('scraper_settings_saved'));
+                    closeScrapeSourceModal();
+                    showMessage(getI18nText('scrape_source_saved'), true);
+                    await loadScrapeSources();
                 } else {
                     showMessage(result.message || getI18nText('error'), false);
                 }
             } catch (error) {
-                console.error('保存ScreenScraper设置失败:', error);
+                console.error('保存刮削源账号失败:', error);
                 showMessage(getI18nText('error'), false);
             }
         }
 
-        // 测试ScreenScraper连接
-        async function testScraperConnection() {
-            const username = document.getElementById('scraperUsername').value;
-            const password = document.getElementById('scraperPassword').value;
-            
-            const useGuestMode = !username || !password;
-            
+        async function toggleScrapeSourceEnabled(acc, enabled, checkbox) {
             try {
-                const requestBody = useGuestMode ? {} : { username, password };
-                const response = await fetch('/api/screenscraper/test', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(requestBody)
+                const response = await fetch('/api/source-accounts/' + acc.id, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
                 });
-                
+                const result = await response.json();
+                if (!result.success) {
+                    if (checkbox) checkbox.checked = !enabled;
+                    showMessage(result.message || getI18nText('error'), false);
+                    return;
+                }
+                await loadScrapeSources();
+            } catch (error) {
+                if (checkbox) checkbox.checked = !enabled;
+                console.error('切换账号启用状态失败:', error);
+            }
+        }
+
+        async function testScrapeSourceAccount(acc) {
+            try {
+                const response = await fetch('/api/source-accounts/' + acc.id + '/test', { method: 'POST' });
                 const result = await response.json();
                 if (result.success) {
                     showMessage(result.message || getI18nText('connection_success'), true);
+                    await loadScrapeSources();
                 } else {
                     showMessage(result.message || getI18nText('connection_failed'), false);
                 }
             } catch (error) {
-                console.error('测试ScreenScraper连接失败:', error);
+                console.error('测试刮削源账号失败:', error);
                 showMessage(getI18nText('connection_failed'), false);
+            }
+        }
+
+        async function setDefaultScrapeSourceAccount(acc) {
+            try {
+                const response = await fetch('/api/source-accounts/' + acc.id + '/default', { method: 'PUT' });
+                const result = await response.json();
+                if (result.success) {
+                    await loadScrapeSources();
+                } else {
+                    showMessage(result.message || getI18nText('error'), false);
+                }
+            } catch (error) {
+                console.error('设置默认账号失败:', error);
+            }
+        }
+
+        async function deleteScrapeSourceAccount(acc) {
+            if (!confirm(getI18nText('scrape_source_delete_confirm'))) return;
+            try {
+                const response = await fetch('/api/source-accounts/' + acc.id, { method: 'DELETE' });
+                const result = await response.json();
+                if (result.success) {
+                    showMessage(getI18nText('scrape_source_deleted'), true);
+                    await loadScrapeSources();
+                } else {
+                    showMessage(result.message || getI18nText('error'), false);
+                }
+            } catch (error) {
+                console.error('删除账号失败:', error);
+                showMessage(getI18nText('error'), false);
             }
         }
 
@@ -1017,11 +1350,409 @@
                 .catch(err => showMessage('清空失败: ' + err.message, false));
         }
         
+        // ==================== 缓存管理 ====================
+        let cacheStatsData = null;
+
+        function formatCacheBytes(bytes) {
+            if (!bytes || bytes <= 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let v = bytes, i = 0;
+            while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+            return (i === 0 ? v : v.toFixed(1)) + ' ' + units[i];
+        }
+
+        async function loadCacheStats() {
+            const el = document.getElementById('cacheStats');
+            if (!el) return;
+            try {
+                const resp = await fetch('/api/settings/cache/stats', { cache: 'no-store' });
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.message || 'stats failed');
+                cacheStatsData = data.data;
+                const d = cacheStatsData;
+                const t = (key, def) => I18n.t(key, def);
+                let html = ''
+                    + t('cache_stat_manifest', 'ScreenScraper 游戏信息缓存') + ': <b>' + d.manifestRows + '</b> · '
+                    + t('cache_stat_rom_index', '本地 ROM 匹配索引') + ': <b>' + (d.romIndexRows ?? 0) + '</b> · '
+                    + t('cache_stat_platform_stats', '平台统计缓存') + ': <b>' + d.platformStatsRows + '</b><br>'
+                    + t('cache_stat_media_asset', '媒体资产索引') + ': <b>' + d.mediaAssetRows + '</b> · '
+                    + t('cache_stat_media_files', '媒体缓存文件') + ': <b>' + d.mediaFiles + '</b> (' + formatCacheBytes(d.mediaSizeBytes) + ')';
+                if (d.runningJobs > 0) {
+                    html += ' · <span style="color:#ffaa00;">' + t('cache_stat_running_jobs', '运行中的任务') + ': ' + d.runningJobs + '</span>';
+                }
+                el.innerHTML = html;
+            } catch (e) {
+                el.textContent = I18n.t('cache_stats_failed', '无法获取缓存统计');
+            }
+        }
+
+        function renderCacheClearModal() {
+            const t = (key, def) => I18n.t(key, def);
+            const d = cacheStatsData || {};
+            const rowsUnit = t('unit_rows', '条');
+            const items = document.getElementById('cacheClearModalItems');
+            if (items) {
+                items.innerHTML = '<div>' + t('cache_clear_confirm_items', '将清除：') + '</div>'
+                    + '<div style="padding-left:12px;">• ' + t('cache_stat_manifest', 'ScreenScraper 游戏信息缓存') + '：<b>' + (d.manifestRows ?? 0) + '</b> ' + rowsUnit + '</div>'
+                                        + '<div style="padding-left:12px;">• ' + t('cache_stat_rom_index', '本地 ROM 匹配索引') + '：<b>' + (d.romIndexRows ?? 0) + '</b> ' + rowsUnit + '</div>'
+                    + '<div style="padding-left:12px;">• ' + t('cache_stat_platform_stats', '平台统计缓存') + '：<b>' + (d.platformStatsRows ?? 0) + '</b> ' + rowsUnit + '</div>'
+                    + '<div style="padding-left:12px;">• ' + t('cache_clear_memory', '内存中的临时缓存') + '</div>';
+            }
+            const counts = document.getElementById('cacheClearMediaCounts');
+            if (counts) {
+                counts.textContent = t('cache_clear_media_confirm_items', '将同时清理已关联的媒体缓存文件（不含模板导入媒体）：\n• 媒体缓存文件：{0} 个（{1}）\n• 媒体资产索引：{2} 条\n• 清空指向缓存的游戏媒体字段')
+                    .replace('{0}', d.mediaFiles ?? 0)
+                    .replace('{1}', formatCacheBytes(d.mediaSizeBytes || 0))
+                    .replace('{2}', d.mediaAssetRows ?? 0);
+            }
+            const keepNote = document.getElementById('cacheClearKeepMediaNote');
+            if (keepNote) {
+                keepNote.textContent = t('cache_clear_confirm_warn', '说明：\n• 未勾选清理已刮削文件，已刮削的媒体缓存、游戏媒体字段与媒体资产索引将被保留\n• 模板导入的媒体文件（位于平台目录）不属于缓存，无论是否勾选都不会被删除或清空\n• 不会删除游戏、平台和已刮削的文字信息，已刮削内容的显示不受影响\n• 游戏信息缓存清空后，下次刮削会重新请求 ScreenScraper（消耗配额）\n• 此操作不可恢复');
+            }
+        }
+
+        function updateCacheClearMediaUI() {
+            const chk = document.getElementById('clearMediaFilesChk');
+            const checked = !!(chk && chk.checked);
+            const warn = document.getElementById('cacheClearMediaWarning');
+            const counts = document.getElementById('cacheClearMediaCounts');
+            const keepNote = document.getElementById('cacheClearKeepMediaNote');
+            const baseNote = document.getElementById('cacheClearBaseNote');
+            if (warn) warn.style.display = checked ? 'block' : 'none';
+            if (counts) counts.style.display = checked ? 'block' : 'none';
+            if (keepNote) keepNote.style.display = checked ? 'none' : 'block';
+            if (baseNote) baseNote.style.display = checked ? 'block' : 'none';
+        }
+
+        async function openCacheClearModal() {
+            const t = (key, def) => I18n.t(key, def);
+            if (cacheStatsData && cacheStatsData.runningJobs > 0) {
+                showMessage(t('cache_clear_running_jobs', '有刮削/下载任务正在运行，请先停止后再清理缓存'), false);
+                return;
+            }
+            // 打开前刷新统计，避免使用过期数据
+            await loadCacheStats();
+            if (cacheStatsData && cacheStatsData.runningJobs > 0) {
+                showMessage(t('cache_clear_running_jobs', '有刮削/下载任务正在运行，请先停止后再清理缓存'), false);
+                return;
+            }
+            const chk = document.getElementById('clearMediaFilesChk');
+            if (chk) chk.checked = false;
+            renderCacheClearModal();
+            updateCacheClearMediaUI();
+            const modal = document.getElementById('cacheClearModal');
+            if (modal) modal.classList.add('active');
+        }
+
+        function closeCacheClearModal() {
+            const modal = document.getElementById('cacheClearModal');
+            if (modal) modal.classList.remove('active');
+        }
+
+        async function confirmClearAllCaches() {
+            const t = (key, def) => I18n.t(key, def);
+            const clearMediaChk = document.getElementById('clearMediaFilesChk');
+            const clearMedia = !!(clearMediaChk && clearMediaChk.checked);
+            closeCacheClearModal();
+
+            const statusDiv = document.getElementById('cacheClearStatus');
+            const clearBtn = document.getElementById('clearAllCacheBtn');
+            if (clearBtn) clearBtn.disabled = true;
+            statusDiv.style.display = 'block';
+            statusDiv.className = 'status info';
+            statusDiv.textContent = t('cache_clearing', '正在清理缓存...');
+            try {
+                const resp = await fetch('/api/settings/cache/clear', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ clearMedia })
+                });
+                const result = await resp.json();
+                if (result.success) {
+                    const r = result.data || {};
+                    let msg;
+                    if (r.clearMedia) {
+                        msg = t('cache_clear_success_with_media', '缓存已清理：游戏信息缓存 {0} 条，平台统计 {1} 条，复位已缓存标记 {2} 个；清理媒体文件 {3} 个（{4}），媒体资产 {5} 条，清空媒体字段 {6} 处')
+                            .replace('{0}', r.manifestRows ?? 0)
+                            .replace('{1}', r.platformStatsRows ?? 0)
+                            .replace('{2}', r.cachedFlagsReset ?? 0)
+                            .replace('{3}', r.mediaFiles ?? 0)
+                            .replace('{4}', formatCacheBytes(r.mediaFreedBytes || 0))
+                            .replace('{5}', r.mediaAssetRows ?? 0)
+                            .replace('{6}', r.mediaFieldsCleared ?? 0);
+                    } else {
+                        msg = t('cache_clear_success', '缓存已清理：游戏信息缓存 {0} 条，平台统计 {1} 条，复位已缓存标记 {2} 个')
+                            .replace('{0}', r.manifestRows ?? 0)
+                            .replace('{1}', r.platformStatsRows ?? 0)
+                            .replace('{2}', r.cachedFlagsReset ?? 0);
+                    }
+                    statusDiv.className = 'status success';
+                    statusDiv.textContent = msg;
+                    showMessage(msg, true);
+                    loadCacheStats();
+                } else {
+                    const msg = result.message || t('cache_clear_failed', '清理缓存失败');
+                    statusDiv.className = 'status error';
+                    statusDiv.textContent = msg;
+                    showMessage(msg, false);
+                }
+            } catch (e) {
+                const msg = t('cache_clear_failed', '清理缓存失败') + ': ' + e.message;
+                statusDiv.className = 'status error';
+                statusDiv.textContent = msg;
+                showMessage(msg, false);
+            } finally {
+                if (clearBtn) clearBtn.disabled = false;
+            }
+        }
+
+        async function recomputeNamesFromManifest() {
+            const t = (key, def) => I18n.t(key, def);
+            const btn = document.getElementById('recomputeNamesBtn');
+            const statusDiv = document.getElementById('cacheMaintenanceStatus');
+            if (btn) btn.disabled = true;
+            statusDiv.style.display = 'block';
+            statusDiv.className = 'status info';
+            statusDiv.textContent = t('recompute_names_running', '正在按本地缓存重算名称...');
+            try {
+                const resp = await fetch('/api/scraper/recompute-names', { method: 'POST' });
+                const r = await resp.json();
+                if (resp.ok && !r.error) {
+                    const msg = t('recompute_names_done', '名称重算完成：更新 {0} 条，无变化 {1} 条，跳过手工编辑 {2} 条，无缓存 {3} 条，失败 {4} 条')
+                        .replace('{0}', r.updated ?? 0)
+                        .replace('{1}', r.unchanged ?? 0)
+                        .replace('{2}', r.skippedEdited ?? 0)
+                        .replace('{3}', r.noManifest ?? 0)
+                        .replace('{4}', r.failed ?? 0);
+                    statusDiv.className = 'status success';
+                    statusDiv.textContent = msg;
+                    showMessage(msg, true);
+                } else {
+                    throw new Error(r.error || r.message || ('HTTP ' + resp.status));
+                }
+            } catch (e) {
+                const msg = t('recompute_names_failed', '重算名称失败') + ': ' + e.message;
+                statusDiv.className = 'status error';
+                statusDiv.textContent = msg;
+                showMessage(msg, false);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function rebuildRomIndex() {
+            const t = (key, def) => I18n.t(key, def);
+            const btn = document.getElementById('rebuildRomIndexBtn');
+            const statusDiv = document.getElementById('cacheMaintenanceStatus');
+            if (btn) btn.disabled = true;
+            statusDiv.style.display = 'block';
+            statusDiv.className = 'status info';
+            statusDiv.textContent = t('rebuild_rom_index_running', '正在重建本地 ROM 索引...');
+            try {
+                const resp = await fetch('/api/settings/cache/rebuild-rom-index', { method: 'POST' });
+                const r = await resp.json();
+                if (r.success) {
+                    const d = r.data || {};
+                    const msg = t('rebuild_rom_index_done', '本地 ROM 索引重建完成：处理缓存 {0} 条，写入索引 {1} 条，跳过 {2} 条')
+                        .replace('{0}', d.manifests ?? 0)
+                        .replace('{1}', d.indexRows ?? 0)
+                        .replace('{2}', d.skipped ?? 0);
+                    statusDiv.className = 'status success';
+                    statusDiv.textContent = msg;
+                    showMessage(msg, true);
+                    loadCacheStats();
+                } else {
+                    throw new Error(r.message || ('HTTP ' + resp.status));
+                }
+            } catch (e) {
+                const msg = t('rebuild_rom_index_failed', '重建本地 ROM 索引失败') + ': ' + e.message;
+                statusDiv.className = 'status error';
+                statusDiv.textContent = msg;
+                showMessage(msg, false);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // ========== 设置标签页 ==========
+        var SETTINGS_TABS = ['general', 'appearance', 'scrape', 'data', 'gameService'];
+
+        function switchSettingsTab(tabName) {
+            if (SETTINGS_TABS.indexOf(tabName) === -1) tabName = 'general';
+            document.querySelectorAll('.settings-tab-btn').forEach(function(btn) {
+                var active = btn.getAttribute('data-settings-tab-btn') === tabName;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            document.querySelectorAll('.settings-section[data-settings-tab]').forEach(function(sec) {
+                sec.classList.toggle('settings-tab-active', sec.getAttribute('data-settings-tab') === tabName);
+            });
+            try { localStorage.setItem('systemSettingsActiveTab', tabName); } catch (e) {}
+            if (tabName === 'scrape') loadLibretroPlatforms();
+            if (tabName === 'gameService' && window.AgentServiceSettings) AgentServiceSettings.ensureLoaded();
+        }
+
+        function initSettingsTabs() {
+            var fromUrl = null;
+            try { fromUrl = new URLSearchParams(location.search).get('tab'); } catch (e) {}
+            if (fromUrl && SETTINGS_TABS.indexOf(fromUrl) !== -1) {
+                switchSettingsTab(fromUrl);
+                return;
+            }
+            var saved = null;
+            try { saved = localStorage.getItem('systemSettingsActiveTab'); } catch (e) {}
+            switchSettingsTab(saved && SETTINGS_TABS.indexOf(saved) !== -1 ? saved : 'general');
+        }
+
+        // ========== Libretro Thumbnails 导入（R4） ==========
+        var libretroPlatformsLoaded = false;
+
+        function lrText(key, fallback) {
+            return I18n.t(key, fallback) || fallback || key;
+        }
+
+        function lrEsc(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        }
+
+        function loadLibretroPlatforms() {
+            if (libretroPlatformsLoaded) return;
+            fetch('/api/platforms')
+                .then(function(r) { return r.json(); })
+                .then(function(platforms) {
+                    var sel = document.getElementById('libretroPlatformSelect');
+                    if (!sel || !Array.isArray(platforms)) return;
+                    platforms.forEach(function(p) {
+                        var opt = document.createElement('option');
+                        opt.value = p.id;
+                        opt.textContent = (p.name || p.system || ('#' + p.id)) + ' (#' + p.id + ')';
+                        sel.appendChild(opt);
+                    });
+                    libretroPlatformsLoaded = true;
+                })
+                .catch(function(e) { console.error('Error loading platforms:', e); });
+        }
+
+        function browseLibretroDirs() {
+            var input = document.getElementById('libretroPath');
+            DirPicker.open({
+                initialPath: input.value.trim(),
+                title: lrText('dir_picker_libretro_title', '选择 Libretro Thumbnails 目录'),
+                onSelect: function(selected) {
+                    input.value = selected;
+                }
+            });
+        }
+
+        function renderLibretroResult(d) {
+            var box = document.getElementById('libretroImportResult');
+            if (!box) return;
+            var html = '';
+            var totalLabel = lrText('libretro_result_total', '扫描文件');
+            var copiedLabel = lrText('libretro_result_copied', '已复制');
+            var skippedLabel = lrText('libretro_result_skipped', '已存在跳过');
+            var indexedLabel = lrText('libretro_result_indexed', '已建索引');
+            var matchedLabel = lrText('libretro_result_matched', '匹配到身份');
+            var stats = [
+                [totalLabel, d.totalFiles || 0],
+                [copiedLabel, d.copied || 0],
+                [skippedLabel, d.skipped || 0],
+                [indexedLabel, d.indexed || 0],
+                [matchedLabel, d.matchedIdentity || 0]
+            ];
+            html += '<div class="lr-stat-grid">';
+            stats.forEach(function(s) {
+                html += '<div class="lr-stat"><div class="lr-stat-value">' + s[1] + '</div><div class="lr-stat-label">' + lrEsc(s[0]) + '</div></div>';
+            });
+            html += '</div>';
+            var byTypeKeys = d.byType ? Object.keys(d.byType) : [];
+            if (byTypeKeys.length) {
+                html += '<div class="lr-section-title">' + lrEsc(lrText('libretro_result_by_type', '媒体类型分布')) + '</div><div class="lr-chip-row">';
+                byTypeKeys.forEach(function(k) {
+                    html += '<span class="lr-chip">' + lrEsc(k) + ': ' + d.byType[k] + '</span>';
+                });
+                html += '</div>';
+            }
+            if (Array.isArray(d.platforms) && d.platforms.length) {
+                html += '<div class="lr-section-title">' + lrEsc(lrText('libretro_result_platforms', '平台目录明细')) + '</div>';
+                d.platforms.forEach(function(ps) {
+                    html += '<div class="lr-platform-row"><span class="lr-platform-name">' + lrEsc(ps.libretroPlatform || ps.dir || '') + '</span>';
+                    if (ps.skippedDir) {
+                        html += '<span class="lr-skipped">' + lrEsc(lrText('libretro_result_dir_skipped', '已跳过')) + (ps.reason ? ': ' + lrEsc(ps.reason) : '') + '</span>';
+                    } else {
+                        html += '<span>' + lrEsc(totalLabel) + ': ' + (ps.files || 0) + '</span>';
+                        html += '<span>' + lrEsc(copiedLabel) + ': ' + (ps.copied || 0) + '</span>';
+                        html += '<span>' + lrEsc(skippedLabel) + ': ' + (ps.skipped || 0) + '</span>';
+                        html += '<span>' + lrEsc(matchedLabel) + ': ' + (ps.matchedIdentity || 0) + '</span>';
+                    }
+                    html += '</div>';
+                });
+            }
+            if (Array.isArray(d.errors) && d.errors.length) {
+                html += '<div class="lr-section-title">' + lrEsc(lrText('libretro_result_errors', '错误')) + ' (' + d.errors.length + ')</div><ul class="lr-error-list">';
+                d.errors.slice(0, 20).forEach(function(err) {
+                    html += '<li>' + lrEsc(err) + '</li>';
+                });
+                if (d.errors.length > 20) {
+                    html += '<li>... +' + (d.errors.length - 20) + '</li>';
+                }
+                html += '</ul>';
+            }
+            box.innerHTML = html;
+            box.style.display = 'block';
+        }
+
+        function startLibretroImport() {
+            var path = document.getElementById('libretroPath').value.trim();
+            if (!path) {
+                showNotification(lrText('libretro_need_path', '请填写 Libretro Thumbnails 目录路径'), 'error');
+                return;
+            }
+            var sel = document.getElementById('libretroPlatformSelect');
+            var platformId = sel && sel.value ? parseInt(sel.value, 10) : null;
+            var btn = document.getElementById('libretroImportBtn');
+            var spinner = document.getElementById('libretroImportSpinner');
+            var btnText = document.getElementById('libretroImportBtnText');
+            var originalText = btnText.textContent;
+            btn.disabled = true;
+            spinner.style.display = 'inline-block';
+            btnText.textContent = lrText('libretro_import_running', '正在导入...');
+            fetch('/api/media-cache/libretro/import', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: path, platformId: platformId })
+            })
+            .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+            .then(function(res) {
+                var d = res.data || {};
+                if (res.ok && d.success) {
+                    renderLibretroResult(d);
+                    showNotification(lrText('libretro_import_done', '导入完成：复制 {0}，跳过 {1}，建索引 {2}')
+                        .replace('{0}', d.copied || 0).replace('{1}', d.skipped || 0).replace('{2}', d.indexed || 0), 'success');
+                } else {
+                    showNotification(lrText('libretro_import_failed', '导入失败') + ': ' + (d.message || ''), 'error');
+                }
+            })
+            .catch(function(err) {
+                showNotification(lrText('libretro_import_failed', '导入失败') + ': ' + err.message, 'error');
+            })
+            .finally(function() {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+                btnText.textContent = originalText;
+            });
+        }
+
         // 页面加载完成后初始化
         document.addEventListener('DOMContentLoaded', function() {
             initLanguage();
+            initSettingsTabs();
+            if (window.AgentServiceSettings) AgentServiceSettings.init();
+            loadLibretroPlatforms();
             loadDatabaseBackups();
-            loadScraperSettings();
+            loadScrapeSources();
             loadGameListSettings();
             loadInstanceSettings();
             loadThemeSettings();
@@ -1042,10 +1773,31 @@
             // 数据库初始化按钮
             document.getElementById('initDatabaseBtn').addEventListener('click', initDatabase);
             
-            // ScreenScraper设置按钮
-            document.getElementById('saveScraperSettingsBtn').addEventListener('click', saveScraperSettings);
-            document.getElementById('testScraperConnectionBtn').addEventListener('click', testScraperConnection);
+            // 刮削源账号按钮
+            const addScrapeSourceBtn = document.getElementById('addScrapeSourceBtn');
+            const addScrapeSourceMenu = document.getElementById('addScrapeSourceMenu');
+            if (addScrapeSourceBtn && addScrapeSourceMenu) {
+                addScrapeSourceBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    addScrapeSourceMenu.style.display = addScrapeSourceMenu.style.display === 'none' ? 'block' : 'none';
+                });
+                document.addEventListener('click', (e) => {
+                    if (!addScrapeSourceMenu.contains(e.target) && e.target !== addScrapeSourceBtn) {
+                        addScrapeSourceMenu.style.display = 'none';
+                    }
+                });
+            }
             document.getElementById('fetchScraperSystemsBtn').addEventListener('click', fetchScraperSystems);
+            const scrapeSourceModal = document.getElementById('scrapeSourceModal');
+            if (scrapeSourceModal) {
+                scrapeSourceModal.addEventListener('click', (e) => { if (e.target === scrapeSourceModal) closeScrapeSourceModal(); });
+            }
+            const scrapeSourceModalClose = document.getElementById('scrapeSourceModalClose');
+            if (scrapeSourceModalClose) scrapeSourceModalClose.addEventListener('click', closeScrapeSourceModal);
+            const scrapeSourceModalCancel = document.getElementById('scrapeSourceModalCancel');
+            if (scrapeSourceModalCancel) scrapeSourceModalCancel.addEventListener('click', closeScrapeSourceModal);
+            const scrapeSourceModalSave = document.getElementById('scrapeSourceModalSave');
+            if (scrapeSourceModalSave) scrapeSourceModalSave.addEventListener('click', saveScrapeSourceAccount);
             
             // 游戏列表展示设置按钮
             document.getElementById('saveGameListSettingsBtn').addEventListener('click', saveGameListSettings);
@@ -1094,6 +1846,29 @@
             if (importRdbBtn) importRdbBtn.addEventListener('click', triggerRdbImport);
             const clearRomDbBtn = document.getElementById('clearRomDbBtn');
             if (clearRomDbBtn) clearRomDbBtn.addEventListener('click', triggerClearRomDb);
+
+            // 缓存管理
+            loadCacheStats();
+            const clearAllCacheBtn = document.getElementById('clearAllCacheBtn');
+            if (clearAllCacheBtn) clearAllCacheBtn.addEventListener('click', openCacheClearModal);
+            const cacheClearModal = document.getElementById('cacheClearModal');
+            if (cacheClearModal) {
+                cacheClearModal.addEventListener('click', (e) => {
+                    if (e.target === cacheClearModal) closeCacheClearModal();
+                });
+            }
+            const cacheClearModalClose = document.getElementById('cacheClearModalClose');
+            if (cacheClearModalClose) cacheClearModalClose.addEventListener('click', closeCacheClearModal);
+            const cacheClearModalCancel = document.getElementById('cacheClearModalCancel');
+            if (cacheClearModalCancel) cacheClearModalCancel.addEventListener('click', closeCacheClearModal);
+            const cacheClearModalConfirm = document.getElementById('cacheClearModalConfirm');
+            if (cacheClearModalConfirm) cacheClearModalConfirm.addEventListener('click', confirmClearAllCaches);
+            const clearMediaFilesChk = document.getElementById('clearMediaFilesChk');
+            if (clearMediaFilesChk) clearMediaFilesChk.addEventListener('change', updateCacheClearMediaUI);
+            const recomputeNamesBtn = document.getElementById('recomputeNamesBtn');
+            if (recomputeNamesBtn) recomputeNamesBtn.addEventListener('click', recomputeNamesFromManifest);
+            const rebuildRomIndexBtn = document.getElementById('rebuildRomIndexBtn');
+            if (rebuildRomIndexBtn) rebuildRomIndexBtn.addEventListener('click', rebuildRomIndex);
         });
     </script>
 
@@ -1101,7 +1876,57 @@
         </div>
     </div>
 
+    <!-- 清理缓存确认弹窗 -->
+    <div class="modal-overlay" id="cacheClearModal">
+        <div class="modal" style="max-width:560px;">
+            <div class="modal-header">
+                <h2 class="modal-title" data-i18n="cache_clear_confirm">⚠️ 确定要清理所有缓存吗？</h2>
+                <button class="modal-close" id="cacheClearModalClose" type="button">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="cacheClearModalItems" style="font-size:13px;line-height:1.9;color:var(--text-secondary);"></div>
+                <div style="margin:14px 0;padding:12px;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--bg-elevated);">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--text-primary);">
+                        <input type="checkbox" id="clearMediaFilesChk" style="width:auto;cursor:pointer;">
+                        <span data-i18n="cache_clear_media_option">同时清理已刮削文件（已关联的媒体文件）</span>
+                    </label>
+                    <p class="section-tip" style="margin:8px 0 0;" data-i18n="cache_clear_media_desc">勾选后会额外删除软件缓存目录内的媒体缓存文件（data/scraper/games、data/scraper/system，含旧版 media 目录）、清空指向缓存的游戏媒体字段与媒体资产索引；已刮削游戏将无法显示媒体，需重新刮削/下载。随模板导入的媒体文件（位于平台/ROM 目录，如 media/...）不属于缓存，不会被删除或清空字段。不勾选则保留所有已刮削媒体。</p>
+                </div>
+                <div id="cacheClearMediaWarning" style="display:none;margin:0 0 10px;padding:10px 12px;border-radius:var(--radius-md);background:var(--accent-danger-subtle);border:1px solid var(--accent-danger);color:var(--accent-danger);font-size:13px;line-height:1.6;" data-i18n="cache_clear_media_warn_inline">⚠️ 勾选后依赖缓存媒体的已刮削游戏将无法显示媒体内容，需要重新刮削/下载或重新关联缓存（模板导入的媒体不受影响）；此操作不可恢复！</div>
+                <div id="cacheClearMediaCounts" style="display:none;margin:0 0 10px;padding:10px 12px;border-radius:var(--radius-md);background:var(--bg-elevated);border:1px solid var(--border-default);font-size:13px;line-height:1.8;color:var(--text-secondary);white-space:pre-line;"></div>
+                <p id="cacheClearKeepMediaNote" class="section-tip" style="margin:0 0 8px;white-space:pre-line;"></p>
+                <p id="cacheClearBaseNote" class="section-tip" style="margin:0;display:none;white-space:pre-line;" data-i18n="cache_clear_base_note">• 不会删除游戏、平台和已刮削的文字信息
+• 不会删除或清空随模板导入的媒体文件（位于平台目录）
+• 游戏信息缓存清空后，下次刮削会重新请求 ScreenScraper（消耗配额）
+• 此操作不可恢复</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cacheClearModalCancel" type="button" data-i18n="cancel">取消</button>
+                <button class="btn btn-danger" id="cacheClearModalConfirm" type="button" data-i18n="clear_all_cache_btn">清理所有缓存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 刮削源账号编辑弹窗 -->
+    <div class="modal-overlay" id="scrapeSourceModal">
+        <div class="modal" style="max-width:520px;">
+            <div class="modal-header">
+                <h2 class="modal-title" id="scrapeSourceModalTitle" data-i18n="scrape_source_add">+ 添加账号</h2>
+                <button class="modal-close" id="scrapeSourceModalClose" type="button">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="scrapeSourceModalFields"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="scrapeSourceModalCancel" type="button" data-i18n="cancel">取消</button>
+                <button class="btn btn-primary" id="scrapeSourceModalSave" type="button" data-i18n="scrape_source_save">保存</button>
+            </div>
+        </div>
+    </div>
+
     <div th:replace="~{fragments/layout :: notification-modal}"></div>
     <div th:replace="~{fragments/layout :: common-scripts}"></div>
+    <script src="/js/agent-service-settings.js"></script>
+    <script src="/js/scrape-modal.js"></script>
 </body>
 </html>

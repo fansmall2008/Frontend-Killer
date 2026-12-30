@@ -7,6 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/theme.css}">
     <link rel="stylesheet" th:href="@{/css/platform-management.css}">
     <link rel="stylesheet" th:href="@{/css/game-list.css}">
+    <link rel="stylesheet" th:href="@{/css/scrape-modal.css}">
     <script src="/js/i18n.js"></script>
 </head>
 <body>
@@ -36,7 +37,7 @@
                     <a id="batchClearLink" href="javascript:void(0)" onclick="clearPlatformSelection()" style="display:none; margin-left:8px; font-size:12px; color:var(--text-tertiary);" data-i18n="batch_clear">取消选择</a>
                 </div>
                 <div class="pm-batch-actions">
-                    <button id="batchBtnScrape" class="btn batch-btn" onclick="batchScrape()" disabled data-i18n="batch_scrape">🌐 获取 ScreenScraper 数据</button>
+                    <button id="batchBtnScrape" class="btn batch-btn" onclick="batchScrape()" disabled data-i18n="batch_scrape">🌐 刮削</button>
                     <button id="batchBtnMediaCache" class="btn batch-btn" onclick="batchMediaCacheRelink()" disabled data-i18n="media_cache_relink">🔗 关联媒体缓存文件</button>
                     <button id="batchBtnScan" class="btn batch-btn" onclick="batchScanStats()" disabled data-i18n="batch_scan">📦 扫描体量</button>
                     <button id="batchBtnMatchDisc" class="btn batch-btn" onclick="batchMatchDiscSerial()" disabled data-i18n="batch_match_disc">📦 本地获取数据</button>
@@ -266,7 +267,7 @@
         <!-- 页脚 -->
         <div class="footer">
             <p data-i18n="copyright">© 2023–2026 Frontend Killer | 模拟游戏元数据管理平台</p>
-            <p class="version-info" data-i18n="version">版本：2.0.3</p>
+            <p class="version-info" data-i18n="version">版本：2.1</p>
         </div>
     </div>
 
@@ -683,213 +684,7 @@
         </div>
     </div>
 
-    <!-- 刮削模态框 -->
-    <div id="scrapeModal" class="pm-modal" style="display: none;">
-        <div class="pm-modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
-            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 20px 25px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);">
-                <h2 id="scrapeModalTitle" style="color: #00ffff; font-size: 20px; margin: 0;" data-i18n="scrape_options">刮削选项</h2>
-                <span class="close" onclick="closeScrapeModal()" style="font-size: 28px; font-weight: bold; cursor: pointer; color: #00ffff; transition: all 0.3s ease;">&times;</span>
-            </div>
-            <div class="modal-body" style="padding: 25px;">
-                <form id="scrapeForm">
-                <!-- 刮削范围（多选） -->
-                <div class="form-group" style="margin-bottom: 25px; padding: 15px; background: rgba(0, 255, 255, 0.05); border-radius: 10px; border: 1px solid rgba(0, 255, 255, 0.2);">
-                    <label style="color: #ff6b9d; font-weight: bold; display: block; margin-bottom: 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;" data-i18n="scrape_scope">刮削范围</label>
-                    <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 8px 15px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;">
-                            <input type="checkbox" name="scrapeScope" value="gameInfo" checked onchange="onScrapeScopeChange()" style="margin-right: 8px; accent-color: #00ffff;">
-                            <span style="color: #ccc;" data-i18n="scrape_scope_game_info">游戏信息</span>
-                        </label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 8px 15px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;">
-                            <input type="checkbox" name="scrapeScope" value="media" checked onchange="onScrapeScopeChange()" style="margin-right: 8px; accent-color: #00ffff;">
-                            <span style="color: #ccc;" data-i18n="scrape_scope_media">媒体文件</span>
-                        </label>
-                    </div>
-                </div>
-
-                <!-- 选择语种（单选） -->
-                <div class="form-group" style="margin-bottom: 25px; padding: 15px; background: rgba(0, 255, 255, 0.05); border-radius: 10px; border: 1px solid rgba(0, 255, 255, 0.2);">
-                    <label style="color: #ff6b9d; font-weight: bold; display: block; margin-bottom: 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;" data-i18n="select_language">选择语种</label>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px;">
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="cn" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">中文 (CN)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="en" checked style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">English (EN)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="jp" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">日本語 (JP)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="fr" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Français (FR)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="de" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Deutsch (DE)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="es" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Español (ES)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="it" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Italiano (IT)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="pt" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Português (PT)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="kr" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">한국어 (KR)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="tw" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">繁體中文 (TW)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="ru" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Русский (RU)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="nl" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Nederlands (NL)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="pl" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Polski (PL)</span></label>
-                        <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; transition: all 0.3s ease;"><input type="radio" name="scrapeLanguage" value="se" style="margin-right: 6px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">Svenska (SE)</span></label>
-                    </div>
-                    <p style="color: #888; font-size: 12px; margin-top: 10px; text-align: right;" data-i18n="language_tip">游戏介绍优先使用所选语种，其他字段默认使用WOR区域</p>
-                </div>
-
-                <!-- 保护开关 -->
-                <div class="form-group" style="margin-bottom: 25px;">
-                    <label style="display: flex; align-items: center; cursor: pointer; padding: 12px 15px; background: rgba(0, 255, 255, 0.08); border-radius: 10px; border: 1px solid rgba(0, 255, 255, 0.2); transition: all 0.3s ease;">
-                        <input type="checkbox" id="scrapeProtectExisting" style="margin-right: 10px; accent-color: #00ffff;">
-                        <span style="color: #ccc;" data-i18n="scrape_protect_existing">保护已有数据（不覆盖已填写的字段）</span>
-                    </label>
-                </div>
-
-                <!-- 折叠：信息字段设置 -->
-                <div id="fieldSettingsSection" class="scrape-collapse-section" style="margin-bottom: 25px;">
-                    <div class="scrape-collapse-header" onclick="toggleScrapeCollapse('fieldSettingsBody', 'fieldSettingsArrow')" style="cursor: pointer; padding: 10px 15px; background: rgba(255, 107, 157, 0.08); border-radius: 8px; border: 1px solid rgba(255, 107, 157, 0.2); user-select: none; display: flex; align-items: center; gap: 8px; transition: all 0.3s ease;">
-                        <span class="scrape-collapse-arrow" id="fieldSettingsArrow" style="font-size: 12px; color: #ff6b9d; transition: transform 0.2s;">&#9654;</span>
-                        <span style="color: #ff6b9d; font-weight: bold; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;" data-i18n="scrape_field_settings">信息字段设置</span>
-                    </div>
-                    <div id="fieldSettingsBody" class="scrape-collapse-body" style="display: none; padding: 15px; background: rgba(0, 0, 0, 0.2); border-radius: 0 0 8px 8px; margin-top: -1px;">
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="name" id="field_name" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_name">游戏名称</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="desc" id="field_desc" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_desc">描述</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="translatedName" id="field_translatedName" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_translated_name">翻译名称</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="translatedDesc" id="field_translatedDesc" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_translated_desc">翻译描述</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="developer" id="field_developer" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_developer">开发商</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="publisher" id="field_publisher" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_publisher">发行商</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="genre" id="field_genre" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_genre">类型</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="lang" id="field_lang" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_lang">语言</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="releasedate" id="field_releasedate" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_releasedate">发行日期</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="players" id="field_players" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_players">玩家数</span></label>
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 6px 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px;"><input class="scrape-field-cb" type="checkbox" value="rating" id="field_rating" checked style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="scrape_field_rating">评分</span></label>
-                        </div>
-                        <div style="margin-top: 10px; display: flex; gap: 10px;">
-                            <button type="button" onclick="setAllFields(true)" class="btn" style="padding: 4px 12px; font-size: 12px; background: linear-gradient(45deg, #00ff88, #00cc66); color: #000; font-weight: bold;" data-i18n="scrape_select_all">全选</button>
-                            <button type="button" onclick="setAllFields(false)" class="btn" style="padding: 4px 12px; font-size: 12px; background: linear-gradient(45deg, #666, #444); color: #fff;" data-i18n="scrape_select_none">全不选</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 折叠：媒体类型设置 -->
-                <div id="mediaSettingsSection" class="scrape-collapse-section" style="margin-bottom: 25px;">
-                    <div class="scrape-collapse-header" onclick="toggleScrapeCollapse('mediaSettingsBody', 'mediaSettingsArrow')" style="cursor: pointer; padding: 10px 15px; background: rgba(255, 215, 0, 0.08); border-radius: 8px; border: 1px solid rgba(255, 215, 0, 0.2); user-select: none; display: flex; align-items: center; gap: 8px; transition: all 0.3s ease;">
-                        <span class="scrape-collapse-arrow" id="mediaSettingsArrow" style="font-size: 12px; color: #ffd700; transition: transform 0.2s;">&#9654;</span>
-                        <span style="color: #ffd700; font-weight: bold; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;" data-i18n="scrape_media_settings">媒体类型设置</span>
-                    </div>
-                    <div id="mediaSettingsBody" class="scrape-collapse-body" style="display: none; padding: 15px; background: rgba(0, 0, 0, 0.2); border-radius: 0 0 8px 8px; margin-top: -1px;">
-                        <!-- 刮削全部媒体选项 -->
-                        <div class="form-group" style="margin-bottom: 15px;">
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 12px 15px; background: rgba(255, 215, 0, 0.1); border-radius: 10px; border: 1px solid rgba(255, 215, 0, 0.3); transition: all 0.3s ease;">
-                                <input type="checkbox" id="scrapeAllMedia" onchange="toggleAllMediaSelection()" style="margin-right: 10px; accent-color: #ffd700;">
-                                <span style="color: #ffd700; font-weight: bold;" data-i18n="scrape_all_media">刮削全部媒体</span>
-                            </label>
-                            <p style="color: #888; font-size: 12px; margin-top: 8px;" data-i18n="scrape_all_media_tip">选中后将自动刮削API返回的所有媒体类型，按区域优先级下载</p>
-                        </div>
-                        <!-- 选择媒体类型（多选） -->
-                        <div class="form-group" style="margin-bottom: 15px; padding: 15px; background: rgba(0, 255, 255, 0.05); border-radius: 10px; border: 1px solid rgba(0, 255, 255, 0.2);">
-                            <label style="color: #ff6b9d; font-weight: bold; display: block; margin-bottom: 15px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;" data-i18n="select_media_types">选择媒体类型</label>
-                            <!-- 从模板预选 -->
-                            <div class="scrape-template-preset" style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px; padding: 10px; background: rgba(255, 215, 0, 0.06); border-radius: 8px; border: 1px solid rgba(255, 215, 0, 0.25);">
-                                <label style="color: #ffd700; font-size: 13px; font-weight: bold; white-space: nowrap; margin: 0;" data-i18n="scrape_template_preset">从模板预选</label>
-                                <select id="scrapeTemplatePreset" style="flex: 1; min-width: 180px; padding: 7px 10px; background: #1a1a2e; color: #ccc; border: 1px solid rgba(255, 215, 0, 0.3); border-radius: 6px; font-size: 13px;">
-                                    <option value="" data-i18n="scrape_template_default_option">选择导出模板...</option>
-                                </select>
-                                <button type="button" onclick="applyTemplatePreset()" class="btn" style="padding: 7px 14px; font-size: 13px; background: linear-gradient(45deg, #ffd700, #ffb300); color: #000; font-weight: bold; white-space: nowrap;" data-i18n="btn_apply_template">应用模板</button>
-                                <button type="button" onclick="clearMediaSelection()" class="btn" style="padding: 7px 14px; font-size: 13px; background: linear-gradient(45deg, #666, #444); color: #fff; white-space: nowrap;" data-i18n="btn_clear_selection">清空</button>
-                            </div>
-                    <div class="media-type-grid" id="mediaTypeGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px;">
-                        <!-- 截图类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_screenshot">截图</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="sstitle" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_sstitle">标题截图</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="ss" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_ss">截图</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="ssmap" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_ssmap">地图</span></label>
-                        </div>
-                        <!-- 封面类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_cover">封面</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="box-2D" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_box2d">封面</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="box-2D-side" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_box2d_side">封面侧面</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="box-2D-back" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_box2d_back">封面背面</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="box-3D" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_box3d">3D封面</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="support-2D" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_support2d">支撑图</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="support-texture" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_support_texture">支撑纹理</span></label>
-                        </div>
-                        <!-- 轮盘类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_wheel">轮盘</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="wheel" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_wheel">轮盘</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="wheel-carbon" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_wheel_carbon">碳纤维轮盘</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="wheel-steel" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_wheel_steel">钢铁轮盘</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="minicon" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_minicon">小图标</span></label>
-                        </div>
-                        <!-- 海报类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_poster">海报</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="fanart" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_fanart">粉丝艺术</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="poster" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_poster">海报</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="banner" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_banner">条幅</span></label>
-                        </div>
-                        <!-- 霓虹灯类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_marquee">霓虹灯</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="screenmarquee" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_screenmarquee">屏幕霓虹灯</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="screenmarqueesmall" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_screenmarquee_small">小霓虹灯</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="marquee" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_marquee">霓虹灯</span></label>
-                        </div>
-                        <!-- 街机类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_arcade">街机</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="bezel" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_bezel">边框</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="bezel-4-3" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_bezel_4_3">边框4:3</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="bezel-16-9" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_bezel_16_9">边框16:9</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="panel" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_panel">面板</span></label>
-                        </div>
-                        <!-- 视频类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_video">视频</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="video" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_video">视频</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="video-normalized" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_video_normalized">标准化视频</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="intro" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_intro">介绍视频</span></label>
-                        </div>
-                        <!-- 其他类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_other">其他</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="background" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_background">背景</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="logo" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">LOGO</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="steamgrid" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_steamgrid">Steam网格</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="manuel" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_manuel">手册</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="flyer" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_flyer">传单</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="overlay" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_overlay">覆盖层</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="maps" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_maps">地图</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="figurine" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_figurine">手办</span></label>
-                        </div>
-                        <!-- 纹理与混合类 -->
-                        <div class="media-category" style="background: rgba(0, 0, 0, 0.3); border-radius: 8px; padding: 12px;">
-                            <div class="media-category-title" style="color: #00ffff; font-weight: bold; font-size: 13px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.2);" data-i18n="media_category_texture_mix">纹理/混合/主题</div>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="box-texture" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_box_texture">封面纹理</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="wheel-hd" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_wheel_hd">HD轮盘</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="mixrbv1" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">MixRB v1</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="mixrbv2" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;">MixRB v2</span></label>
-                            <label style="display: block; margin-bottom: 6px; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="themehb" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_themehb">主题HB</span></label>
-                            <label style="display: block; cursor: pointer;"><input type="checkbox" name="scrapeMediaType" value="themehs" style="margin-right: 8px; accent-color: #00ffff;"><span style="color: #ccc; font-size: 12px;" data-i18n="mt_themehs">主题HS</span></label>
-                        </div>
-                    </div>
-                            <p style="color: #888; font-size: 12px; margin-top: 12px;" data-i18n="mt_at_least_one">至少选择一种媒体类型</p>
-                        </div>
-                        <!-- 覆盖选项 -->
-                        <div class="form-group" style="margin-bottom: 0;">
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 10px 15px; background: rgba(0, 255, 255, 0.05); border-radius: 8px; border: 1px solid rgba(0, 255, 255, 0.15);">
-                                <input type="checkbox" id="scrapeOverwrite" style="margin-right: 10px; accent-color: #00ffff;">
-                                <span style="color: #ccc;" data-i18n="scrape_overwrite">覆盖已存在的媒体文件</span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-                </form>
-            </div>
-            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 15px; padding: 20px 25px; border-top: 1px solid rgba(0, 255, 255, 0.2);">
-                <button type="button" onclick="closeScrapeModal()" class="btn" style="background: linear-gradient(45deg, #666, #444); color: #fff; padding: 10px 20px;" data-i18n="cancel">取消</button>
-                <button type="button" onclick="startScraping()" id="startScrapeBtn" class="btn" style="background: linear-gradient(45deg, #00ff88, #00cc66); color: #000; padding: 10px 25px; font-weight: bold;" data-i18n="start_scrape">开始刮削</button>
-            </div>
-        </div>
-    </div>
-
+    <!-- 刮削弹窗改为共享弹窗，由 /js/scrape-modal.js 动态创建 -->
     <!-- 平台统计模态框 -->
     <div id="statisticsModal" class="pm-modal">
         <div class="pm-modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
@@ -1204,20 +999,68 @@
             });
         }
 
-        // 批量刮削：打开刮削弹窗，确认后对所有选中平台执行
+        // 批量刮削：打开共享刮削弹窗，确认后对所有选中平台执行
         function batchScrape() {
             if (_batchPlatformIds.length === 0) return;
-            scrapeModalType = 'platform';
-            scrapePlatformId = _batchPlatformIds[0]; // 先用第一个占位
-            scrapeGameIds = [];
-            // 标记为批量模式
-            window._batchScrapeIds = _batchPlatformIds.slice();
-            const names = _batchPlatformIds.map(id => {
+            const ids = _batchPlatformIds.slice();
+            const names = ids.map(id => {
                 const row = _platformRows.find(r => r.platform.id === id);
                 return row ? (row.platform.name || row.platform.system) : id;
             });
-            document.getElementById('scrapeModalTitle').textContent = _pi18n('batch_scrape_title', '批量刮削') + ' (' + names.length + ')';
-            document.getElementById('scrapeModal').style.display = 'block';
+            const title = _pi18n('batch_scrape_title', '批量刮削') + ' (' + names.length + ')';
+            ScrapeModal.open({
+                title: title,
+                baseRequest: { type: 'platform', platformId: ids[0], gameIds: [] },
+                notify: showNotification,
+                onSubmit: function (request) {
+                    // 多平台：逐个平台提交（同账号任务会自动排队接力）
+                    if (ids.length > 1) {
+                        let failedCount = 0;
+                        let doneCount = 0;
+                        ids.forEach(pid => {
+                            const req = Object.assign({}, request, { platformId: pid });
+                            fetch('/api/media-jobs', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(req)
+                            })
+                            .then(r => r.json().then(d => ({ ok: r.ok, d: d })))
+                            .then(res => { if (!(res.ok && res.d && res.d.success)) failedCount++; })
+                            .catch(() => { failedCount++; })
+                            .finally(() => {
+                                doneCount++;
+                                if (doneCount === ids.length && failedCount > 0) {
+                                    showNotification(_pi18n('batch_scrape_partial', '批量刮削部分失败：成功 ') + (ids.length - failedCount) + '/' + ids.length, failedCount === ids.length ? 'error' : 'warning');
+                                }
+                            });
+                        });
+                        showNotification(_pi18n('batch_scrape_started', '批量刮削已启动，共 ') + ids.length + _pi18n('batch_scrape_suffix', ' 个平台'), 'success');
+                        return;
+                    }
+                    // 单平台：提交并提示任务号
+                    return fetch('/api/media-jobs', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(request)
+                    })
+                    .then(response => response.json().then(result => ({ ok: response.ok, result: result })))
+                    .then(res => {
+                        const result = res.result || {};
+                        if (res.ok && result.success) {
+                            let msg = _pi18n('scrape_task_created', '刮削任务已创建，正在后台运行...');
+                            if (result.jobId) msg += ' #' + result.jobId;
+                            if (result.skipped > 0) msg += ' · ' + _pi18n('md_job_skipped_dup', '跳过重复游戏') + ' ' + result.skipped;
+                            showNotification(msg, 'success');
+                        } else {
+                            showNotification(_pi18n('scrape_task_failed', '创建刮削任务失败: ') + (result.message || ''), 'error');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('刮削请求失败:', error);
+                        showNotification(_pi18n('scrape_task_failed', '创建刮削任务失败: ') + error.message, 'error');
+                    });
+                }
+            });
         }
 
         // 批量扫描体量
@@ -2648,133 +2491,6 @@
             window.location.href = '/curator/game-list?platformId=' + platformId;
         }
         
-        // 刮削弹窗相关变量
-        let scrapeModalType = '';  // 'platform' | 'batch' | 'single'
-        let scrapePlatformId = 0;
-        let scrapeGameIds = [];
-
-        // 折叠切换
-        function toggleScrapeCollapse(bodyId, arrowId) {
-            const body = document.getElementById(bodyId);
-            const arrow = document.getElementById(arrowId);
-            if (body.style.display === 'none') {
-                body.style.display = 'block';
-                arrow.innerHTML = '&#9660;';
-            } else {
-                body.style.display = 'none';
-                arrow.innerHTML = '&#9654;';
-            }
-        }
-
-        // 全选/全不选字段
-        function setAllFields(checked) {
-            document.querySelectorAll('.scrape-field-cb').forEach(cb => { cb.checked = checked; });
-        }
-
-        // 获取勾选的字段列表
-        function getScrapeFieldsToUpdate() {
-            const checkboxes = document.querySelectorAll('.scrape-field-cb:checked');
-            return Array.from(checkboxes).map(cb => cb.value);
-        }
-
-        // scope 变化时控制折叠区域显隐
-        function onScrapeScopeChange() {
-            const gameInfoChecked = document.querySelectorAll('input[name="scrapeScope"][value="gameInfo"]')[0]?.checked;
-            const mediaChecked = document.querySelectorAll('input[name="scrapeScope"][value="media"]')[0]?.checked;
-            const fieldSection = document.getElementById('fieldSettingsSection');
-            const mediaSection = document.getElementById('mediaSettingsSection');
-            if (fieldSection) fieldSection.style.display = gameInfoChecked ? '' : 'none';
-            if (mediaSection) mediaSection.style.display = mediaChecked ? '' : 'none';
-        }
-        
-        // 切换全部媒体选择状态
-        function toggleAllMediaSelection() {
-            const checkAll = document.getElementById('scrapeAllMedia').checked;
-            const mediaCheckboxes = document.querySelectorAll('input[name="scrapeMediaType"]');
-            const mediaGrid = document.getElementById('mediaTypeGrid');
-            
-            mediaCheckboxes.forEach(cb => {
-                cb.disabled = checkAll;
-                cb.checked = checkAll;
-            });
-            
-            if (mediaGrid) {
-                mediaGrid.style.opacity = checkAll ? '0.5' : '1';
-            }
-        }
-        
-        // ==================== 刮削模板预选 ====================
-        let scrapeTemplatePresets = [];
-
-        // 加载导出模板列表（供"从模板预选"下拉使用）
-        async function loadScrapeTemplatePresets() {
-            try {
-                const response = await fetch('/api/export/rules');
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                scrapeTemplatePresets = await response.json();
-                const select = document.getElementById('scrapeTemplatePreset');
-                if (!select) return;
-                select.innerHTML = '';
-                const defaultOption = document.createElement('option');
-                defaultOption.value = '';
-                defaultOption.textContent = I18n.t('scrape_template_default_option', '选择导出模板...');
-                select.appendChild(defaultOption);
-                scrapeTemplatePresets.forEach(t => {
-                    const option = document.createElement('option');
-                    option.value = t.frontend;
-                    option.textContent = t.name || t.frontend;
-                    select.appendChild(option);
-                });
-            } catch (e) {
-                console.warn('加载导出模板列表失败:', e);
-            }
-        }
-
-        // 应用模板预选：按模板声明的媒体类型勾选对应 checkbox
-        function applyTemplatePreset() {
-            const select = document.getElementById('scrapeTemplatePreset');
-            if (!select || !select.value) {
-                alert(I18n.t('scrape_template_no_selection', '请先选择一个导出模板'));
-                return;
-            }
-            const template = scrapeTemplatePresets.find(t => t.frontend === select.value);
-            if (!template || !Array.isArray(template.mediaTypes)) return;
-
-            // 取消"刮削全部媒体"，恢复手动勾选可用
-            const scrapeAll = document.getElementById('scrapeAllMedia');
-            if (scrapeAll && scrapeAll.checked) {
-                scrapeAll.checked = false;
-                toggleAllMediaSelection();
-            }
-
-            // 清空现有勾选，再按模板勾选
-            clearMediaSelection();
-            const checkboxes = document.querySelectorAll('input[name="scrapeMediaType"]');
-            let applied = 0;
-            template.mediaTypes.forEach(mt => {
-                checkboxes.forEach(cb => {
-                    if (cb.value === mt) { cb.checked = true; applied++; }
-                });
-            });
-            const unmatched = template.mediaTypes.length - applied;
-
-            if (applied > 0) {
-                let msg = I18n.t('scrape_template_applied', '已按模板勾选 {0} 种媒体类型').replace('{0}', applied);
-                if (unmatched > 0) {
-                    msg += '\n' + I18n.t('scrape_template_unmatched', '{0} 种类型在刮削选项中不可用').replace('{0}', unmatched);
-                }
-                alert(msg);
-            } else {
-                alert(I18n.t('scrape_template_none_matched', '模板中的媒体类型与刮削选项无匹配项'));
-            }
-        }
-
-        // 清空媒体类型勾选
-        function clearMediaSelection() {
-            const checkboxes = document.querySelectorAll('input[name="scrapeMediaType"]');
-            checkboxes.forEach(cb => { cb.checked = false; });
-        }
-        
         // ========== 关联媒体缓存文件（R3：按 source 关联本地缓存） ==========
         let pmMcrScope = null;
 
@@ -2892,139 +2608,6 @@
                 getPlatforms();
             }
         }
-
-        // 打开刮削弹窗
-        function openScrapeModal(type, platformId, gameIds) {
-            scrapeModalType = type;
-            scrapePlatformId = platformId;
-            scrapeGameIds = gameIds || [];
-            
-            const title = type === 'platform' ? _pi18n('scrape_title_platform', '平台刮削') : (type === 'batch' ? _pi18n('scrape_title_batch', '批量刮削') : _pi18n('scrape_title_game', '刮削游戏'));
-            document.getElementById('scrapeModalTitle').textContent = title;
-            
-            document.getElementById('scrapeModal').style.display = 'block';
-        }
-        
-        // 关闭刮削模态框
-        function closeScrapeModal() {
-            document.getElementById('scrapeModal').style.display = 'none';
-        }
-        
-        // 开始刮削
-        async function startScraping() {
-            console.log('=== startScraping 函数被调用 ===');
-            console.log('scrapeModalType:', scrapeModalType);
-            console.log('scrapePlatformId:', scrapePlatformId);
-            console.log('scrapeGameIds:', scrapeGameIds);
-            
-            if (!scrapeModalType || scrapePlatformId === 0) {
-                alert(_pi18n('scrape_open_error', '请通过正确的方式打开刮削弹窗'));
-                return;
-            }
-            
-            const scrapeScope = Array.from(document.querySelectorAll('input[name="scrapeScope"]:checked'))
-                .map(cb => cb.value);
-            const language = document.querySelector('input[name="scrapeLanguage"]:checked')?.value || 'en';
-            const searchMode = document.querySelector('input[name="scrapeSearchMode"]:checked')?.value || 'crc';
-            const scrapeAllMedia = document.getElementById('scrapeAllMedia').checked;
-            const selectedMedia = scrapeAllMedia ? ['ALL'] : Array.from(document.querySelectorAll('input[name="scrapeMediaType"]:checked'))
-                .map(cb => cb.value);
-            const overwrite = document.getElementById('scrapeOverwrite').checked;
-            const preserveLocal = document.getElementById('scrapeProtectExisting').checked;
-            const fieldsToUpdate = getScrapeFieldsToUpdate();
-            
-            console.log('scrapeScope:', scrapeScope);
-            console.log('language:', language);
-            console.log('searchMode:', searchMode);
-            console.log('scrapeAllMedia:', scrapeAllMedia);
-            console.log('selectedMedia:', selectedMedia);
-            console.log('overwrite:', overwrite);
-            console.log('fieldsToUpdate:', fieldsToUpdate);
-            console.log('preserveLocalData:', preserveLocal);
-            
-            if (scrapeScope.length === 0) {
-                alert(_pi18n('scrape_scope_at_least_one', '请至少选择一个刮削范围'));
-                return;
-            }
-            
-            if (scrapeScope.includes('media') && !scrapeAllMedia && selectedMedia.length === 0) {
-                alert(_pi18n('scrape_media_required', '请至少选择一种媒体类型，或者勾选“刮削全部媒体”'));
-                return;
-            }
-            
-            // 构建请求（统一媒体任务接口 POST /api/media-jobs，刮削重写 P4）
-            const scrapeInfo = scrapeScope.includes('gameInfo');
-            const mediaInScope = scrapeScope.includes('media');
-            const request = {
-                source: 'ss',
-                type: scrapeModalType,
-                platformId: scrapePlatformId,
-                gameIds: scrapeGameIds,
-                mediaTypes: mediaInScope ? (scrapeAllMedia ? [] : selectedMedia) : [],
-                scrapeAllMedia: mediaInScope ? scrapeAllMedia : false,
-                overwrite: overwrite,
-                language: language,
-                preserveLocalData: preserveLocal,
-                fieldsToUpdate: fieldsToUpdate,
-                scrapeInfo: scrapeInfo
-            };
-            
-            // 立即关闭弹窗
-            closeScrapeModal();
-
-            // 批量刮削模式
-            if (window._batchScrapeIds && window._batchScrapeIds.length > 1) {
-                const ids = window._batchScrapeIds;
-                window._batchScrapeIds = null;
-                let failedCount = 0;
-                let doneCount = 0;
-                ids.forEach(pid => {
-                    const req = Object.assign({}, request, { platformId: pid });
-                    fetch('/api/media-jobs', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(req)
-                    })
-                    .then(r => r.json().then(d => ({ ok: r.ok, d: d })))
-                    .then(res => { if (!(res.ok && res.d && res.d.success)) failedCount++; })
-                    .catch(() => { failedCount++; })
-                    .finally(() => {
-                        doneCount++;
-                        if (doneCount === ids.length && failedCount > 0) {
-                            showNotification(_pi18n('batch_scrape_partial', '批量刮削部分失败：成功 ') + (ids.length - failedCount) + '/' + ids.length, failedCount === ids.length ? 'error' : 'warning');
-                        }
-                    });
-                });
-                showNotification(_pi18n('batch_scrape_started', '批量刮削已启动，共 ') + ids.length + _pi18n('batch_scrape_suffix', ' 个平台'), 'success');
-                return;
-            }
-            window._batchScrapeIds = null;
-            
-            // 异步发送请求（不等待响应）
-            fetch('/api/media-jobs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(request)
-            })
-            .then(response => response.json().then(result => ({ ok: response.ok, result: result })))
-            .then(res => {
-                const result = res.result || {};
-                if (res.ok && result.success) {
-                    let msg = _pi18n('scrape_task_created', '刮削任务已创建，正在后台运行...');
-                    if (result.jobId) msg += ' #' + result.jobId;
-                    if (result.skipped > 0) msg += ' · ' + _pi18n('md_job_skipped_dup', '跳过重复游戏') + ' ' + result.skipped;
-                    showNotification(msg, 'success');
-                } else {
-                    showNotification(_pi18n('scrape_task_failed', '创建刮削任务失败: ') + (result.message || ''), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('刮削请求失败:', error);
-                showNotification(_pi18n('scrape_task_failed', '创建刮削任务失败: ') + error.message, 'error');
-            });
-        }
-        
-
 
         // 页面加载时获取平台列表
         window.onload = function() {
@@ -4539,9 +4122,6 @@
             getPlatforms();
             initPlatformSort();
             
-            // 加载刮削模板预选列表
-            loadScrapeTemplatePresets();
-            
             // API选择事件监听（翻译功能）
             const apiSelect = document.getElementById('apiSelect');
             if (apiSelect) {
@@ -4613,6 +4193,7 @@
     </script>
 
     <div th:replace="~{fragments/layout :: common-scripts}"></div>
+    <script src="/js/scrape-modal.js"></script>
 
     <!-- 光盘编号匹配语言选择弹窗 -->
     <div id="discMatchLangModal" class="pm-modal" style="display:none;">

@@ -6,6 +6,7 @@
     <title data-i18n="edit-game-title">游戏编辑 - 平台管理系统</title>
     <link rel="stylesheet" th:href="@{/css/theme.css}">
     <link rel="stylesheet" th:href="@{/css/game-edit.css}">
+    <link rel="stylesheet" th:href="@{/css/scrape-modal.css}">
     <script src="/js/i18n.js"></script>
 </head>
 <body>
@@ -30,6 +31,7 @@
             </div>
             <div style="display:flex;gap:10px;">
                 <button class="btn btn-success" onclick="openSearchModal()" data-i18n="search-game">检索游戏</button>
+                <button class="btn" onclick="openGameScrapeModal()" data-i18n="batch_scrape">🌐 刮削</button>
             </div>
         </div>
 
@@ -189,6 +191,7 @@
         <div class="bottom-bar">
             <button class="btn btn-primary" onclick="saveGame()" data-i18n="save-changes">保存修改</button>
             <button class="btn btn-success" onclick="openSearchModal()" data-i18n="search-game">检索游戏</button>
+            <button class="btn" onclick="openGameScrapeModal()" data-i18n="batch_scrape">🌐 刮削</button>
             <button class="btn" onclick="goBack()" data-i18n="cancel">取消</button>
         </div>
     </div>
@@ -856,6 +859,25 @@
         }
     }
 
+    // ==================== 刮削（共享弹窗） ====================
+    function openGameScrapeModal() {
+        const gameId = document.getElementById('gameId').value || currentGameId;
+        const platformId = document.getElementById('platformIdInput').value;
+        if (!gameId) {
+            showNotification(I18n.t('missing_game_id', '缺少游戏ID参数'), 'error');
+            return;
+        }
+        if (!platformId) {
+            showNotification(I18n.t('confirm_platform_id', '请先确认平台ID'), 'error');
+            return;
+        }
+        ScrapeModal.open({
+            title: I18n.t('scrape_title_game', '刮削游戏'),
+            baseRequest: { type: 'single', platformId: parseInt(platformId), gameIds: [parseInt(gameId)] },
+            notify: showNotification
+        });
+    }
+
     function triggerMediaDownload(game) {
         const localGameId = document.getElementById('gameId').value;
         const platformId = document.getElementById('platformIdInput').value;
@@ -880,6 +902,7 @@
                 gameIds: [parseInt(localGameId)],
                 mediaTypes: [],
                 scrapeAllMedia: true,
+                options: { mediaTypes: [], scrapeAllMedia: true },
                 scrapeInfo: false,
                 overwrite: false
             })
@@ -920,5 +943,6 @@
     </script>
 
     <div th:replace="~{fragments/layout :: common-scripts}"></div>
+    <script src="/js/scrape-modal.js"></script>
 </body>
 </html>

@@ -792,3 +792,216 @@
 .toast.error {
     background: linear-gradient(45deg, var(--accent-danger), rgba(239, 68, 68, 0.85));
 }
+
+/* ========== Per-Account Quota Cards ========== */
+.md-quota-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+}
+
+.md-qcard {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-left: 3px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    transition: border-color var(--transition), box-shadow var(--transition);
+    font-family: var(--font-sans);
+}
+
+.md-qcard.state-in_use {
+    border-left-color: var(--accent-primary);
+    box-shadow: 0 0 12px var(--accent-primary-glow);
+}
+
+.md-qcard.state-idle {
+    border-left-color: var(--accent-success);
+}
+
+.md-qcard.state-disabled {
+    border-left-color: var(--text-tertiary);
+    opacity: 0.72;
+}
+
+.md-qcard-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-2);
+}
+
+.md-qcard-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.md-qcard-source {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 6px;
+    letter-spacing: 0.3px;
+    background: var(--accent-info-subtle);
+    color: var(--accent-info);
+    text-transform: uppercase;
+}
+
+.md-qcard-source.src-ss {
+    background: var(--accent-primary-subtle);
+    color: var(--accent-primary-hover);
+}
+
+.md-qcard-source.src-tgdb,
+.md-job-source.src-tgdb {
+    background: var(--accent-warning-subtle);
+    color: var(--accent-warning);
+}
+
+.md-qcard-badge.is-default {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: var(--accent-success-subtle);
+    color: var(--accent-success);
+}
+
+.md-qcard-state {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.md-qcard-state.state-in_use {
+    background: var(--accent-primary-subtle);
+    color: var(--accent-primary-hover);
+}
+
+.md-qcard-state.state-idle {
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+}
+
+.md-qcard-state.state-disabled {
+    background: var(--accent-danger-subtle);
+    color: var(--accent-danger);
+}
+
+.md-qcard-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.md-qcard-nodata {
+    font-size: 12px;
+    color: var(--text-tertiary);
+}
+
+.md-qcard-main {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.md-qcard-main-label {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.md-qcard-main-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.md-qcard-main-extra {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.md-qcard-track-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.md-qcard-track {
+    flex: 1;
+    height: 6px;
+    background: var(--bg-base);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.md-qcard-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.4s ease, background 0.3s ease;
+}
+
+.md-qcard-fill.is-success { background: var(--accent-success); }
+.md-qcard-fill.is-warning { background: var(--accent-warning); }
+.md-qcard-fill.is-danger { background: var(--accent-danger); }
+
+.md-qcard-pct {
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 36px;
+    text-align: right;
+}
+
+.md-qcard-pct.is-success { color: var(--accent-success); }
+.md-qcard-pct.is-warning { color: var(--accent-warning); }
+.md-qcard-pct.is-danger { color: var(--accent-danger); }
+
+.md-qcard-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    font-size: 11px;
+    color: var(--text-tertiary);
+}
+
+.md-qcard-meta b {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.md-qcard-warn {
+    font-size: 11px;
+    color: var(--accent-warning);
+    background: var(--accent-warning-subtle);
+    border-radius: var(--radius-sm);
+    padding: var(--space-1) var(--space-2);
+}
+
+/* ========== Job Account Badge ========== */
+.md-job-account {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-default);
+    font-family: var(--font-sans);
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

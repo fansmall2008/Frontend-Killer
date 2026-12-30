@@ -456,6 +456,8 @@ public class GameListController {
                         "success", false, "message", "游戏不存在: " + id));
             }
             game.setMatched(true);
+            game.setMatchSuspect(false);
+            game.setMatchMethod("manual");
             gameService.updateGame(game);
             return ResponseEntity.ok(java.util.Map.of("success", true, "message", "匹配已确认"));
         } catch (Exception e) {
@@ -477,6 +479,7 @@ public class GameListController {
                         "success", false, "message", "游戏不存在: " + id));
             }
             game.setMatched(false);
+            game.setMatchSuspect(false);
             game.setScraped(false);
             game.setSsGameId(null);
             gameService.updateGame(game);

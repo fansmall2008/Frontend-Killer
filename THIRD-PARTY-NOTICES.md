@@ -4,7 +4,7 @@
 
 ## 中文
 
-本软件 **Frontend Killer** 自身代码以 MIT 许可证发布。本软件内置的 [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) 运行时为第三方开源组件（GNU GPL v3），以官方发行版原样聚合分发；此外在可选功能中以独立进程调用 `chdman`、`ffmpeg`。EmulatorJS 的核心（Core）、BIOS 与 ROM 文件不随本软件分发。
+本软件 **Frontend Killer** 自身代码以 MIT 许可证发布。本软件内置的 [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) 运行时为第三方开源组件（GNU GPL v3），以官方发行版原样聚合分发；此外在可选功能中以独立进程调用 `chdman`、`ffmpeg`。EmulatorJS 的核心（Core）、BIOS 与 ROM 文件不随本软件分发。此外，刮削功能可通过 [ScreenScraper](https://www.screenscraper.fr) 官方 WebAPI 获取游戏信息与媒体，数据以 CC BY-NC-SA 4.0 许可提供，版权归 ScreenScraper 及其贡献者。
 
 ### chdman（MAME tools）
 
@@ -75,11 +75,43 @@ MAME 是 Gregory Ember 的注册商标。使用该名称、标识或文字商标
 - 随运行时保留在内置目录：`src/main/resources/static/emulatorjs/LICENSE`（GNU GPL v3 全文）
 - 正本：https://www.gnu.org/licenses/gpl-3.0.txt
 
+### ScreenScraper（可选刮削数据源）
+
+游戏信息与媒体的刮削功能通过 [ScreenScraper](https://www.screenscraper.fr) 官方 WebAPI 获取元数据（本软件不内置其数据）：
+
+| 项目 | 内容 |
+|---|---|
+| 数据来源 | ScreenScraper 社区贡献的游戏信息与媒体（通过官方 WebAPI 按需获取） |
+| 数据许可 | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International（CC BY-NC-SA 4.0） |
+| 使用方式 | 仅在用户主动发起刮削或手动刷新时调用官方 WebAPI；遵守官方接口条件，仅集成于免费分发的非商业用途 |
+| 本地缓存 | `game_manifest` / `ss_rom_index` 仅缓存本机已通过官方接口获取的结果，供本机个人非商业使用；不随软件分发，不提供公开导出、导入或共享 |
+| 与本软件的关系 | 本软件与 ScreenScraper 无隶属关系，也未获得其背书 |
+
+**相关链接**
+
+- ScreenScraper 官网：https://www.screenscraper.fr
+- CC BY-NC-SA 4.0 许可全文：https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+### TheGamesDB（可选刮削数据源，2.1）
+
+自 2.1 起，刮削功能还可在用户自行配置 API Key 后通过 [TheGamesDB](https://thegamesdb.net) 官方 API 按需获取游戏信息与图片（本软件不内置其数据）：
+
+| 项目 | 内容 |
+|---|---|
+| 数据来源 | TheGamesDB 社区提供的游戏信息与图片（通过用户自备 API Key 调用官方 API 按需获取） |
+| 使用方式 | 仅在用户主动发起刮削时调用官方 API，遵守 TheGamesDB API 条款与配额；仅限个人非商业使用 |
+| 本地缓存 | 仅缓存本机通过官方 API 获取的结果，供本机个人使用；不随软件分发 |
+| 与本软件的关系 | 本软件与 TheGamesDB 无隶属关系，也未获得其背书 |
+
+**相关链接**
+
+- TheGamesDB 官网：https://thegamesdb.net
+
 ---
 
 ## English
 
-The **Frontend Killer** codebase itself is released under the MIT License. The bundled [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) runtime is a third-party open-source component (GNU GPL v3) redistributed unmodified from its official release as mere aggregation; optional features also invoke `chdman` and `ffmpeg` as separate processes. EmulatorJS cores, BIOS and ROM files are not distributed with this software.
+The **Frontend Killer** codebase itself is released under the MIT License. The bundled [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) runtime is a third-party open-source component (GNU GPL v3) redistributed unmodified from its official release as mere aggregation; optional features also invoke `chdman` and `ffmpeg` as separate processes. EmulatorJS cores, BIOS and ROM files are not distributed with this software. In addition, the scraping feature can retrieve game information and media through the official [ScreenScraper](https://www.screenscraper.fr) WebAPI; such data is provided under CC BY-NC-SA 4.0, copyrighted by ScreenScraper and its contributors.
 
 ### chdman (MAME tools)
 
@@ -150,11 +182,43 @@ The in-browser play feature of Game Mode uses the [EmulatorJS](https://github.co
 - Retained with the runtime at `src/main/resources/static/emulatorjs/LICENSE` (full GNU GPL v3 text)
 - Canonical text: https://www.gnu.org/licenses/gpl-3.0.txt
 
+### ScreenScraper (optional scraping data source)
+
+The scraping feature retrieves game information and media metadata through the official [ScreenScraper](https://www.screenscraper.fr) WebAPI (this software does not bundle its data):
+
+| Item | Detail |
+|---|---|
+| Data source | Game information and media contributed by the ScreenScraper community (fetched on demand via the official WebAPI) |
+| Data license | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) |
+| Usage | The official WebAPI is called only when the user initiates scraping or a manual refresh; API terms are respected, and integration is limited to free, non-commercial distribution |
+| Local cache | `game_manifest` / `ss_rom_index` only cache results already obtained via the official API on this machine for personal, non-commercial use; they are not distributed with the software and no public export, import or sharing is provided |
+| Relationship | This software is not affiliated with, or endorsed by, ScreenScraper |
+
+**Links**
+
+- ScreenScraper website: https://www.screenscraper.fr
+- CC BY-NC-SA 4.0 license text: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+### TheGamesDB (optional scraping data source, 2.1)
+
+Since 2.1 the scraping feature can also retrieve game information and artwork on demand from the official [TheGamesDB](https://thegamesdb.net) API when the user supplies their own API key (this software does not bundle its data):
+
+| Item | Detail |
+|---|---|
+| Data source | Game information and artwork provided by the TheGamesDB community (fetched on demand via the official API with the user's own API key) |
+| Usage | The official API is called only when the user initiates scraping; TheGamesDB API terms and quotas are respected; personal, non-commercial use only |
+| Local cache | Only results obtained via the official API on this machine are cached for local personal use; not distributed with the software |
+| Relationship | This software is not affiliated with, or endorsed by, TheGamesDB |
+
+**Links**
+
+- TheGamesDB website: https://thegamesdb.net
+
 ---
 
 ## 日本語
 
-本ソフト **Frontend Killer** の自前コードは MIT ライセンスで公開されています。同梱の [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) ランタイムはサードパーティのオープンソースコンポーネント（GNU GPL v3）であり、公式リリースを改変せず単なる集約として同梱しています。また、任意機能では `chdman` と `ffmpeg` を別プロセスとして呼び出します。EmulatorJS のコア（Core）、BIOS、ROM ファイルは本ソフトに含まれません。
+本ソフト **Frontend Killer** の自前コードは MIT ライセンスで公開されています。同梱の [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) ランタイムはサードパーティのオープンソースコンポーネント（GNU GPL v3）であり、公式リリースを改変せず単なる集約として同梱しています。また、任意機能では `chdman` と `ffmpeg` を別プロセスとして呼び出します。EmulatorJS のコア（Core）、BIOS、ROM ファイルは本ソフトに含まれません。また、スクレイピング機能は [ScreenScraper](https://www.screenscraper.fr) 公式 WebAPI を通じてゲーム情報とメディアを取得でき、そのデータは CC BY-NC-SA 4.0 の下で提供され、著作権は ScreenScraper とその貢献者に帰属します。
 
 ### chdman（MAME tools）
 
@@ -224,6 +288,38 @@ MAME は Gregory Ember の登録商標です。「MAME」の名称、ロゴ、�
 
 - ランタイムとともに同梱：`src/main/resources/static/emulatorjs/LICENSE`（GNU GPL v3 全文）
 - 正規テキスト：https://www.gnu.org/licenses/gpl-3.0.txt
+
+### ScreenScraper（オプションのスクレイピングデータソース）
+
+スクレイピング機能は、[ScreenScraper](https://www.screenscraper.fr) 公式 WebAPI を通じてゲーム情報とメディアのメタデータを取得します（本ソフトはそのデータを同梱しません）：
+
+| 項目 | 内容 |
+|---|---|
+| データソース | ScreenScraper コミュニティが提供するゲーム情報とメディア（公式 WebAPI から必要時に取得） |
+| データライセンス | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International（CC BY-NC-SA 4.0） |
+| 利用方法 | ユーザーがスクレイピングまたは手動更新を実行した場合のみ公式 WebAPI を呼び出します。公式 API の条件を遵守し、無料で配布される非商業用途に限定して統合します |
+| ローカルキャッシュ | `game_manifest` / `ss_rom_index` は本機で公式 API から取得済みの結果のみをキャッシュし、本機の個人的・非商業利用に供します。ソフトとは同梱されず、公開のエクスポート・インポート・共有も提供しません |
+| 本ソフトとの関係 | 本ソフトは ScreenScraper と提携しておらず、承認も受けていません |
+
+**関連リンク**
+
+- ScreenScraper 公式サイト：https://www.screenscraper.fr
+- CC BY-NC-SA 4.0 ライセンス全文：https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+### TheGamesDB（オプションのスクレイピングデータソース、2.1）
+
+2.1 以降、スクレイピング機能はユーザーが自身の API キーを設定した場合に限り、[TheGamesDB](https://thegamesdb.net) 公式 API からゲーム情報と画像を必要時に取得できます（本ソフトはそのデータを同梱しません）：
+
+| 項目 | 内容 |
+|---|---|
+| データソース | TheGamesDB コミュニティが提供するゲーム情報と画像（ユーザー自身の API キーで公式 API から必要時に取得） |
+| 利用方法 | ユーザーがスクレイピングを開始した場合のみ公式 API を呼び出します。TheGamesDB API の規約とクォータを遵守し、個人的・非商業用途に限定します |
+| ローカルキャッシュ | 本機で公式 API から取得済みの結果のみをキャッシュし、本機の個人的利用に供します。ソフトとは同梱されません |
+| 本ソフトとの関係 | 本ソフトは TheGamesDB と提携しておらず、承認も受けていません |
+
+**関連リンク**
+
+- TheGamesDB 公式サイト：https://thegamesdb.net
 
 ---
 

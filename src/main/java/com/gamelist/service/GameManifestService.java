@@ -6,6 +6,11 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,9 +60,18 @@ public class GameManifestService {
     @Autowired
     private ScraperSettingsService scraperSettingsService;
 
+    @Autowired
+    private SsRomIndexService ssRomIndexService;
+
     private final OkHttpClient httpClient;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** 同 ssGameId 并发首拉的 in-flight 槽位（key=ssGameId） */
+    private final ConcurrentHashMap<Long, CompletableFuture<JsonNode>> inFlight = new ConcurrentHashMap<>();
+
+    /** 并发等待 leader 拉取结果的最长秒数（> 取线程 60s + 单次 HTTP 超时） */
+    private static final long IN_FLIGHT_WAIT_SECONDS = 120L;
 
     public GameManifestService(@Qualifier("sharedOkHttpClient") OkHttpClient httpClient) {
         this.httpClient = httpClient;
@@ -108,23 +122,107 @@ public class GameManifestService {
      * @return jeu 节点；未命中且不可/拉取失败时返回 null
      */
     public JsonNode getOrFetchGame(Long ssGameId, Integer systemId, boolean allowFetch) {
+        try {
+            return getOrFetchGame(ssGameId, systemId, allowFetch, null, null);
+        } catch (ScreenScraperApiException e) {
+            logger.error("manifest 拉取遇到 API 状态码: {} - {}", e.getStatusCode(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 取 manifest（cache-first），可显式指定 SS 账号凭证；miss 时经线程管理器现拉并落缓存。
+     * 同 ssGameId 并发首拉会合并为一次请求（in-flight 去重）；
+     * API 状态码错误按 {@link ScreenScraperApiException} 抛出，供上层映射限流/未找到语义。
+     */
+    public JsonNode getOrFetchGame(Long ssGameId, Integer systemId, boolean allowFetch,
+                                   String username, String password) throws ScreenScraperApiException {
         JsonNode cached = getCachedGame(ssGameId);
         if (cached != null) {
             return cached;
         }
-        if (!allowFetch) {
+        if (!allowFetch || ssGameId == null) {
             return null;
         }
-        return fetchAndCache(ssGameId, systemId);
+        return fetchAndCache(ssGameId, systemId, username, password);
     }
 
     /**
      * 经线程管理器出网拉取完整 jeuInfos，成功则缓存并返回 jeu 节点；失败/拿不到线程返回 null。
      */
     public JsonNode fetchAndCache(Long ssGameId, Integer systemId) {
+        try {
+            return fetchAndCache(ssGameId, systemId, null, null);
+        } catch (ScreenScraperApiException e) {
+            logger.error("manifest 拉取遇到 API 状态码: {} - {}", e.getStatusCode(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 带 in-flight 合并的拉取实现：同 ssGameId 并发调用只发起一次请求，其余调用等待并复用结果；
+     * leader 的异常也会传递给等待方。
+     */
+    private JsonNode fetchAndCache(Long ssGameId, Integer systemId, String username, String password)
+            throws ScreenScraperApiException {
+        return fetchAndCache(ssGameId, systemId, username, password, false);
+    }
+
+    /**
+     * 带 force 的拉取实现：force=true 时跳过缓存直接出网拉新，拉取成功才覆盖旧缓存（失败保留旧缓存）。
+     */
+    private JsonNode fetchAndCache(Long ssGameId, Integer systemId, String username, String password, boolean force)
+            throws ScreenScraperApiException {
         if (ssGameId == null) {
             return null;
         }
+        CompletableFuture<JsonNode> mine = new CompletableFuture<>();
+        CompletableFuture<JsonNode> existing = inFlight.putIfAbsent(ssGameId, mine);
+        if (existing != null) {
+            try {
+                return existing.get(IN_FLIGHT_WAIT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof ScreenScraperApiException sae) {
+                    throw sae;
+                }
+                if (cause instanceof RuntimeException re) {
+                    throw re;
+                }
+                logger.warn("manifest 并发拉取失败: ssGameId={}, err={}", ssGameId,
+                        cause != null ? cause.getMessage() : e.getMessage());
+                return null;
+            } catch (TimeoutException e) {
+                logger.warn("manifest 并发等待超时（按未命中处理）: ssGameId={}", ssGameId);
+                return null;
+            }
+        }
+        try {
+            // 成为 leader 后再查一次缓存：上一个 leader 可能刚好写完并退出（强制刷新跳过）
+            if (!force) {
+                JsonNode cached = getCachedGame(ssGameId);
+                if (cached != null) {
+                    mine.complete(cached);
+                    return cached;
+                }
+            }
+            JsonNode result = doFetchAndCache(ssGameId, systemId, username, password, force);
+            mine.complete(result);
+            return result;
+        } catch (Throwable t) {
+            mine.completeExceptionally(t);
+            throw t;
+        } finally {
+            inFlight.remove(ssGameId, mine);
+        }
+    }
+
+    /** 实际出网拉取并落缓存（调用方已持有 in-flight 槽位；force=true 时覆盖旧缓存） */
+    private JsonNode doFetchAndCache(Long ssGameId, Integer systemId, String username, String password, boolean force)
+            throws ScreenScraperApiException {
         boolean acquired = false;
         try {
             acquired = threadResourceManager.acquireForGameInfo(60000);
@@ -133,7 +231,7 @@ public class GameManifestService {
                 return null;
             }
 
-            String url = buildJeuInfosUrl(ssGameId, systemId);
+            String url = buildJeuInfosUrl(ssGameId, systemId, username, password);
             String response = executeRequest(url);
             if (response == null || response.isEmpty()) {
                 logger.warn("manifest 拉取返回空响应: ssGameId={}", ssGameId);
@@ -157,20 +255,15 @@ public class GameManifestService {
             }
             JsonNode jeu = responseNode.get("jeu");
 
-            // 缓存完整 jeu 节点
-            try {
-                GameManifest row = new GameManifest();
-                row.setSsGameId(ssGameId);
-                row.setManifest(objectMapper.writeValueAsString(jeu));
-                row.setFetchedAt(new Timestamp(System.currentTimeMillis()));
-                gameManifestMapper.upsert(row);
-            } catch (Exception e) {
-                logger.error("manifest 落库失败: ssGameId={}, err={}", ssGameId, e.getMessage());
+            // 缓存完整 jeu 节点（普通路径：已有合法缓存不覆盖；强制刷新：覆盖旧缓存并重建索引）
+            if (force) {
+                storeManifestOverwrite(ssGameId, jeu);
+            } else {
+                storeManifest(ssGameId, jeu);
             }
             return jeu;
         } catch (ScreenScraperApiException e) {
-            logger.error("manifest 拉取遇到 API 状态码: {} - {}", e.getStatusCode(), e.getMessage());
-            return null;
+            throw e;
         } catch (Exception e) {
             logger.error("manifest 拉取失败: ssGameId={}, err={}", ssGameId, e.getMessage());
             return null;
@@ -185,10 +278,40 @@ public class GameManifestService {
 
     /**
      * 直接把已成功抓到的完整 jeu 节点写入缓存（刮削成功时手里已有 jeu，零额外请求）。
+     * 已有合法缓存时跳过覆盖（缓存永久有效，TTL 策略后续另议），直接视为成功。
      *
-     * @return true=已成功落库；false=参数无效或写入失败（调用方据此决定 cached 标记）
+     * @return true=已缓存（新写入成功或已有合法缓存）；false=参数无效或写入失败（调用方据此决定 cached 标记）
      */
     public boolean storeManifest(Long ssGameId, JsonNode jeu) {
+        if (ssGameId == null || jeu == null || jeu.isNull()) {
+            return false;
+        }
+        try {
+            JsonNode existing = getCachedGame(ssGameId);
+            if (existing != null) {
+                // 已有合法缓存：顺手确保本地 ROM 索引存在（索引缺失时零请求补建）
+                ssRomIndexService.ensureIndexed(ssGameId, existing, null);
+                return true;
+            }
+            GameManifest row = new GameManifest();
+            row.setSsGameId(ssGameId);
+            row.setManifest(objectMapper.writeValueAsString(jeu));
+            row.setFetchedAt(new Timestamp(System.currentTimeMillis()));
+            gameManifestMapper.upsert(row);
+            // 新写入缓存：同步展开本地 ROM 索引（失败只告警，不影响缓存结果）
+            ssRomIndexService.ensureIndexed(ssGameId, jeu, null);
+            return true;
+        } catch (Exception e) {
+            logger.error("manifest 落库失败: ssGameId={}, err={}", ssGameId, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 强制覆盖写入 manifest 缓存（仅用于手动刷新：B4 用户主动刷新所选候选的缓存）。
+     * 先拉新数据成功才调用本方法，失败时旧缓存保持不变；同步重建该 SS 游戏的本地 ROM 索引。
+     */
+    public boolean storeManifestOverwrite(Long ssGameId, JsonNode jeu) {
         if (ssGameId == null || jeu == null || jeu.isNull()) {
             return false;
         }
@@ -198,10 +321,34 @@ public class GameManifestService {
             row.setManifest(objectMapper.writeValueAsString(jeu));
             row.setFetchedAt(new Timestamp(System.currentTimeMillis()));
             gameManifestMapper.upsert(row);
+            try {
+                ssRomIndexService.indexManifest(ssGameId, jeu, null);
+            } catch (Exception e) {
+                logger.warn("强制刷新后重建本地 ROM 索引失败(忽略): ssGameId={}, err={}", ssGameId, e.getMessage());
+            }
             return true;
         } catch (Exception e) {
-            logger.error("manifest 落库失败: ssGameId={}, err={}", ssGameId, e.getMessage());
+            logger.error("manifest 覆盖写入失败: ssGameId={}, err={}", ssGameId, e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * 手动刷新指定 SS 游戏的 manifest（B4）：跳过缓存出网拉新，成功才覆盖旧缓存。
+     * API 状态码错误按 {@link ScreenScraperApiException} 抛出；拉取失败返回 null 且旧缓存保留。
+     */
+    public JsonNode refreshManifest(Long ssGameId, Integer systemId, String username, String password)
+            throws ScreenScraperApiException {
+        return fetchAndCache(ssGameId, systemId, username, password, true);
+    }
+
+    /** 当前 game_manifest 缓存行数（启动回填判断用） */
+    public int countManifests() {
+        try {
+            return gameManifestMapper.countAll();
+        } catch (Exception e) {
+            logger.debug("统计 game_manifest 失败（按 0 处理）: {}", e.getMessage());
+            return 0;
         }
     }
 
@@ -294,7 +441,7 @@ public class GameManifestService {
 
     // ==================== 内部工具 ====================
 
-    private String buildJeuInfosUrl(Long ssGameId, Integer systemId) {
+    private String buildJeuInfosUrl(Long ssGameId, Integer systemId, String username, String password) {
         okhttp3.HttpUrl.Builder urlBuilder = okhttp3.HttpUrl
                 .parse(scraperConfig.getBaseUrl() + "/api2/jeuInfos.php").newBuilder();
         urlBuilder.addQueryParameter("devid", scraperConfig.getDevPseudo());
@@ -305,14 +452,17 @@ public class GameManifestService {
         if (systemId != null && systemId > 0) {
             urlBuilder.addQueryParameter("systemeid", systemId.toString());
         }
-        Map<String, String> settings = scraperSettingsService.getSettings();
-        if (settings.containsKey("username") && settings.containsKey("password")) {
-            String u = settings.get("username");
-            String p = settings.get("password");
-            if (u != null && !u.isEmpty() && p != null && !p.isEmpty()) {
-                urlBuilder.addQueryParameter("ssid", u);
-                urlBuilder.addQueryParameter("sspassword", p);
-            }
+        // 优先使用调用方传入的 SS 账号凭证（多账号隔离），缺省回退旧刮削设置
+        String u = username;
+        String p = password;
+        if (u == null || u.isEmpty() || p == null || p.isEmpty()) {
+            Map<String, String> settings = scraperSettingsService.getSettings();
+            u = settings.get("username");
+            p = settings.get("password");
+        }
+        if (u != null && !u.isEmpty() && p != null && !p.isEmpty()) {
+            urlBuilder.addQueryParameter("ssid", u);
+            urlBuilder.addQueryParameter("sspassword", p);
         }
         return urlBuilder.build().toString();
     }

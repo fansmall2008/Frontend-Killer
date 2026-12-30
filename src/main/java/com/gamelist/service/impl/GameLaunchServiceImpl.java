@@ -4,7 +4,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -35,6 +34,7 @@ import com.gamelist.model.WebPlayerSystemSettings;
 import com.gamelist.service.BiosService;
 import com.gamelist.service.GameLaunchException;
 import com.gamelist.service.GameLaunchService;
+import com.gamelist.service.LaunchVersionService;
 import com.gamelist.service.WebPlayerCatalogService;
 import com.gamelist.service.WebPlayerCoreService;
 
@@ -74,13 +74,21 @@ public class GameLaunchServiceImpl implements GameLaunchService {
     @Autowired
     private BiosService biosService;
 
+    @Autowired
+    private LaunchVersionService launchVersionService;
+
     @Override
     public Map<String, Object> buildLaunch(Long gameId) {
-        return buildLaunch(gameId, false);
+        return buildLaunch(gameId, false, null);
     }
 
     @Override
     public Map<String, Object> buildLaunch(Long gameId, boolean force) {
+        return buildLaunch(gameId, force, null);
+    }
+
+    @Override
+    public Map<String, Object> buildLaunch(Long gameId, boolean force, String format) {
         if (gameId == null) {
             throw new GameLaunchException("GAME_NOT_FOUND", 404, "游戏不存在");
         }
@@ -118,16 +126,27 @@ public class GameLaunchServiceImpl implements GameLaunchService {
             throw new GameLaunchException("CORE_MISSING", 400,
                     "运行核心 " + core + " 尚未安装，请先在系统设置、平台设置或游戏设置中导入核心文件（data/webplayer/cores）");
         }
-        Path romFile = resolveSourcePath(game, platform);
-        if (romFile == null || !Files.isRegularFile(romFile)) {
-            throw new GameLaunchException("GAME_FILE_MISSING", 404,
-                    "ROM 文件不存在: " + (game.getPath() != null ? game.getPath() : game.getName()));
+        LaunchVersionService.ResolvedVersion version;
+        try {
+            version = launchVersionService.resolve(game, platform, format);
+        } catch (GameLaunchException e) {
+            if ("VERSION_NOT_FOUND".equals(e.getCode()) || "VERSION_UNAVAILABLE".equals(e.getCode())) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                if (e.getDetails() != null) {
+                    details.putAll(e.getDetails());
+                }
+                details.put("versionFormat", launchVersionService.normalizeFormat(format));
+                details.put("versions", launchVersionService.listVersions(game, platform));
+                throw new GameLaunchException(e.getCode(), e.getHttpStatus(), e.getMessage(), details);
+            }
+            throw e;
         }
-        String fileName = romFile.getFileName().toString();
+        Path romFile = version.getPath();
+        String fileName = version.getFileName();
         long romSize;
         long romLastModified;
         try {
-            romSize = Files.size(romFile);
+            romSize = version.getSize();
             romLastModified = Files.getLastModifiedTime(romFile).toMillis();
         } catch (Exception e) {
             romSize = -1L;
@@ -276,6 +295,10 @@ public class GameLaunchServiceImpl implements GameLaunchService {
                 ? game.getTranslatedName() : game.getName();
         String romUrl = "/api/gamemode/rom/" + game.getId() + "/"
                 + UriUtils.encodePathSegment(fileName, StandardCharsets.UTF_8);
+        if (!version.isDefault()) {
+            romUrl = romUrl + "?format=" + UriUtils.encodeQueryParam(version.getFormat(), StandardCharsets.UTF_8);
+        }
+        List<Map<String, Object>> versions = launchVersionService.listVersions(game, platform);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -299,11 +322,19 @@ public class GameLaunchServiceImpl implements GameLaunchService {
         result.put("biosUrl", biosUrl);
         result.put("options", options);
         result.put("warnings", warnings);
+        result.put("versionFormat", version.getFormat());
+        result.put("versionLabel", version.getLabel());
+        result.put("versions", versions);
         return result;
     }
 
     @Override
     public RomFile resolveRom(Long gameId) {
+        return resolveRom(gameId, null);
+    }
+
+    @Override
+    public RomFile resolveRom(Long gameId, String format) {
         if (gameId == null) {
             throw new GameLaunchException("GAME_NOT_FOUND", 404, "游戏不存在");
         }
@@ -312,49 +343,18 @@ public class GameLaunchServiceImpl implements GameLaunchService {
             throw new GameLaunchException("GAME_NOT_FOUND", 404, "游戏不存在: " + gameId);
         }
         Platform platform = resolvePlatform(game);
-        Path romFile = resolveSourcePath(game, platform);
-        if (romFile == null || !Files.isRegularFile(romFile)) {
-            throw new GameLaunchException("GAME_FILE_MISSING", 404,
-                    "ROM 文件不存在: " + (game.getPath() != null ? game.getPath() : game.getName()));
-        }
-        try {
-            long size = Files.size(romFile);
-            return new RomFile(romFile, romFile.getFileName().toString(), size);
-        } catch (Exception e) {
-            throw new GameLaunchException("GAME_FILE_MISSING", 404, "读取 ROM 文件失败: " + e.getMessage());
-        }
+        LaunchVersionService.ResolvedVersion version = launchVersionService.resolve(game, platform, format);
+        return new RomFile(version.getPath(), version.getFileName(), version.getSize());
     }
 
     // ==================== 内部辅助 ====================
 
+    /** 与 ExportOrchestrator.resolveSourcePath 相同口径：优先 absolutePath，否则 folderPath + path */
     private Platform resolvePlatform(Game game) {
         if (game.getPlatformId() == null) {
             return null;
         }
         return platformMapper.selectPlatformById(game.getPlatformId());
-    }
-
-    /** 与 ExportOrchestrator.resolveSourcePath 相同口径：优先 absolutePath，否则 folderPath + path */
-    private Path resolveSourcePath(Game game, Platform platform) {
-        if (game == null) {
-            return null;
-        }
-        String absolutePath = game.getAbsolutePath();
-        if (absolutePath != null && !absolutePath.isBlank()) {
-            return Paths.get(absolutePath.trim()).normalize();
-        }
-        String gamePath = game.getPath();
-        if (gamePath == null || gamePath.isBlank()) {
-            return null;
-        }
-        String platformPath = game.getPlatformPath();
-        if (platformPath == null || platformPath.isBlank()) {
-            platformPath = platform != null ? platform.getFolderPath() : null;
-        }
-        if (platformPath == null || platformPath.isBlank()) {
-            return null;
-        }
-        return Paths.get(platformPath.trim()).resolve(gamePath.trim()).normalize();
     }
 
     /** genesis_plus_gx 以卡带方式加载 ROM 的 Sega 机种（CD 镜像经 cdd_load 加载，不受 MAXROMSIZE 限制） */

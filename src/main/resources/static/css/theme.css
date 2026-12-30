@@ -1316,6 +1316,106 @@ body::after {
     padding: var(--space-4);
 }
 
+/* Directory picker modal */
+body.dir-picker-open {
+    overflow: hidden;
+}
+
+.dir-picker-modal {
+    max-width: 640px;
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.dir-picker-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dir-picker-pathbar {
+    display: flex;
+    gap: 8px;
+}
+
+.dir-picker-input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-family: var(--font-sans);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.dir-picker-input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 3px var(--accent-primary-subtle);
+}
+
+.dir-picker-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dir-picker-message {
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.dir-picker-error {
+    background: var(--accent-danger-subtle);
+    border: 1px solid var(--accent-danger);
+    color: var(--accent-danger);
+}
+
+.dir-picker-notice {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+
+.dir-picker-list {
+    flex: 1 1 auto;
+    min-height: 180px;
+    max-height: 45vh;
+    overflow-y: auto;
+    background: var(--bg-elevated);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-default);
+}
+
+.dir-picker-root-hint {
+    font-size: 12px;
+    color: var(--text-tertiary);
+    padding: 2px 4px 8px;
+}
+
+.dir-picker-item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dir-picker-toolbar .btn:disabled,
+.dir-picker-pathbar .btn:disabled,
+.dir-picker-modal .modal-footer .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 /* Template description */
 .template-desc {
     margin-top: var(--space-2);

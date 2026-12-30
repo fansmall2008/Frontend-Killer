@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.MediaSourceAccountMapper">
+
+    <resultMap id="MediaSourceAccountMap" type="com.gamelist.model.MediaSourceAccount">
+        <id     column="id"          property="id"/>
+        <result column="source"      property="source"/>
+        <result column="label"       property="label"/>
+        <result column="credentials" property="credentials"/>
+        <result column="enabled"     property="enabled"/>
+        <result column="is_default"  property="isDefault"/>
+        <result column="concurrency" property="concurrency"/>
+        <result column="sort_order"  property="sortOrder"/>
+        <result column="created_at"  property="createdAt"/>
+        <result column="updated_at"  property="updatedAt"/>
+    </resultMap>
+
+    <sql id="allColumns">
+        id, source, label, credentials, enabled, is_default, concurrency, sort_order, created_at, updated_at
+    </sql>
+
+    <insert id="insertAccount" parameterType="com.gamelist.model.MediaSourceAccount"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO media_source_account (source, label, credentials, enabled, is_default, concurrency, sort_order)
+        VALUES (#{source}, #{label}, #{credentials}, #{enabled}, #{isDefault}, #{concurrency}, COALESCE(#{sortOrder}, 0))
+    </insert>
+
+    <update id="updateAccount" parameterType="com.gamelist.model.MediaSourceAccount">
+        UPDATE media_source_account
+        SET label = #{label},
+            credentials = #{credentials},
+            enabled = #{enabled},
+            is_default = #{isDefault},
+            concurrency = #{concurrency},
+            sort_order = COALESCE(#{sortOrder}, sort_order),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateDefaultFlag">
+        UPDATE media_source_account
+        SET is_default = #{isDefault}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateEnabledFlag">
+        UPDATE media_source_account
+        SET enabled = #{enabled}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="clearDefaultsBySource">
+        UPDATE media_source_account
+        SET is_default = FALSE, updated_at = CURRENT_TIMESTAMP
+        WHERE source = #{source} AND is_default = TRUE
+    </update>
+
+    <update id="clearOtherDefaults">
+        UPDATE media_source_account
+        SET is_default = FALSE, updated_at = CURRENT_TIMESTAMP
+        WHERE source = #{source} AND is_default = TRUE AND id &lt;&gt; #{excludeId}
+    </update>
+
+    <delete id="deleteAccount">
+        DELETE FROM media_source_account WHERE id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="MediaSourceAccountMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_source_account
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="MediaSourceAccountMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_source_account
+        ORDER BY source ASC, sort_order ASC, id ASC
+    </select>
+
+    <select id="selectBySource" resultMap="MediaSourceAccountMap">
+        SELECT <include refid="allColumns"/>
+        FROM media_source_account
+        WHERE source = #{source}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="maxSortOrder" resultType="java.lang.Integer">
+        SELECT MAX(sort_order) FROM media_source_account WHERE source = #{source}
+    </select>
+
+</mapper>

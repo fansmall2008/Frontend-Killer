@@ -1,9 +1,11 @@
 package com.gamelist.controller;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -611,11 +613,22 @@ public class ScanController {
         private boolean success;
         private String message;
         private List<String> directories;
+        private String currentPath;
+        private String parentPath;
+        private List<String> roots;
         
         public BrowseResponse(boolean success, String message, List<String> directories) {
+            this(success, message, directories, null, null, null);
+        }
+        
+        public BrowseResponse(boolean success, String message, List<String> directories,
+                              String currentPath, String parentPath, List<String> roots) {
             this.success = success;
             this.message = message;
             this.directories = directories;
+            this.currentPath = currentPath;
+            this.parentPath = parentPath;
+            this.roots = roots;
         }
         
         public boolean isSuccess() {
@@ -636,29 +649,84 @@ public class ScanController {
         public void setDirectories(List<String> directories) {
             this.directories = directories;
         }
+        public String getCurrentPath() {
+            return currentPath;
+        }
+        public void setCurrentPath(String currentPath) {
+            this.currentPath = currentPath;
+        }
+        public String getParentPath() {
+            return parentPath;
+        }
+        public void setParentPath(String parentPath) {
+            this.parentPath = parentPath;
+        }
+        public List<String> getRoots() {
+            return roots;
+        }
+        public void setRoots(List<String> roots) {
+            this.roots = roots;
+        }
     }
     
     /**
-     * 浏览目录，返回子目录列表
+     * 浏览目录，返回子目录列表、规范化后的当前路径、上级路径与磁盘/根目录列表
      */
     @PostMapping("/browse")
-    public BrowseResponse browse(@RequestBody BrowseRequest request) {
-        logger.info("开始浏览目录，路径: {}", request.getPath());
+    public BrowseResponse browse(@RequestBody(required = false) BrowseRequest request) {
+        String rawPath = (request == null || request.getPath() == null) ? "" : request.getPath().trim();
+        List<String> roots = listRoots();
+        logger.info("开始浏览目录，路径: {}", rawPath);
         
-        File directory = new File(request.getPath());
-        if (!directory.exists() || !directory.isDirectory()) {
-            return new BrowseResponse(false, "指定的路径不存在或不是目录", null);
+        // 空路径返回磁盘/根目录列表，供选择器作为起点
+        if (rawPath.isEmpty()) {
+            return new BrowseResponse(true, "请选择磁盘或根目录", roots, null, null, roots);
         }
         
-        List<String> directories = new ArrayList<>();
+        // 支持 ~ 表示用户主目录
+        if (rawPath.equals("~")) {
+            rawPath = System.getProperty("user.home");
+        } else if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
+            rawPath = System.getProperty("user.home") + rawPath.substring(1);
+        }
+        // Windows 裸盘符（如 C:）补全为根目录，避免解析成当前工作目录
+        if (rawPath.matches("^[A-Za-z]:$")) {
+            rawPath = rawPath + "\\";
+        }
+        
+        File directory = new File(rawPath);
+        if (!directory.exists() || !directory.isDirectory()) {
+            return new BrowseResponse(false, "指定的路径不存在或不是目录", null, null, null, roots);
+        }
+        
+        Path normalized = directory.toPath().toAbsolutePath().normalize();
+        String currentPath = normalized.toString();
+        Path parent = normalized.getParent();
+        String parentPath = parent != null ? parent.toString() : null;
+        
+        List<File> subDirs = new ArrayList<>();
         File[] subDirectories = directory.listFiles(File::isDirectory);
-        if (subDirectories != null && subDirectories.length > 0) {
-            for (File subDir : subDirectories) {
-                directories.add(subDir.getAbsolutePath());
+        if (subDirectories != null) {
+            Collections.addAll(subDirs, subDirectories);
+        }
+        subDirs.sort(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        List<String> directories = new ArrayList<>();
+        for (File subDir : subDirs) {
+            directories.add(subDir.toPath().toAbsolutePath().normalize().toString());
+        }
+        
+        logger.info("浏览完成，当前: {}, 找到 {} 个子目录", currentPath, directories.size());
+        return new BrowseResponse(true, "浏览成功", directories, currentPath, parentPath, roots);
+    }
+    
+    private List<String> listRoots() {
+        List<String> roots = new ArrayList<>();
+        File[] rootFiles = File.listRoots();
+        if (rootFiles != null) {
+            for (File root : rootFiles) {
+                roots.add(root.getAbsolutePath());
             }
         }
-        
-        logger.info("浏览完成，找到 {} 个子目录", directories.size());
-        return new BrowseResponse(true, "浏览成功", directories);
+        return roots;
     }
 }

@@ -10,12 +10,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,15 +33,17 @@ import com.gamelist.config.RomDbMatchingConfig;
 import com.gamelist.config.ScreenScraperConfig;
 import com.gamelist.model.Game;
 import com.gamelist.model.GameIdentity;
+import com.gamelist.model.MediaJobParams;
 import com.gamelist.model.MediaType;
 import com.gamelist.model.Platform;
 import com.gamelist.model.RomDb;
 import com.gamelist.service.GameCrcService;
 import com.gamelist.service.GameManifestService;
+import com.gamelist.service.GameService;
 import com.gamelist.service.PlatformService;
 import com.gamelist.service.RomDbService;
 import com.gamelist.service.ScrapeStatus;
-import com.gamelist.service.ScraperSettingsService;
+import com.gamelist.service.SsRomIndexService;
 import com.gamelist.service.SystemSettingsService;
 import com.gamelist.util.CartridgeHeaderReader;
 import com.gamelist.util.DiscSerialExtractor;
@@ -59,8 +65,11 @@ import okhttp3.Response;
  * maxthreads 读取、限额状态码（429/430/431）语义、媒体 URL 认证追加、原子落盘。
  *
  * <ul>
- *   <li>{@link #resolve}：查清单（文字信息 + 媒体项列表），优先复用 game_manifest 缓存；</li>
- *   <li>{@link #fetch}：HTTP GET 下载单媒体到目标路径（tmp + ATOMIC_MOVE），R2 覆盖语义。</li>
+ *   <li>{@link #identify}：定位 SS 游戏（jeuInfos/缓存），一次请求多产（jeu 暂存 ctx.payload）；</li>
+ *   <li>{@link #fetchInfo}：从 payload 提取文字信息 + manifest 缓存/父 rom 投影；</li>
+ *   <li>{@link #listMedia}：从 payload 构建媒体清单；</li>
+ *   <li>{@link #fetch}：HTTP GET 下载单媒体到目标路径（tmp + ATOMIC_MOVE），R2 覆盖语义；</li>
+ *   <li>{@link #afterInfoApplied}：SS 专属字段写回（ssGameId/discSerial/manifest）与 local→匹配目录迁移。</li>
  * </ul>
  */
 @Component
@@ -73,16 +82,19 @@ public class SsProvider implements MediaSourceProvider {
 
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final RateLimitCounter rateLimitCounter = new RateLimitCounter();
+    /** 客户端限流按账号隔离（账号级资源，不再全局单例） */
+    private final Map<Long, RateLimitCounter> rateLimitCounters = new ConcurrentHashMap<>();
+    /** 最近一次 ssuser 响应的 maxthreads（按账号缓存；0=已知不可用） */
+    private final Map<Long, Integer> maxThreadsByAccount = new ConcurrentHashMap<>();
 
     @Autowired
     private ScreenScraperConfig scraperConfig;
 
     @Autowired
-    private ScraperSettingsService scraperSettingsService;
+    private ScrapeStatus scrapeStatus;
 
     @Autowired
-    private ScrapeStatus scrapeStatus;
+    private SourceQuotaRegistry quotaRegistry;
 
     @Autowired
     private GameManifestService gameManifestService;
@@ -94,6 +106,9 @@ public class SsProvider implements MediaSourceProvider {
     private PlatformService platformService;
 
     @Autowired
+    private GameMediaLinker gameMediaLinker;
+
+    @Autowired
     private SystemSettingsService systemSettingsService;
 
     @Autowired(required = false)
@@ -102,8 +117,14 @@ public class SsProvider implements MediaSourceProvider {
     @Autowired(required = false)
     private RomDbMatchingConfig romDbMatchingConfig;
 
-    /** 从最近一次 ssuser 响应缓存的 maxthreads（0=未知） */
-    private volatile int cachedMaxThreads = 0;
+    @Autowired
+    private RegionResolver regionResolver;
+
+    @Autowired
+    private SsRomIndexService ssRomIndexService;
+
+    @Autowired
+    private GameService gameService;
 
     public SsProvider(@Qualifier("sharedOkHttpClient") OkHttpClient httpClient) {
         this.httpClient = httpClient;
@@ -122,27 +143,201 @@ public class SsProvider implements MediaSourceProvider {
     }
 
     @Override
-    public boolean isAvailable() {
-        return !isBlank(scraperConfig.getBaseUrl())
-                && !isBlank(scraperConfig.getDevPseudo())
-                && !isBlank(scraperConfig.getDevPassword());
-    }
+    public SourceDescriptor descriptor() {
+        SourceDescriptor d = new SourceDescriptor();
+        d.setSourceId(SOURCE_ID);
+        d.setDisplayName("ScreenScraper");
+        d.setDescriptionKey("scrape.source.ss.desc");
+        d.setConcurrencyAdjustable(false);
+        d.setSupportsText(true);
+        d.setSupportsMedia(true);
 
-    @Override
-    public int declareConcurrency() {
-        if (cachedMaxThreads > 0) {
-            return cachedMaxThreads;
+        // 凭据字段（系统设置「添加刮削源」/ 账号弹窗通用渲染）
+        d.getCredentialFields().add(new FieldSpec("username", "settings.scraper.username", FieldSpec.TYPE_TEXT).required(true));
+        d.getCredentialFields().add(new FieldSpec("password", "settings.scraper.password", FieldSpec.TYPE_PASSWORD).required(true));
+
+        // 源专属选项（刮削弹窗选项区通用渲染）
+        FieldSpec language = new FieldSpec("language", "scrape.option.language", FieldSpec.TYPE_SELECT)
+                .group("scrape.group.basic").defaultValue("cn");
+        for (String lang : new String[] {"cn", "en", "jp", "fr", "de", "es", "it", "pt", "kr", "tw", "ru", "nl", "pl", "se"}) {
+            language.option(lang, "scrape.lang." + lang);
         }
-        return fetchUserMaxThreads();
+        FieldSpec region = new FieldSpec("region", "scrape.option.region", FieldSpec.TYPE_SELECT)
+                .group("scrape.group.basic").defaultValue(RegionResolver.OPTION_AUTO);
+        region.option(RegionResolver.OPTION_AUTO, "scrape.region.auto");
+        for (String r : new String[] {"wor", "ss", "eu", "us", "jp", "fr", "de", "sp", "it", "br", "kr", "cn", "tw", "au", "uk", "se", "nl", "asi"}) {
+            region.option(r, "scrape.region." + r);
+        }
+        FieldSpec fields = new FieldSpec("fieldsToUpdate", "scrape.option.fieldsToUpdate", FieldSpec.TYPE_MULTI_SELECT)
+                .group("scrape.group.text");
+        for (String f : new String[] {"name", "translatedName", "desc", "translatedDesc", "developer", "publisher",
+                "genre", "players", "rating", "releasedate"}) {
+            fields.option(f, "scrape.field." + f);
+        }
+        FieldSpec mediaTypes = new FieldSpec("mediaTypes", "scrape.option.mediaTypes", FieldSpec.TYPE_MULTI_SELECT)
+                .group("scrape.group.media");
+        for (MediaType mt : MediaType.getDownloadableTypes()) {
+            mediaTypes.option(mt.getNomcourt(), null);
+        }
+        FieldSpec scrapeAll = new FieldSpec("scrapeAllMedia", "scrape.option.scrapeAllMedia", FieldSpec.TYPE_CHECKBOX)
+                .group("scrape.group.media").defaultValue(Boolean.FALSE);
+        d.getOptions().add(language);
+        d.getOptions().add(region);
+        d.getOptions().add(fields);
+        d.getOptions().add(mediaTypes);
+        d.getOptions().add(scrapeAll);
+        return d;
     }
 
-    // ==================== resolve ====================
+    @Override
+    public boolean isAvailable(SourceAccount account) {
+        if (isBlank(scraperConfig.getBaseUrl())
+                || isBlank(scraperConfig.getDevPseudo())
+                || isBlank(scraperConfig.getDevPassword())) {
+            return false;
+        }
+        if (account == null || !account.isEnabled()) {
+            return false;
+        }
+        return account.hasCredential("username") && account.hasCredential("password");
+    }
 
     @Override
-    public ResolveResult resolve(Game game, GameIdentity identity, ResolveOptions opts) {
+    public int declareConcurrency(SourceAccount account) {
+        Long key = accountKey(account);
+        Integer cached = maxThreadsByAccount.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        return fetchUserMaxThreads(account, false);
+    }
+
+    @Override
+    public QuotaSnapshot quotaSnapshot(SourceAccount account) {
+        Long accountId = account != null ? account.getId() : null;
+        QuotaSnapshot stored = quotaRegistry.get(accountId);
+        QuotaSnapshot q = stored != null ? stored : new QuotaSnapshot();
+        q.setSource(SOURCE_ID);
+        q.setAccountId(accountId);
+        if (q.getUnit() == null) {
+            q.setUnit("day");
+        }
+        if (q.getResetAtEpochMs() == null) {
+            q.setResetAtEpochMs(nextMidnightEpochMs());
+        }
+        Integer concurrency = maxThreadsByAccount.get(accountKey(account));
+        if (concurrency != null) {
+            q.setConcurrency(concurrency);
+        }
+        return q;
+    }
+
+    @Override
+    public QuotaSnapshot checkQuota(SourceAccount account) {
+        if (account == null) {
+            throw new IllegalArgumentException("缺少数据源账号");
+        }
+        int maxThreads = fetchUserMaxThreads(account, true);
+        // 响应未携带 ssuser 节点时也把并发写回快照
+        if (account.getId() != null) {
+            quotaRegistry.update(account.getId(), SOURCE_ID, s -> s.setConcurrency(maxThreads));
+        }
+        QuotaSnapshot q = quotaSnapshot(account);
+        q.setConcurrency(maxThreads);
+        if (q.getExtras() == null) {
+            q.setExtras(new LinkedHashMap<>());
+        }
+        if (maxThreads <= 0) {
+            q.getExtras().put("warning", "ScreenScraper 返回并发配额为 0，当前账号状态不允许刮削");
+        }
+        return q;
+    }
+
+    /** 清理运行时缓存（系统设置「清理所有缓存」调用）：下次刮削重新查询 SS 并发上限 */
+    public void clearCachedMaxThreads() {
+        maxThreadsByAccount.clear();
+    }
+
+    /** 账号级 Map key（无账号用 -1L 占位） */
+    private static Long accountKey(SourceAccount account) {
+        return account != null && account.getId() != null ? account.getId() : -1L;
+    }
+
+    private RateLimitCounter rateLimitCounter(SourceAccount account) {
+        return rateLimitCounters.computeIfAbsent(accountKey(account), k -> new RateLimitCounter());
+    }
+
+    /** 从 ssuser 节点回写账号级并发缓存、配额快照与兼容门面（默认账号） */
+    private void recordSsuser(SourceAccount account, JsonNode ssuserNode) {
+        if (ssuserNode == null || ssuserNode.isMissingNode() || ssuserNode.isNull()) {
+            return;
+        }
+        Integer maxThreads = ssuserNode.has("maxthreads") ? ssuserNode.get("maxthreads").asInt() : null;
+        if (maxThreads != null) {
+            maxThreadsByAccount.put(accountKey(account), maxThreads);
+        }
+        Long accountId = account != null ? account.getId() : null;
+        if (accountId != null) {
+            quotaRegistry.update(accountId, SOURCE_ID, q -> {
+                if (ssuserNode.has("requeststoday")) {
+                    q.setUsed(ssuserNode.get("requeststoday").asLong(0));
+                }
+                if (ssuserNode.has("maxrequeststoday")) {
+                    q.setLimit(ssuserNode.get("maxrequeststoday").asLong(0));
+                }
+                if (q.getUsed() != null && q.getLimit() != null) {
+                    q.setRemaining(Math.max(0L, q.getLimit() - q.getUsed()));
+                }
+                q.setUnit("day");
+                if (ssuserNode.has("maxrequestpermin")) {
+                    q.setPerMinuteLimit(ssuserNode.get("maxrequestpermin").asLong(0));
+                }
+                if (maxThreads != null) {
+                    q.setConcurrency(maxThreads);
+                }
+                q.setResetAtEpochMs(nextMidnightEpochMs());
+                Map<String, Object> extras = q.getExtras();
+                if (extras == null) {
+                    extras = new LinkedHashMap<>();
+                    q.setExtras(extras);
+                }
+                if (ssuserNode.has("requestskotoday")) {
+                    extras.put("requestsKoToday", ssuserNode.get("requestskotoday").asInt(0));
+                }
+                if (ssuserNode.has("maxdownloadspeed")) {
+                    extras.put("maxDownloadSpeed", ssuserNode.get("maxdownloadspeed").asInt(0));
+                }
+                if (ssuserNode.has("niveau")) {
+                    extras.put("userNiveau", ssuserNode.get("niveau").asText(""));
+                }
+                if (ssuserNode.has("contribution")) {
+                    extras.put("userContribution", ssuserNode.get("contribution").asText(""));
+                }
+                extras.put("requestsToday", q.getUsed() != null ? q.getUsed() : 0L);
+            });
+        }
+        // 兼容门面 ScrapeStatus：指向默认 SS 账号快照
+        if (account == null || account.isDefault()) {
+            scrapeStatus.updateQuotaFromSsuser(ssuserNode);
+        }
+    }
+
+    /** 次日 0 点时间戳（SS 每日配额重置时间） */
+    private static long nextMidnightEpochMs() {
+        return LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    // ==================== 动作插槽：① identify ====================
+
+    @Override
+    public ResolveResult identify(ScrapeContext ctx, Game game, GameIdentity identity) {
         if (game == null) {
             return ResolveResult.failed("游戏为空");
         }
+        if (ctx == null || ctx.getAccount() == null) {
+            return ResolveResult.failed("缺少 ScreenScraper 账号");
+        }
+        SourceAccount account = ctx.getAccount();
         Integer systemId = resolveSystemId(game);
         if (systemId == null || systemId <= 0) {
             return ResolveResult.failed("平台未绑定系统编号，无法使用 ScreenScraper");
@@ -156,6 +351,9 @@ public class SsProvider implements MediaSourceProvider {
             logger.debug("CRC 懒算失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
         }
 
+        ResolveOptions opts = resolveOptions(ctx);
+        // 自动区域：手选项（auto 除外）直接生效，否则按编号/文件头 → 文件名括号标签解析
+        List<String> targetRegions = regionResolver.resolveTargetRegions(resolveGameFilePath(game), systemId, opts.getRegion());
         JsonNode jeu;
         boolean fuzzyHit = false;
         String extractedSerial = null;
@@ -164,67 +362,364 @@ public class SsProvider implements MediaSourceProvider {
 
         try {
             if (existingSsGameId != null) {
-                // 已有源 ID：优先 manifest 缓存（0 请求），miss 再按 gameid 拉取
-                jeu = gameManifestService.getCachedGame(existingSsGameId);
-                if (jeu == null) {
-                    jeu = fetchJeuByGameId(existingSsGameId, systemId);
-                }
+                // 已有源 ID：优先 manifest 缓存（0 请求），miss 再按 gameid 拉取并落缓存（同 ssid 并发合并）
+                jeu = gameManifestService.getOrFetchGame(existingSsGameId, systemId, true,
+                        account.credential("username"), account.credential("password"));
                 if (jeu == null) {
                     return ResolveResult.failed("拉取 ScreenScraper 游戏信息失败: gameid=" + existingSsGameId);
                 }
             } else if (alreadyScraped) {
                 return ResolveResult.skipped("游戏已刮削且没有 ScreenScraper ID，跳过");
             } else {
-                SearchOutcome so = doSearch(game, systemId, opts, crc);
-                if (so.error != null) {
-                    return so.error;
+                // B2：本地 ROM 索引优先匹配（system_id + crc32/md5 → ss_game_id），命中直接用本地 manifest（0 请求）
+                boolean localConflict = false;
+                JsonNode localJeu = null;
+                try {
+                    String filePath = resolveGameFilePath(game);
+                    long fileSize = resolveFileSize(filePath);
+                    SsRomIndexService.LocalResolution lr = ssRomIndexService.resolveLocal(
+                            systemId, crc, game.getMd5(), filePath,
+                            fileSize > 0 ? fileSize : null, targetRegions);
+                    if (lr.isConflict()) {
+                        localConflict = true;
+                        logger.info("本地 ROM 索引冲突（多候选无法消歧，不联网）: gameId={}, systemId={}, crc={}, candidates={}",
+                                game.getId(), systemId, crc, lr.getCandidateSsGameIds());
+                    } else if (lr.getSelectedSsGameId() != null) {
+                        localJeu = gameManifestService.getCachedGame(lr.getSelectedSsGameId());
+                        if (localJeu == null) {
+                            logger.warn("本地 ROM 索引命中但 manifest 缺失/畸形，回退联网搜索: gameId={}, ssGameId={}",
+                                    game.getId(), lr.getSelectedSsGameId());
+                        } else {
+                            logger.info("本地 ROM 索引命中（零请求）: gameId={}, systemId={}, crc={} → ssGameId={}",
+                                    game.getId(), systemId, crc, lr.getSelectedSsGameId());
+                        }
+                    }
+                } catch (Exception e) {
+                    logger.warn("本地 ROM 索引匹配异常(回退联网搜索): gameId={}, err={}", game.getId(), e.getMessage());
                 }
-                jeu = so.jeu;
-                fuzzyHit = so.fuzzyHit;
-                extractedSerial = so.extractedSerial;
-                if (jeu == null) {
-                    return ResolveResult.notFound("未找到游戏");
+                if (localConflict) {
+                    // 本地冲突（B2 方案 A）：不自动落元数据、不联网，打疑似标识交给确认弹窗人工选择
+                    markLocalConflict(game);
+                    return ResolveResult.skipped("本地 ROM 索引命中多个候选（本地冲突），请在游戏列表点击黄色标识确认正确匹配");
+                }
+                if (localJeu != null) {
+                    jeu = localJeu;
+                } else {
+                    SearchOutcome so = doSearch(account, game, systemId, opts, crc, targetRegions);
+                    if (so.error != null) {
+                        return so.error;
+                    }
+                    jeu = so.jeu;
+                    fuzzyHit = so.fuzzyHit;
+                    extractedSerial = so.extractedSerial;
+                    if (jeu == null) {
+                        return ResolveResult.notFound("未找到游戏");
+                    }
+                    // 搜索拿到的 jeu 顺手落缓存（零额外请求，供共享同一 SS 元数据的其它本地版本复用）
+                    try {
+                        if (jeu.has("id")) {
+                            gameManifestService.storeManifest(Long.valueOf(jeu.get("id").asText()), jeu);
+                        }
+                    } catch (Exception e) {
+                        logger.debug("identify 顺带缓存 manifest 失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
+                    }
                 }
             }
         } catch (ScreenScraperApiException e) {
             return mapApiException(e);
         } catch (Exception e) {
-            logger.error("SS resolve 异常: gameId={}, err={}", game.getId(), e.getMessage(), e);
+            logger.error("SS identify 异常: gameId={}, err={}", game.getId(), e.getMessage(), e);
             return ResolveResult.failed("解析清单失败: " + e.getMessage());
         }
 
-        // ---- 文字信息提取（已按 language 规则完成取值） ----
-        ScrapedGameInfo info = buildGameInfo(jeu, opts != null ? opts.getLanguage() : null);
-        if (extractedSerial != null) {
-            info.setDiscSerial(extractedSerial);
+        // 填充 item 级上下文（②③ 直接复用，0 额外请求）
+        String sourceGameId = jeu.has("id") ? jeu.get("id").asText()
+                : (existingSsGameId != null ? String.valueOf(existingSsGameId) : null);
+        ctx.setSourceGameId(sourceGameId);
+        ctx.setSourceSystemId(String.valueOf(systemId));
+        ctx.setFuzzyHit(fuzzyHit);
+        ctx.setDiscSerial(extractedSerial);
+        ctx.putPayload("jeu", jeu);
+        ctx.putPayload("systemId", systemId);
+        ctx.putPayload("targetRegions", targetRegions);
+        if (crc != null) {
+            ctx.putPayload("crc", crc);
+        }
+        return ResolveResult.found(null, null);
+    }
+
+    // ==================== 动作插槽：② fetchInfo ====================
+
+    @Override
+    public ResolveResult fetchInfo(ScrapeContext ctx, Game game) {
+        if (ctx == null) {
+            return ResolveResult.failed("缺少刮削上下文");
+        }
+        JsonNode jeu = payloadJeu(ctx);
+        if (jeu == null) {
+            return ResolveResult.failed("缺少 ScreenScraper 游戏数据（identify 未完成）");
+        }
+        ResolveOptions opts = resolveOptions(ctx);
+        Integer infoSystemId = payloadSystemId(ctx);
+        if ((infoSystemId == null || infoSystemId <= 0) && game != null) {
+            infoSystemId = resolveSystemId(game);
+        }
+        List<String> targetRegions = targetRegionsFor(ctx, game, infoSystemId, opts);
+        // 文件名语言标记区域（如 (Ja) → jp）：名称取值排在目标区域之后、界面语言之前
+        List<String> fileLanguageRegions = regionResolver.parseLanguageRegionsFromFileName(resolveGameFilePath(game));
+        ScrapedGameInfo info = buildGameInfo(jeu, opts.getLanguage(), targetRegions, fileLanguageRegions);
+        if (!isBlank(ctx.getDiscSerial())) {
+            info.setDiscSerial(ctx.getDiscSerial());
         }
 
-        // ---- manifest 缓存 + 父 rom 投影 ----
-        Long ssGameIdForCache = info.sourceGameIdLong() != null ? info.sourceGameIdLong() : existingSsGameId;
+        // manifest 缓存 + 父 rom 投影
+        Long ssGameIdForCache = info.sourceGameIdLong() != null ? info.sourceGameIdLong()
+                : (game != null ? game.getSsGameId() : null);
         boolean manifestStored = false;
         if (ssGameIdForCache != null) {
             try {
                 manifestStored = gameManifestService.storeManifest(ssGameIdForCache, jeu);
-                info.setParentRom(gameManifestService.projectParentRom(jeu, crc != null ? crc : game.getCrc32()));
+                Object crcPayload = ctx.payloadValue("crc");
+                String crc = crcPayload != null ? crcPayload.toString() : (game != null ? game.getCrc32() : null);
+                String parentRom = gameManifestService.projectParentRom(jeu, crc);
+                info.setParentRom(parentRom);
+                ctx.putPayload("parentRom", parentRom);
             } catch (Exception e) {
-                logger.warn("SS manifest 缓存/父 rom 投影失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
+                logger.warn("SS manifest 缓存/父 rom 投影失败(忽略): gameId={}, err={}",
+                        game != null ? game.getId() : null, e.getMessage());
             }
         }
+        ctx.setManifestStored(manifestStored);
+        ctx.putPayload("manifestStored", manifestStored);
+        if (!isBlank(info.getSourceGameId())) {
+            ctx.setSourceGameId(info.getSourceGameId());
+        }
+        return ResolveResult.found(info, null);
+    }
 
-        // ---- 媒体项清单（每类型一条，优先区域优先） ----
-        List<MediaItem> items = buildMediaItems(jeu, game, systemId, opts, ssGameIdForCache);
+    // ==================== 动作插槽：③ listMedia ====================
 
-        ResolveResult rr = ResolveResult.found(info, items);
-        rr.setFuzzyHit(fuzzyHit);
-        rr.setSourceSystemId(String.valueOf(systemId));
-        rr.setManifestStored(manifestStored);
+    @Override
+    public ResolveResult listMedia(ScrapeContext ctx, Game game) {
+        if (ctx == null) {
+            return ResolveResult.failed("缺少刮削上下文");
+        }
+        JsonNode jeu = payloadJeu(ctx);
+        if (jeu == null) {
+            return ResolveResult.failed("缺少 ScreenScraper 游戏数据（identify 未完成）");
+        }
+        Integer systemId = payloadSystemId(ctx);
+        if (systemId == null || systemId <= 0) {
+            systemId = resolveSystemId(game);
+        }
+        ResolveOptions opts = resolveOptions(ctx);
+        Long ssGameId = null;
+        if (!isBlank(ctx.getSourceGameId())) {
+            try {
+                ssGameId = Long.valueOf(ctx.getSourceGameId().trim());
+            } catch (NumberFormatException ignore) {
+                // 非数字 ID 按未匹配处理
+            }
+        }
+        if (ssGameId == null && game != null) {
+            ssGameId = game.getSsGameId();
+        }
+        List<String> targetRegions = targetRegionsFor(ctx, game, systemId, opts);
+        List<MediaItem> items = buildMediaItems(jeu, game, systemId, opts, ssGameId, targetRegions);
+        ResolveResult rr = ResolveResult.found(null, items);
+        rr.setFuzzyHit(ctx.isFuzzyHit());
+        rr.setSourceSystemId(ctx.getSourceSystemId());
+        rr.setManifestStored(ctx.isManifestStored());
         return rr;
+    }
+
+    /** 本地冲突（多候选无法消歧）：不落元数据、不联网，仅写疑似标识供确认弹窗人工选择 */
+    private void markLocalConflict(Game game) {
+        try {
+            if (gameService == null) {
+                return;
+            }
+            game.setMatched(false);
+            game.setMatchSuspect(true);
+            game.setMatchMethod("local_conflict");
+            gameService.updateGame(game);
+        } catch (Exception e) {
+            logger.warn("写入本地冲突疑似标识失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
+        }
+    }
+
+    // ==================== ④ 之后：源专属写回 ====================
+
+    @Override
+    public void afterInfoApplied(ScrapeContext ctx, Game game) {
+        if (ctx == null || game == null) {
+            return;
+        }
+        // 源侧游戏 ID（SS 专属字段：gameId + ssGameId）
+        if (!isBlank(ctx.getSourceGameId())) {
+            game.setGameId(ctx.getSourceGameId());
+            try {
+                game.setSsGameId(Long.valueOf(ctx.getSourceGameId().trim()));
+            } catch (NumberFormatException ignore) {
+                // 非数字不写 ssGameId
+            }
+        }
+        // 光盘序列号
+        boolean protect = ctx.getParams() != null && Boolean.TRUE.equals(ctx.getParams().getPreserveLocalData());
+        if (!isBlank(ctx.getDiscSerial()) && (!protect || isBlank(game.getDiscSerial()))) {
+            game.setDiscSerial(ctx.getDiscSerial());
+        }
+        // manifest 缓存与父 rom 投影（正常存储成功时复刻旧行为：覆盖 parentRom）
+        boolean hasSsId = game.getSsGameId() != null;
+        Object parentRomObj = ctx.payloadValue("parentRom");
+        String parentRom = parentRomObj != null ? parentRomObj.toString() : null;
+        if (hasSsId && (ctx.isManifestStored() || parentRom != null)) {
+            game.setParentRom(parentRom);
+            game.setCached(ctx.isManifestStored());
+        }
+        // 未匹配 → 已匹配：local 目录媒体迁移到匹配目录
+        if (game.getSsGameId() != null) {
+            Integer sysId = parseInteger(ctx.getSourceSystemId());
+            if (sysId != null && sysId > 0) {
+                try {
+                    gameMediaLinker.migrateLocalToMatchedDir(game, sysId, game.getSsGameId());
+                } catch (Exception e) {
+                    logger.warn("local→匹配目录迁移失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
+                }
+            }
+        }
+    }
+
+    /** 从 ctx.options 解析 SS 选项，options 为空时回退旧 MediaJobParams 字段（兼容旧 PENDING 任务） */
+    private ResolveOptions resolveOptions(ScrapeContext ctx) {
+        MediaJobParams params = ctx.getParams();
+        Map<String, Object> opts = ctx.getOptions();
+        List<String> mediaTypes = optStringList(opts, "mediaTypes");
+        if (mediaTypes == null && params != null) {
+            mediaTypes = params.getMediaTypes();
+        }
+        boolean scrapeAllMedia = optBoolean(opts, "scrapeAllMedia");
+        if (!scrapeAllMedia && params != null) {
+            scrapeAllMedia = Boolean.TRUE.equals(params.getScrapeAllMedia());
+        }
+        String region = optString(opts, "region");
+        if (isBlank(region) && params != null) {
+            region = params.getRegion();
+        }
+        String language = optString(opts, "language");
+        if (isBlank(language) && params != null) {
+            language = params.getLanguage();
+        }
+        return new ResolveOptions(mediaTypes, scrapeAllMedia, region, language);
+    }
+
+    private JsonNode payloadJeu(ScrapeContext ctx) {
+        Object o = ctx.payloadValue("jeu");
+        return o instanceof JsonNode j ? j : null;
+    }
+
+    private Integer payloadSystemId(ScrapeContext ctx) {
+        Object o = ctx.payloadValue("systemId");
+        if (o instanceof Number n) {
+            return n.intValue();
+        }
+        return parseInteger(o != null ? o.toString() : null);
+    }
+
+    /** identify 阶段解析并暂存的目标区域列表；无则返回 null（fetchInfo/listMedia 单独调用时重新解析） */
+    private List<String> payloadTargetRegions(ScrapeContext ctx) {
+        Object o = ctx.payloadValue("targetRegions");
+        if (!(o instanceof List<?> raw)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (Object v : raw) {
+            if (v != null) {
+                out.add(v.toString());
+            }
+        }
+        return out;
+    }
+
+    /** fetchInfo/listMedia 共用的目标区域解析：优先复用 identify 暂存结果，否则按 game 重新解析 */
+    private List<String> targetRegionsFor(ScrapeContext ctx, Game game, Integer systemId, ResolveOptions opts) {
+        List<String> cached = payloadTargetRegions(ctx);
+        if (cached != null) {
+            return cached;
+        }
+        String filePath = resolveGameFilePath(game);
+        String regionOption = opts != null ? opts.getRegion() : null;
+        return regionResolver.resolveTargetRegions(filePath, systemId, regionOption);
+    }
+
+    /** 游戏文件绝对路径（absolutePath 优先，回退 path） */
+    private static String resolveGameFilePath(Game game) {
+        if (game == null) {
+            return null;
+        }
+        String filePath = game.getAbsolutePath();
+        if (filePath == null || filePath.isEmpty()) {
+            filePath = game.getPath();
+        }
+        return filePath;
+    }
+
+    private static String optString(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return null;
+        }
+        Object v = opts.get(key);
+        if (v == null) {
+            return null;
+        }
+        String s = v.toString().trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static boolean optBoolean(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return false;
+        }
+        Object v = opts.get(key);
+        if (v instanceof Boolean b) {
+            return b;
+        }
+        return v != null && Boolean.parseBoolean(v.toString());
+    }
+
+    private static List<String> optStringList(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return null;
+        }
+        Object v = opts.get(key);
+        if (!(v instanceof List<?> raw)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (Object o : raw) {
+            if (o != null) {
+                out.add(o.toString());
+            }
+        }
+        return out;
+    }
+
+    private static Integer parseInteger(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     // ==================== fetch ====================
 
     @Override
-    public FetchOutcome fetch(MediaItem item, Path targetPath, boolean overwrite) {
+    public FetchOutcome fetch(ScrapeContext ctx, MediaItem item, Path targetPath, boolean overwrite) {
+        SourceAccount account = ctx != null ? ctx.getAccount() : null;
         if (item == null || isBlank(item.getUrl())) {
             return FetchOutcome.failed("媒体项缺少下载 URL");
         }
@@ -252,8 +747,8 @@ public class SsProvider implements MediaSourceProvider {
         Path tmp = null;
         try {
             Files.createDirectories(targetPath.getParent());
-            acquireClientRateLimit();
-            String authenticatedUrl = addAuthenticationParams(item.getUrl());
+            acquireClientRateLimit(account);
+            String authenticatedUrl = addAuthenticationParams(item.getUrl(), account);
             logger.debug("SS 下载媒体: type={}, url={}, target={}",
                     item.getMediaType(), maskSensitiveParams(authenticatedUrl), targetPath);
             Request request = new Request.Builder().url(authenticatedUrl).get().build();
@@ -309,23 +804,27 @@ public class SsProvider implements MediaSourceProvider {
     // ==================== 并发配额（ssuserInfos） ====================
 
     /**
-     * 查询用户并发上限（等价旧 getUserMaxThreads）：
-     * 有缓存直接返回；无凭证返回 1；调用 ssuserInfos.php 解析 ssuser.maxthreads；0=拒绝。
+     * 查询指定账号的并发上限（等价旧 getUserMaxThreads，按账号隔离）。
+     *
+     * @param strict true=用于测试/主动校验，失败抛 IllegalStateException（消息可直接展示）；
+     *               false=调度/提交路径，失败按默认 1 处理
      */
-    private int fetchUserMaxThreads() {
-        if (cachedMaxThreads > 0) {
-            return cachedMaxThreads;
+    private int fetchUserMaxThreads(SourceAccount account, boolean strict) {
+        String username = account != null ? account.credential("username") : null;
+        String password = account != null ? account.credential("password") : null;
+        if (isBlank(username) || isBlank(password)) {
+            if (strict) {
+                throw new IllegalStateException("未填写 ScreenScraper 用户名或密码");
+            }
+            logger.warn("账号未设置 ScreenScraper 用户凭证，使用默认线程数 1");
+            return 1;
         }
         try {
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            String username = settings.get("username");
-            String password = settings.get("password");
-            if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
-                logger.warn("未设置 ScreenScraper 用户凭证，使用默认线程数 1");
-                return 1;
-            }
             HttpUrl parsed = HttpUrl.parse(scraperConfig.getBaseUrl() + "/api2/ssuserInfos.php");
             if (parsed == null) {
+                if (strict) {
+                    throw new IllegalStateException("ScreenScraper baseUrl 配置非法");
+                }
                 logger.warn("ScreenScraper baseUrl 非法，使用默认线程数 1");
                 return 1;
             }
@@ -337,15 +836,21 @@ public class SsProvider implements MediaSourceProvider {
             urlBuilder.addQueryParameter("ssid", username);
             urlBuilder.addQueryParameter("sspassword", password);
             String url = urlBuilder.build().toString();
-            logger.info("调用 ssuserInfos.php 获取用户并发配额...");
+            logger.info("调用 ssuserInfos.php 获取用户并发配额... accountId={}", account != null ? account.getId() : null);
             String response;
             try {
-                response = executeRequest(url);
+                response = executeRequest(url, account);
             } catch (ScreenScraperApiException e) {
+                if (strict) {
+                    throw new IllegalStateException("ScreenScraper 凭证校验失败 (" + e.getStatusCode() + "): " + e.getMessage());
+                }
                 logger.error("获取用户信息失败: 状态码={}, 消息={}", e.getStatusCode(), e.getMessage());
                 return 1;
             }
             if (response == null || response.isEmpty()) {
+                if (strict) {
+                    throw new IllegalStateException("ssuserInfos.php 返回空响应");
+                }
                 logger.warn("ssuserInfos.php 返回空响应，使用默认线程数 1");
                 return 1;
             }
@@ -354,7 +859,7 @@ public class SsProvider implements MediaSourceProvider {
             Integer maxThreads = null;
             if (responseNode.has("ssuser")) {
                 JsonNode ssuserNode = responseNode.get("ssuser");
-                scrapeStatus.updateQuotaFromSsuser(ssuserNode);
+                recordSsuser(account, ssuserNode);
                 if (ssuserNode.has("maxthreads")) {
                     maxThreads = ssuserNode.get("maxthreads").asInt();
                 }
@@ -363,7 +868,7 @@ public class SsProvider implements MediaSourceProvider {
                 maxThreads = responseNode.get("maxthreads").asInt();
             }
             if (maxThreads != null) {
-                cachedMaxThreads = maxThreads;
+                maxThreadsByAccount.put(accountKey(account), maxThreads);
                 if (maxThreads <= 0) {
                     logger.warn("ScreenScraper 返回线程配额为 0，当前用户状态不允许刮削");
                     return 0;
@@ -371,9 +876,17 @@ public class SsProvider implements MediaSourceProvider {
                 logger.info("获取到 ScreenScraper 用户最大线程数: {}", maxThreads);
                 return maxThreads;
             }
+            if (strict) {
+                throw new IllegalStateException("ssuserInfos.php 未返回 maxthreads");
+            }
             logger.warn("ssuserInfos.php 未返回 maxthreads，使用默认线程数 1");
             return 1;
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
+            if (strict) {
+                throw new IllegalStateException("调用 ssuserInfos.php 失败: " + e.getMessage());
+            }
             logger.error("调用 ssuserInfos.php 失败: {}", e.getMessage());
             return 1;
         }
@@ -381,7 +894,8 @@ public class SsProvider implements MediaSourceProvider {
 
     // ==================== 搜索（jeuInfos + fuzzy 兜底） ====================
 
-    private SearchOutcome doSearch(Game game, Integer systemId, ResolveOptions opts, String crc) {
+    private SearchOutcome doSearch(SourceAccount account, Game game, Integer systemId, ResolveOptions opts, String crc,
+                                   List<String> targetRegions) {
         SearchOutcome out = new SearchOutcome();
         try {
             HttpUrl parsed = HttpUrl.parse(scraperConfig.getBaseUrl() + "/api2/jeuInfos.php");
@@ -394,17 +908,10 @@ public class SsProvider implements MediaSourceProvider {
             urlBuilder.addQueryParameter("devpassword", scraperConfig.getDevPassword());
             urlBuilder.addQueryParameter("softname", SOFT_NAME);
             urlBuilder.addQueryParameter("output", "json");
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            if (settings.containsKey("username") && settings.containsKey("password")) {
-                urlBuilder.addQueryParameter("ssid", settings.get("username"));
-                urlBuilder.addQueryParameter("sspassword", settings.get("password"));
-            }
+            addUserAuthParams(urlBuilder, account);
             urlBuilder.addQueryParameter("systemeid", systemId.toString());
 
-            String filePath = game.getAbsolutePath();
-            if (filePath == null || filePath.isEmpty()) {
-                filePath = game.getPath();
-            }
+            String filePath = resolveGameFilePath(game);
 
             // ========== rom_db 匹配 + CRC 管线 ==========
             String discSerialGameName = null;
@@ -452,7 +959,12 @@ public class SsProvider implements MediaSourceProvider {
                 crcForSS = romDbMatch.getCrc32();
             }
             if (crcForSS != null && !crcForSS.isEmpty()) {
-                urlBuilder.addQueryParameter("crc", crcForSS);
+                // ensureCrc32 返回的是去前导零的归一化值（供身份去重），发送 SS 前必须补齐 8 位，
+                // 否则 SS 会以 HTTP 400 拒绝并触发任务强制停止
+                String crcParam = GameCrcService.formatCrc8(crcForSS);
+                if (crcParam != null) {
+                    urlBuilder.addQueryParameter("crc", crcParam);
+                }
             }
 
             // romnom：优先 rom_db 标准名，否则 ROM 文件名（去扩展名/尾部标签）
@@ -477,13 +989,14 @@ public class SsProvider implements MediaSourceProvider {
             if (fileSize > 0) {
                 urlBuilder.addQueryParameter("romtaille", String.valueOf(fileSize));
             }
-            if (opts != null && opts.getRegion() != null && !opts.getRegion().isEmpty()) {
-                urlBuilder.addQueryParameter("region", opts.getRegion());
-            }
+            // 搜索区域：自动解析的首领区域（无线索回退 wor）
+            String searchRegion = (targetRegions != null && !targetRegions.isEmpty())
+                    ? targetRegions.get(0) : RegionResolver.DEFAULT_REGION;
+            urlBuilder.addQueryParameter("region", searchRegion);
 
             String url = urlBuilder.build().toString();
             logger.info("SS 搜索游戏: gameId={}, url={}", game.getId(), maskSensitiveParams(url));
-            String response = executeRequest(url);
+            String response = executeRequest(url, account);
             if (response == null || response.isEmpty()) {
                 out.error = ResolveResult.failed("搜索游戏返回空响应");
                 return out;
@@ -494,14 +1007,8 @@ public class SsProvider implements MediaSourceProvider {
                 out.error = ResolveResult.failed("搜索游戏响应缺少 response 节点");
                 return out;
             }
-            // ssuser：更新并发缓存 + 配额（ScrapeStatus 唯一配额源）
-            if (responseNode.has("ssuser")) {
-                JsonNode ssuserNode = responseNode.get("ssuser");
-                if (ssuserNode.has("maxthreads")) {
-                    cachedMaxThreads = ssuserNode.get("maxthreads").asInt();
-                }
-                scrapeStatus.updateQuotaFromSsuser(ssuserNode);
-            }
+            // ssuser：更新账号级并发缓存 + 配额
+            recordSsuser(account, responseNode.get("ssuser"));
             out.extractedSerial = extractedSerial;
             if (responseNode.has("jeu")) {
                 out.jeu = responseNode.get("jeu");
@@ -510,7 +1017,7 @@ public class SsProvider implements MediaSourceProvider {
             // fuzzy 名字兜底：jeuRecherche 拉候选 + 归一化精确相等才要（不做 Top1 猜）
             if (systemSettingsService.getBoolean("ss_fuzzy_name_fallback", true)
                     && romName != null && !romName.isEmpty()) {
-                JsonNode fuzzyJeu = tryFuzzyFallbackBySearch(romName, systemId);
+                JsonNode fuzzyJeu = tryFuzzyFallbackBySearch(account, romName, systemId);
                 if (fuzzyJeu != null) {
                     out.jeu = fuzzyJeu;
                     out.fuzzyHit = true;
@@ -531,62 +1038,15 @@ public class SsProvider implements MediaSourceProvider {
         }
     }
 
-    /** 按 gameid 拉取完整 jeu 节点（无缓存的补拉路径）；非 2xx 抛 ScreenScraperApiException */
-    private JsonNode fetchJeuByGameId(Long ssGameId, Integer systemId) throws ScreenScraperApiException {
-        HttpUrl parsed = HttpUrl.parse(scraperConfig.getBaseUrl() + "/api2/jeuInfos.php");
-        if (parsed == null) {
-            return null;
-        }
-        HttpUrl.Builder ub = parsed.newBuilder();
-        ub.addQueryParameter("devid", scraperConfig.getDevPseudo());
-        ub.addQueryParameter("devpassword", scraperConfig.getDevPassword());
-        ub.addQueryParameter("softname", SOFT_NAME);
-        ub.addQueryParameter("output", "json");
-        Map<String, String> settings = scraperSettingsService.getSettings();
-        if (settings.containsKey("username") && settings.containsKey("password")) {
-            String u = settings.get("username");
-            String p = settings.get("password");
-            if (u != null && !u.isEmpty() && p != null && !p.isEmpty()) {
-                ub.addQueryParameter("ssid", u);
-                ub.addQueryParameter("sspassword", p);
-            }
-        }
-        if (systemId != null && systemId > 0) {
-            ub.addQueryParameter("systemeid", systemId.toString());
-        }
-        ub.addQueryParameter("gameid", String.valueOf(ssGameId));
-        logger.info("SS 按 gameid 拉取 jeuInfos: gameid={}, systemeid={}", ssGameId, systemId);
-        String response = executeRequest(ub.build().toString());
-        if (response == null || response.isEmpty()) {
-            return null;
-        }
-        try {
-            JsonNode root = objectMapper.readTree(response);
-            JsonNode responseNode = root.path("response");
-            if (responseNode.has("ssuser")) {
-                JsonNode ssuserNode = responseNode.get("ssuser");
-                if (ssuserNode.has("maxthreads")) {
-                    cachedMaxThreads = ssuserNode.get("maxthreads").asInt();
-                }
-                scrapeStatus.updateQuotaFromSsuser(ssuserNode);
-            }
-            JsonNode jeu = responseNode.path("jeu");
-            return (jeu.isMissingNode() || jeu.isNull()) ? null : jeu;
-        } catch (IOException e) {
-            logger.warn("SS 解析 jeuInfos 响应失败: gameid={}, err={}", ssGameId, e.getMessage());
-            return null;
-        }
-    }
-
     // ==================== v1.3 fuzzy 名字兜底 ====================
 
-    private JsonNode tryFuzzyFallbackBySearch(String queryName, Integer systemId) {
+    private JsonNode tryFuzzyFallbackBySearch(SourceAccount account, String queryName, Integer systemId) {
         try {
             String searchTerm = SsNameNormalizer.stripDumpTags(queryName);
             if (searchTerm == null || searchTerm.isEmpty()) {
                 searchTerm = queryName;
             }
-            List<Map<String, String>> candidates = callJeuRecherche(systemId, searchTerm);
+            List<Map<String, String>> candidates = callJeuRecherche(account, systemId, searchTerm);
             if (candidates == null || candidates.isEmpty()) {
                 logger.debug("SS fuzzy: jeuRecherche 无候选 query='{}'", searchTerm);
                 return null;
@@ -613,7 +1073,7 @@ public class SsProvider implements MediaSourceProvider {
             }
             logger.info("SS fuzzy 归一化命中: query='{}' 归一化='{}' 候选 nom='{}' (gameid={})",
                     searchTerm, normQuery, chosen.get("nom"), chosenId);
-            return callJeuInfosByIdQuietly(chosenId, systemId);
+            return callJeuInfosByIdQuietly(account, chosenId, systemId);
         } catch (Exception e) {
             logger.warn("SS fuzzy 兜底异常(忽略): {}", e.getMessage());
             return null;
@@ -621,7 +1081,7 @@ public class SsProvider implements MediaSourceProvider {
     }
 
     /** 调用 jeuRecherche.php 拉同系统候选（id、nom 优先 ss/eu 区域名） */
-    private List<Map<String, String>> callJeuRecherche(Integer systemId, String searchTerm) {
+    private List<Map<String, String>> callJeuRecherche(SourceAccount account, Integer systemId, String searchTerm) {
         List<Map<String, String>> out = new ArrayList<>();
         try {
             HttpUrl parsed = HttpUrl.parse(scraperConfig.getBaseUrl() + "/api2/jeuRecherche.php");
@@ -633,16 +1093,10 @@ public class SsProvider implements MediaSourceProvider {
             ub.addQueryParameter("devpassword", scraperConfig.getDevPassword());
             ub.addQueryParameter("softname", SOFT_NAME);
             ub.addQueryParameter("output", "json");
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            if (settings.containsKey("username") && settings.get("username") != null && !settings.get("username").isEmpty()) {
-                ub.addQueryParameter("ssid", settings.get("username"));
-            }
-            if (settings.containsKey("password") && settings.get("password") != null && !settings.get("password").isEmpty()) {
-                ub.addQueryParameter("sspassword", settings.get("password"));
-            }
+            addUserAuthParams(ub, account);
             ub.addQueryParameter("systemeid", systemId.toString());
             ub.addQueryParameter("recherche", searchTerm);
-            String response = executeRequest(ub.build().toString());
+            String response = executeRequest(ub.build().toString(), account);
             if (response == null || response.isEmpty()) {
                 return out;
             }
@@ -689,7 +1143,7 @@ public class SsProvider implements MediaSourceProvider {
     }
 
     /** 以 gameid 拉完整 jeu 节点（fuzzy 兜底，无 crc/romnom 参与，失败静默返回 null） */
-    private JsonNode callJeuInfosByIdQuietly(String gameId, Integer systemId) {
+    private JsonNode callJeuInfosByIdQuietly(SourceAccount account, String gameId, Integer systemId) {
         try {
             HttpUrl parsed = HttpUrl.parse(scraperConfig.getBaseUrl() + "/api2/jeuInfos.php");
             if (parsed == null) {
@@ -700,16 +1154,10 @@ public class SsProvider implements MediaSourceProvider {
             ub.addQueryParameter("devpassword", scraperConfig.getDevPassword());
             ub.addQueryParameter("softname", SOFT_NAME);
             ub.addQueryParameter("output", "json");
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            if (settings.containsKey("username") && settings.get("username") != null && !settings.get("username").isEmpty()) {
-                ub.addQueryParameter("ssid", settings.get("username"));
-            }
-            if (settings.containsKey("password") && settings.get("password") != null && !settings.get("password").isEmpty()) {
-                ub.addQueryParameter("sspassword", settings.get("password"));
-            }
+            addUserAuthParams(ub, account);
             ub.addQueryParameter("systemeid", systemId.toString());
             ub.addQueryParameter("gameid", gameId);
-            String response = executeRequest(ub.build().toString());
+            String response = executeRequest(ub.build().toString(), account);
             if (response == null || response.isEmpty()) {
                 return null;
             }
@@ -724,9 +1172,9 @@ public class SsProvider implements MediaSourceProvider {
 
     // ==================== HTTP 执行 ====================
 
-    private String executeRequest(String url) throws ScreenScraperApiException {
+    private String executeRequest(String url, SourceAccount account) throws ScreenScraperApiException {
         try {
-            acquireClientRateLimit();
+            acquireClientRateLimit(account);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ScreenScraperApiException(-1, "请求被中断");
@@ -750,9 +1198,10 @@ public class SsProvider implements MediaSourceProvider {
         }
     }
 
-    /** 客户端限流（RateLimitCounter）；被限流时小步等待并检查中断 */
-    private void acquireClientRateLimit() throws InterruptedException {
-        while (!rateLimitCounter.tryAcquire()) {
+    /** 客户端限流（按账号 RateLimitCounter）；被限流时小步等待并检查中断 */
+    private void acquireClientRateLimit(SourceAccount account) throws InterruptedException {
+        RateLimitCounter counter = rateLimitCounter(account);
+        while (!counter.tryAcquire()) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException();
             }
@@ -791,26 +1240,32 @@ public class SsProvider implements MediaSourceProvider {
 
     // ==================== 文字信息提取 ====================
 
-    private ScrapedGameInfo buildGameInfo(JsonNode jeu, String language) {
+    private ScrapedGameInfo buildGameInfo(JsonNode jeu, String language, List<String> targetRegions,
+                                          List<String> fileLanguageRegions) {
         ScrapedGameInfo info = new ScrapedGameInfo();
         if (jeu == null) {
             return info;
         }
+        // noms/dates 的 region 键用 SS 真实短名（cn/us/jp/...），genres/synopsis 的 langue 键沿用旧映射
+        String preferredTextRegion = RegionResolver.languageToRegion(language);
         String preferredLang = getLanguageMapping(language);
         if (jeu.has("id")) {
             info.setSourceGameId(jeu.get("id").asText());
         }
         // 名称 + 中文翻译名
         if (jeu.has("noms") && jeu.get("noms").isArray()) {
-            String gameName = extractTextFromRegionArray(jeu.get("noms"), preferredLang);
-            if (gameName == null || gameName.isEmpty()) {
-                gameName = extractTextFromRegionArray(jeu.get("noms"), "wor");
-            }
+            // 名称取值优先级：目标区域 → 文件名语言标记区域 → 界面语言区域 → wor → ss → 首个有效
+            List<String> nomRegions = RegionResolver.buildNameRegionPriority(
+                    targetRegions, fileLanguageRegions, preferredTextRegion);
+            String gameName = extractTextFromRegions(jeu.get("noms"), nomRegions);
             if (gameName != null && !gameName.isEmpty()) {
                 info.setName(gameName);
             }
-            if (!"zh".equals(preferredLang)) {
-                String translatedName = extractTextFromRegionArray(jeu.get("noms"), "zh");
+            if (!"cn".equals(preferredTextRegion)) {
+                String translatedName = extractExactRegionText(jeu.get("noms"), "cn");
+                if (translatedName == null || translatedName.isEmpty()) {
+                    translatedName = extractExactRegionText(jeu.get("noms"), "zh");
+                }
                 if (translatedName != null && !translatedName.isEmpty() && !translatedName.equals(gameName)) {
                     info.setTranslatedName(translatedName);
                 }
@@ -870,14 +1325,32 @@ public class SsProvider implements MediaSourceProvider {
                 info.setDesc(desc);
             }
             if (!"zh".equals(preferredLang)) {
-                String translatedDesc = extractTextFromRegionArray(jeu.get("synopsis"), "zh");
+                String translatedDesc = extractExactRegionText(jeu.get("synopsis"), "zh");
+                if (translatedDesc == null || translatedDesc.isEmpty()) {
+                    translatedDesc = extractExactRegionText(jeu.get("synopsis"), "cn");
+                }
                 if (translatedDesc != null && !translatedDesc.isEmpty() && !translatedDesc.equals(desc)) {
                     info.setTranslatedDesc(translatedDesc);
                 }
             }
         }
         if (jeu.has("dates") && jeu.get("dates").isArray()) {
-            String releaseDate = extractDateFromRegionArray(jeu.get("dates"), "wor");
+            // 发行日期：目标区域（按序）→ wor → ss → 首个有效日期
+            List<String> dateRegions = new ArrayList<>();
+            if (targetRegions != null) {
+                for (String r : targetRegions) {
+                    if (r != null && !dateRegions.contains(r)) {
+                        dateRegions.add(r);
+                    }
+                }
+            }
+            if (!dateRegions.contains(RegionResolver.DEFAULT_REGION)) {
+                dateRegions.add(RegionResolver.DEFAULT_REGION);
+            }
+            if (!dateRegions.contains("ss")) {
+                dateRegions.add("ss");
+            }
+            String releaseDate = extractDateFromRegions(jeu.get("dates"), dateRegions);
             if (releaseDate != null && !releaseDate.isEmpty()) {
                 info.setReleasedate(releaseDate);
             }
@@ -885,28 +1358,9 @@ public class SsProvider implements MediaSourceProvider {
         return info;
     }
 
-    /** 语种代码 → ScreenScraper 区域代码（默认 wor） */
+    /** 语种代码 → synopsis/genres 的 langue 代码（默认 wor） */
     private String getLanguageMapping(String language) {
-        if (language == null || language.isEmpty()) {
-            return "wor";
-        }
-        return switch (language.toLowerCase()) {
-            case "cn", "zh" -> "zh";
-            case "en" -> "en";
-            case "jp", "ja" -> "ja";
-            case "fr" -> "fr";
-            case "de" -> "de";
-            case "es" -> "es";
-            case "it" -> "it";
-            case "pt" -> "pt";
-            case "kr", "ko" -> "ko";
-            case "tw" -> "zh";
-            case "ru" -> "ru";
-            case "nl" -> "nl";
-            case "pl" -> "pl";
-            case "se", "sv" -> "sv";
-            default -> "wor";
-        };
+        return RegionResolver.languageToLangue(language);
     }
 
     private boolean isInvalidText(String text) {
@@ -971,38 +1425,107 @@ public class SsProvider implements MediaSourceProvider {
         return fallback != null ? fallback.trim() : null;
     }
 
-    /** 从日期数组提取指定区域日期（dates 用 text 键，date 键兼容旧格式） */
-    private String extractDateFromRegionArray(JsonNode arrayNode, String preferredRegion) {
+    /**
+     * 从区域/语种数组精确提取指定区域文本（region 或 langue 键均可）。
+     * 未命中指定区域时返回 null，不做任何 fallback：
+     * 供中文译名/译简介提取使用，避免 SS 无 zh 数据时把英/其它区域主文本误当译文。
+     */
+    private String extractExactRegionText(JsonNode arrayNode, String preferredRegion) {
+        if (arrayNode == null || !arrayNode.isArray() || preferredRegion == null) {
+            return null;
+        }
+        String target = preferredRegion.toLowerCase();
+        for (JsonNode item : arrayNode) {
+            String region = item.has("region") ? item.get("region").asText().toLowerCase()
+                    : item.has("langue") ? item.get("langue").asText().toLowerCase()
+                    : "wor";
+            String text = item.has("text") ? item.get("text").asText() : null;
+            if (isInvalidText(text)) {
+                continue;
+            }
+            if (region.equals(target)) {
+                return text.trim();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 按候选区域列表顺序提取文本（region 或 langue 键均可）：
+     * 依次精确匹配 preferredRegions[0..n]，全部未命中回退首个有效文本。
+     */
+    private String extractTextFromRegions(JsonNode arrayNode, List<String> preferredRegions) {
         if (arrayNode == null || !arrayNode.isArray()) {
             return null;
         }
-        String fallback = null;
-        for (JsonNode item : arrayNode) {
-            String region = item.has("region") ? item.get("region").asText().toLowerCase() : "wor";
-            String date = item.has("date") ? item.get("date").asText()
-                    : item.has("text") ? item.get("text").asText()
-                    : null;
-            if (isInvalidText(date)) {
+        String firstValid = null;
+        for (String pref : preferredRegions) {
+            if (pref == null || pref.isEmpty()) {
                 continue;
             }
-            if (region.equals(preferredRegion.toLowerCase())) {
-                return date.trim();
-            }
-            if (fallback == null) {
-                fallback = date;
+            String target = pref.toLowerCase(Locale.ROOT);
+            for (JsonNode item : arrayNode) {
+                String region = item.has("region") ? item.get("region").asText().toLowerCase(Locale.ROOT)
+                        : item.has("langue") ? item.get("langue").asText().toLowerCase(Locale.ROOT)
+                        : "wor";
+                String text = item.has("text") ? item.get("text").asText() : null;
+                if (isInvalidText(text)) {
+                    continue;
+                }
+                if (firstValid == null) {
+                    firstValid = text.trim();
+                }
+                if (region.equals(target)) {
+                    return text.trim();
+                }
             }
         }
-        return fallback != null ? fallback.trim() : null;
+        return firstValid;
+    }
+
+    /**
+     * 按候选区域列表顺序提取发行日期（dates 用 text 键，date 键兼容旧格式）：
+     * 依次精确匹配 preferredRegions[0..n]，全部未命中回退首个有效日期。
+     */
+    private String extractDateFromRegions(JsonNode arrayNode, List<String> preferredRegions) {
+        if (arrayNode == null || !arrayNode.isArray()) {
+            return null;
+        }
+        String firstValid = null;
+        for (String pref : preferredRegions) {
+            if (pref == null || pref.isEmpty()) {
+                continue;
+            }
+            String target = pref.toLowerCase(Locale.ROOT);
+            for (JsonNode item : arrayNode) {
+                String region = item.has("region") ? item.get("region").asText().toLowerCase(Locale.ROOT) : "wor";
+                String date = item.has("date") ? item.get("date").asText()
+                        : item.has("text") ? item.get("text").asText()
+                        : null;
+                if (isInvalidText(date)) {
+                    continue;
+                }
+                if (firstValid == null) {
+                    firstValid = date.trim();
+                }
+                if (region.equals(target)) {
+                    return date.trim();
+                }
+            }
+        }
+        return firstValid;
     }
 
     // ==================== 媒体清单构建 ====================
 
     /**
-     * 从 jeu.medias 构建待下载媒体项（对齐旧 enqueueMediaTasksFromGameInfo 语义）：
-     * 按类型去重（优先区域优先，非优先区域仅在缺该类时补位）、每类一条、
+     * 从 jeu.medias 构建待下载媒体项（自动区域优先级语义）：
+     * 候选区域 = 目标区域（按序）→ wor → ss，每类型按候选顺序取首个命中，
+     * 同 (type,region) 保留首次出现；全部未命中回退原序首个可用媒体；
      * 跳过不可下载/无法映射到 game 字段的类型；路径 {sys}/{ssGameId}/{type}.{ext}。
      */
-    private List<MediaItem> buildMediaItems(JsonNode jeu, Game game, Integer systemId, ResolveOptions opts, Long ssGameId) {
+    private List<MediaItem> buildMediaItems(JsonNode jeu, Game game, Integer systemId, ResolveOptions opts, Long ssGameId,
+                                            List<String> targetRegions) {
         List<MediaItem> items = new ArrayList<>();
         if (jeu == null) {
             return items;
@@ -1011,19 +1534,35 @@ public class SsProvider implements MediaSourceProvider {
         if (medias == null || !medias.isArray() || medias.size() == 0) {
             return items;
         }
-        String preferredRegion = (opts != null && opts.getRegion() != null && !opts.getRegion().isEmpty())
-                ? opts.getRegion().toLowerCase() : "wor";
+        List<String> priorityRegions = new ArrayList<>();
+        if (targetRegions != null) {
+            for (String r : targetRegions) {
+                if (r != null && !r.isEmpty()) {
+                    String lower = r.toLowerCase(Locale.ROOT);
+                    if (!priorityRegions.contains(lower)) {
+                        priorityRegions.add(lower);
+                    }
+                }
+            }
+        }
+        if (!priorityRegions.contains(RegionResolver.DEFAULT_REGION)) {
+            priorityRegions.add(RegionResolver.DEFAULT_REGION);
+        }
+        if (!priorityRegions.contains("ss")) {
+            priorityRegions.add("ss");
+        }
         boolean scrapeAll = opts != null && opts.isScrapeAllMedia();
         List<String> requestedTypes = opts != null ? opts.getMediaTypes() : null;
 
-        Map<String, JsonNode> preferredMap = new LinkedHashMap<>();
-        Map<String, JsonNode> fallbackMap = new LinkedHashMap<>();
+        List<String> typeOrder = new ArrayList<>();
+        Map<String, Map<String, JsonNode>> byTypeRegion = new LinkedHashMap<>();
+        Map<String, JsonNode> fallbackByType = new LinkedHashMap<>();
         for (JsonNode media : medias) {
             if (!media.has("type") || !media.has("url")) {
                 continue;
             }
             String type = media.get("type").asText();
-            String region = media.has("region") ? media.get("region").asText().toLowerCase() : "wor";
+            String region = media.has("region") ? media.get("region").asText().toLowerCase(Locale.ROOT) : "wor";
             boolean shouldDownload = false;
             if (scrapeAll) {
                 shouldDownload = true;
@@ -1037,22 +1576,34 @@ public class SsProvider implements MediaSourceProvider {
             if (!shouldDownload) {
                 continue;
             }
-            if (region.equals(preferredRegion)) {
-                preferredMap.put(type, media);
-            } else if (!preferredMap.containsKey(type)) {
-                fallbackMap.put(type, media);
+            if (!typeOrder.contains(type)) {
+                typeOrder.add(type);
             }
-        }
-        Map<String, JsonNode> selected = new LinkedHashMap<>(preferredMap);
-        for (Map.Entry<String, JsonNode> e : fallbackMap.entrySet()) {
-            if (!selected.containsKey(e.getKey())) {
-                selected.put(e.getKey(), e.getValue());
+            if (priorityRegions.contains(region)) {
+                byTypeRegion.computeIfAbsent(type, k -> new LinkedHashMap<>()).putIfAbsent(region, media);
+            } else {
+                fallbackByType.putIfAbsent(type, media);
             }
         }
 
-        for (Map.Entry<String, JsonNode> e : selected.entrySet()) {
-            String type = e.getKey();
-            JsonNode media = e.getValue();
+        for (String type : typeOrder) {
+            JsonNode media = null;
+            Map<String, JsonNode> regionMap = byTypeRegion.get(type);
+            if (regionMap != null) {
+                for (String region : priorityRegions) {
+                    JsonNode candidate = regionMap.get(region);
+                    if (candidate != null) {
+                        media = candidate;
+                        break;
+                    }
+                }
+            }
+            if (media == null) {
+                media = fallbackByType.get(type);
+            }
+            if (media == null) {
+                continue;
+            }
             MediaType mt = MediaType.fromNomcourt(type);
             if (mt != null && mt.isIgnorable()) {
                 continue;
@@ -1070,7 +1621,7 @@ public class SsProvider implements MediaSourceProvider {
             if (isInvalidText(url)) {
                 continue;
             }
-            String region = media.has("region") ? media.get("region").asText().toLowerCase() : "wor";
+            String region = media.has("region") ? media.get("region").asText().toLowerCase(Locale.ROOT) : "wor";
             String relativePath = buildRelativePath(game, systemId, ssGameId, type, format);
             items.add(new MediaItem(type, region, format, url, relativePath));
         }
@@ -1080,21 +1631,31 @@ public class SsProvider implements MediaSourceProvider {
     private String buildRelativePath(Game game, Integer systemId, Long ssGameId, String type, String ext) {
         String sys = systemId != null ? String.valueOf(systemId) : "unknown";
         if (ssGameId != null) {
-            return sys + "/" + ssGameId + "/" + type + "." + ext;
+            return "ss/" + sys + "/" + ssGameId + "/" + type + "." + ext;
         }
-        return sys + "/local/" + PathResolver.extractGameStem(game) + "/" + type + "." + ext;
+        return "local/" + sys + "/" + PathResolver.extractGameStem(game) + "/" + type + "." + ext;
     }
 
     // ==================== 下载辅助 ====================
 
-    /** 为下载 URL 追加/替换用户认证参数（未登录则移除 URL 内旧认证参数） */
-    private String addAuthenticationParams(String urlStr) {
+    /** 为 API URL 追加当前账号认证参数（ssid/sspassword） */
+    private void addUserAuthParams(HttpUrl.Builder ub, SourceAccount account) {
+        String username = account != null ? account.credential("username") : null;
+        String password = account != null ? account.credential("password") : null;
+        if (!isBlank(username)) {
+            ub.addQueryParameter("ssid", username);
+        }
+        if (!isBlank(password)) {
+            ub.addQueryParameter("sspassword", password);
+        }
+    }
+
+    /** 为下载 URL 追加/替换当前账号的用户认证参数（未登录则移除 URL 内旧认证参数） */
+    private String addAuthenticationParams(String urlStr, SourceAccount account) {
         try {
-            Map<String, String> settings = scraperSettingsService.getSettings();
-            String currentUsername = settings.get("username");
-            String currentPassword = settings.get("password");
-            boolean isLoggedIn = currentUsername != null && !currentUsername.isEmpty()
-                    && currentPassword != null && !currentPassword.isEmpty();
+            String currentUsername = account != null ? account.credential("username") : null;
+            String currentPassword = account != null ? account.credential("password") : null;
+            boolean isLoggedIn = !isBlank(currentUsername) && !isBlank(currentPassword);
 
             URL url = new URL(urlStr);
             String protocol = url.getProtocol();

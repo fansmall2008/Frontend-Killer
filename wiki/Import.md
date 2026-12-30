@@ -1,542 +1,113 @@
 # Import Templates
 
-Frontend-Killer supports importing game data from various frontend formats using customizable JSON templates.
+Frontend-Killer imports game collections with **v3 JSON templates**. Legacy v1/v2 templates (e.g. `pegasus.json`, `esde.json` with `"frontend"/"version": "1.0"`) are no longer used.
+
+Full format reference:
+
+- `docs/v3-templates-cn.md` / `docs/v3-templates-en.md` / `docs/v3-templates-ja.md` — template system reference (expressions, functions, variables, media discovery, examples)
+- `docs/v3-import-template-guide-cn.md` — practical guide for writing import templates
 
 ## Directory Structure
 
-Place your import templates in:
 ```
-data/rules/import/
+rules/import/          # Versioned in the repository (source of truth)
+data/rules/import/     # Runtime folder loaded by the application
 ```
 
-## Template Structure
+Edit or add templates in `rules/import/` and sync a copy to `data/rules/import/` (templates are loaded from `data/rules`); reload/restart to pick up changes.
 
-Each import template is a JSON file with the following structure:
+## Built-in Import Templates
+
+| Template (`rules/import/`) | Data file | Notes |
+|---|---|---|
+| `esde-v3.json` | `gamelist.xml` | EmulationStation / ES-DE; system info in `<provider>`, games in `<game>`, media map (`box-2D`, `ss`, `video`, `wheel`, `marquee`, `fanart`, `sstitle`, `box-2D-back`, `box-3D`, `bezel-16-9`, `support-2D`, `steamgrid`, `manuel`), `.m3u` multi-file detection |
+| `retroarch-v3.json` | `gamelist.xml` / `.lpl` | RetroArch playlist + thumbnails layout |
+| `pegasus-v3.json` | Pegasus `metainfo` | Pegasus metadata files |
+| `retrobat-v3.json` | `gamelist.xml` | RetroBat (EmulationStation-compatible) |
+| `emuelec-v3.json` | `gamelist.xml` | EmuELEC |
+| `skraper-es-v3.json` | `gamelist.xml` | Skraper-ES output |
+| `webgamelistoper-v3.json` | JSON | Frontend-Killer native full export — lossless round-trip (all fields + media) |
+
+## Template Structure (v3)
 
 ```json
 {
-  "frontend": "pegasus",
-  "name": "Pegasus Frontend",
-  "version": "1.0",
-  "description": "Import template for Pegasus frontend",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "description"
-      }
+  "templateInfo": {
+    "version": 3,
+    "direction": "import",
+    "dataFileType": "data",
+    "format": "xml",
+    "dataFile": "gamelist.xml",
+    "author": "Frontend-Killer",
+    "description": "...",
+    "notes": "..."
+  },
+  "system": {
+    "systemTag": "provider",
+    "fields": {
+      "platform.system": ["system"],
+      "platform.software": ["software"]
+    }
+  },
+  "game": {
+    "gameStartMarker": "game",
+    "multiFileDetection": {
+      "enabled": true,
+      "source": "path",
+      "trigger": "endsWith",
+      "pattern": ".m3u",
+      "content": "fileContent"
     },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["media/boxfront/{filename}.png"]
-      }
-    }
-  }
-}
-```
-
-## EmuELEC Import Template
-
-Example: `data/rules/import/emuelec.json`
-
-EmuELEC supports three gamelist.xml lookup locations:
-1. `roms/{platform}/gamelist.xml`
-2. `roms/{platform}/.gamelist.xml`
-3. `share/emuelec/configs/emulationstation/gamelists/{platform}/gamelist.xml`
-
-```json
-{
-  "frontend": "emuelec",
-  "name": "EmuELEC",
-  "version": "1.0",
-  "description": "Import template for EmuELEC frontend. Note: Users must copy downloaded_images folder to the same directory as gamelist.xml before importing.",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "desc",
-        "rating": "rating",
-        "releaseDate": "releasedate",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players"
-      }
+    "computedVariables": {
+      "filename": "stem(path)",
+      "filepath": "replace(path or '', './', '')"
     },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["downloaded_images/{platform}/box2dfront/{filename}.png"]
-      },
-      "boxBack": {
-        "source": "boxBack",
-        "rules": ["downloaded_images/{platform}/box2dback/{filename}.png"]
-      },
-      "screenshot": {
-        "source": "screenshot",
-        "rules": ["downloaded_images/{platform}/screenshot/{filename}.png"]
-      },
-      "video": {
-        "source": "video",
-        "rules": ["downloaded_images/{platform}/video/{filename}.mp4"]
-      },
-      "wheel": {
-        "source": "wheel",
-        "rules": ["downloaded_images/{platform}/wheel/{filename}.png"]
-      },
-      "fanart": {
-        "source": "fanart",
-        "rules": ["downloaded_images/{platform}/fanart/{filename}.png"]
-      }
-    }
-  }
-}
-```
-
-## EmulationStation DE (ES-DE) Import Template
-
-Example: `data/rules/import/esde.json`
-
-```json
-{
-  "frontend": "esde",
-  "name": "EmulationStation DE",
-  "version": "1.0",
-  "description": "Import template for EmulationStation Desktop Edition (ES-DE). Note: Users must copy gamelists and downloaded_media folders to the same directory before importing.",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "description",
-        "rating": "rating",
-        "releaseDate": "releaseYear",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players",
-        "hash": "hash"
-      }
+    "gameInfo": {
+      "name": ["name", "sortname"],
+      "desc": ["desc", "description"],
+      "releasedate": ["releasedate"],
+      "developer": ["developer"],
+      "publisher": ["publisher"],
+      "genre": ["genre"],
+      "players": ["players"],
+      "rating": ["rating"],
+      "path": ["path"],
+      "lang": ["lang"],
+      "region": ["region"],
+      "gameId": ["attr_id"]
     },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["downloaded_media/{platform}/boxfront/{filepath}.png"]
-      },
-      "boxBack": {
-        "source": "boxBack",
-        "rules": ["downloaded_media/{platform}/boxback/{filepath}.png"]
-      },
-      "screenshot": {
-        "source": "screenshot",
-        "rules": ["downloaded_media/{platform}/screenshot/{filepath}.png"]
-      },
-      "video": {
-        "source": "video",
-        "rules": ["downloaded_media/{platform}/video/{filepath}.mp4"]
-      },
-      "wheel": {
-        "source": "wheel",
-        "rules": ["downloaded_media/{platform}/wheel/{filepath}.png"]
-      },
-      "fanart": {
-        "source": "fanart",
-        "rules": ["downloaded_media/{platform}/fanart/{filepath}.jpg"]
-      },
-      "titlescreen": {
-        "source": "titlescreen",
-        "rules": ["downloaded_media/{platform}/titlescreen/{filepath}.png"]
-      },
-      "marquee": {
-        "source": "marquee",
-        "rules": ["downloaded_media/{platform}/marquee/{filepath}.png"]
-      },
-      "manual": {
-        "source": "manual",
-        "rules": ["downloaded_media/{platform}/manual/{filepath}.pdf"]
-      }
+    "mediaInfo": {
+      "box-2D": ["boxart", "image"],
+      "ss": ["screenshot"],
+      "video": ["video"],
+      "wheel": ["wheel"]
     }
   }
 }
 ```
 
-## Lakka Import Template
+Key points:
 
-Example: `data/rules/import/lakka.json`
+- `templateInfo.version` must be `3` and `direction` `import`.
+- `gameInfo` lists candidate field names in priority order (first non-empty wins).
+- `mediaInfo` maps **media type nomcourt** (e.g. `box-2D`, `ss`, `sstitle`) to one or more candidate names in the data file.
+- `mediaDiscovery` (see docs) lets the engine find media files on disk when the data file does not reference them.
+- Expressions and `{placeholders}` use the v3 expression engine (functions like `stem`, `replace`, `coalesce`, `concat`, `if`, `endsWith`, …). Do **not** invent functions not described in `docs/v3-templates-cn.md`.
+- `variables[]` declares user-input template variables when needed.
 
-```json
-{
-  "frontend": "lakka",
-  "name": "Lakka",
-  "version": "1.0",
-  "description": "Import template for Lakka .lpl playlist format",
-  "fileExtensions": [".lpl"],
-  "rules": {
-    "dataFile": {
-      "format": "lpl",
-      "fields": {
-        "path": "path",
-        "label": "label"
-      }
-    }
-  }
-}
-```
+## Field Name Conventions
 
-## Skraper-EmulationStation Import Template
+v3 accepts three interchangeable accessor styles for the same underlying data: API `nomcourt` (e.g. `box-2D`), DB column name, and Java field name. For media types prefer `nomcourt`. The Game field mapping is centralized in `GameMediaLinker` (see `docs/screenscraper-media-mapping.md`).
 
-Example: `data/rules/import/skraper-es.json`
+## Import Methods in the UI
 
-```json
-{
-  "frontend": "skraper-es",
-  "name": "Skraper-EmulationStation",
-  "version": "1.0",
-  "description": "Import template for Skraper-scraped data for EmulationStation frontend",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "desc",
-        "rating": "rating",
-        "releaseDate": "releasedate",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players"
-      }
-    },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["media/SKRAPER/{platform}/BOX2DFRONT/{filepath}.png"]
-      },
-      "boxBack": {
-        "source": "boxBack",
-        "rules": ["media/SKRAPER/{platform}/BOX2DBACK/{filepath}.png"]
-      },
-      "screenshot": {
-        "source": "screenshot",
-        "rules": ["media/SKRAPER/{platform}/SCREENSHOT/{filepath}.png"]
-      },
-      "video": {
-        "source": "video",
-        "rules": ["media/SKRAPER/{platform}/VIDEO/{filepath}.mp4"]
-      },
-      "wheel": {
-        "source": "wheel",
-        "rules": ["media/SKRAPER/{platform}/WHEEL/{filepath}.png"]
-      },
-      "fanart": {
-        "source": "fanart",
-        "rules": ["media/SKRAPER/{platform}/FANART/{filepath}.jpg"]
-      }
-    }
-  }
-}
-```
-
-## Pegasus Import Template
-
-Example: `data/rules/import/pegasus.json`
-
-```json
-{
-  "frontend": "pegasus",
-  "name": "Pegasus Frontend",
-  "version": "1.0",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "description",
-        "rating": "rating",
-        "releaseDate": "releaseYear",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players"
-      }
-    },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["media/boxfront/{filename}.png"]
-      },
-      "boxBack": {
-        "source": "boxBack",
-        "rules": ["media/boxback/{filename}.png"]
-      },
-      "screenShot": {
-        "source": "screenShot",
-        "rules": ["media/screenshots/{filename}.png"]
-      },
-      "banner": {
-        "source": "banner",
-        "rules": ["media/marquees/{filename}.png"]
-      },
-      "wheel": {
-        "source": "wheel",
-        "rules": ["media/wheel/{filename}.png"]
-      },
-      "video": {
-        "source": "video",
-        "rules": ["media/videos/{filename}.mp4"]
-      },
-      "thumbnail": {
-        "source": "thumbnail",
-        "rules": ["media/thumbs/{filename}.png"]
-      }
-    }
-  }
-}
-```
-
-## RetroBat Import Template
-
-Example: `data/rules/import/retrobat.json`
-
-```json
-{
-  "frontend": "retrobat",
-  "name": "RetroBat",
-  "version": "1.0",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "desc",
-        "rating": "rating",
-        "releaseDate": "releasedate",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players"
-      }
-    },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["boxart/{filename}.png"]
-      },
-      "screenShot": {
-        "source": "screenShot",
-        "rules": ["screenshots/{filename}.png"]
-      },
-      "wheel": {
-        "source": "wheel",
-        "rules": ["wheel/{filename}.png"]
-      },
-      "marquee": {
-        "source": "marquee",
-        "rules": ["marquee/{filename}.png"]
-      }
-    }
-  }
-}
-```
-
-## Field Mappings
-
-The `fields` object maps XML elements to database fields:
-
-| XML Element | Database Field | Description |
-|-------------|----------------|-------------|
-| `name` | title | Game title |
-| `path` | path | Path to the game file |
-| `description` | description | Game description |
-| `developer` | developer | Game developer |
-| `publisher` | publisher | Game publisher |
-| `genre` | genre | Game genre |
-| `releaseDate` | releaseDate | Release date |
-| `players` | players | Number of players |
-| `rating` | rating | Game rating |
-
-## Media Mappings
-
-The `media` object defines how media files are imported:
-
-```json
-"media": {
-  "boxFront": {
-    "source": "boxFront",
-    "rules": ["media/boxfront/{filename}.png", "media/boxart/{filename}.jpg"]
-  }
-}
-```
-
-| Property | Description |
-|----------|-------------|
-| `source` | Database field name |
-| `rules` | Array of path patterns to search for media files |
-
-## Media Path Variables
-
-Import templates support variables for media file path matching:
-
-| Variable | Description |
-|----------|-------------|
-| `{gameName}` | Game name (without extension) |
-| `{filename}` | Same as `{gameName}` |
-| `{filepath}` | Full game file path (without extension, including subdirectories) |
-| `{platform}` | Platform name |
-| `{ext}` | File extension |
-
-**Example usage for subdirectory media files:**
-
-```json
-"media": {
-  "screenshot": {
-    "source": "screenshot",
-    "rules": ["media/screenshot/{filepath}.{ext}"]
-  }
-}
-```
-
-For a game path `path1/path2/game.a26`, this will look for:
-- `media/screenshot/path1/path2/game.png`
+1. **Template mode** — choose a template, scan root path and scan depth, start scan & import. Platforms are created/reused automatically.
+2. **No data file** — scan ROM folders and create games from filenames only.
+3. **Libretro Thumbnails import** — import `Named_Boxarts` / `Named_Snaps` / `Named_Titles` / `Named_Logos` packs into the media cache (does not modify game fields; relink afterwards).
 
 ## Creating Custom Templates
 
-### Step 1: Analyze Your XML Format
-
-First, examine your game list XML file structure:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<gameList>
-  <game>
-    <name>Super Mario Bros.</name>
-    <path>/roms/nes/smb.zip</path>
-    <desc>A classic platformer</desc>
-    <developer>Nintendo</developer>
-    <publisher>Nintendo</publisher>
-    <genre>Platformer</genre>
-    <players>2</players>
-  </game>
-</gameList>
-```
-
-### Step 2: Create Template File
-
-Create a JSON file in `data/rules/import/`:
-
-```json
-{
-  "frontend": "custom",
-  "name": "Custom Format",
-  "version": "1.0",
-  "description": "Custom import template",
-  "fileExtensions": [".xml"],
-  "rules": {
-    "dataFile": {
-      "rootElement": "gameList",
-      "gameElement": "game",
-      "fields": {
-        "title": "name",
-        "path": "path",
-        "description": "desc",
-        "developer": "developer",
-        "publisher": "publisher",
-        "genre": "genre",
-        "players": "players"
-      }
-    },
-    "media": {
-      "boxFront": {
-        "source": "boxFront",
-        "rules": ["images/boxart/{filename}.png"]
-      }
-    }
-  }
-}
-```
-
-### Step 3: Test Import
-
-1. Place your template in `data/rules/import/`
-2. Go to Data Import page
-3. Select your template
-4. Choose your XML file
-5. Click Import
-
-## Template Configuration Options
-
-### fileExtensions
-```json
-"fileExtensions": [".xml", ".gxml"]
-```
-Supported file extensions for import.
-
-### dataFile.rootElement
-```json
-"rootElement": "gameList"
-```
-The root XML element containing all games.
-
-### dataFile.gameElement
-```json
-"gameElement": "game"
-```
-The XML element representing a single game.
-
-### dataFile.fields
-```json
-"fields": {
-  "title": "name",
-  "path": "path"
-}
-```
-Maps XML element names to database fields.
-
-### media
-```json
-"media": {
-  "boxFront": {
-    "source": "boxFront",
-    "rules": ["path/to/media/{filename}.png"]
-  }
-}
-```
-Defines media file matching rules.
-
-## Troubleshooting
-
-### Template Not Loading
-- Ensure JSON file is valid
-- Check file is in correct directory
-- Verify file extension is `.json`
-
-### Fields Not Mapping
-- Check field names match XML elements exactly
-- Use XML element names, not attribute names
-- Enable debug logging for detailed error info
-
-### Media Files Not Found
-- Check media path rules are correct
-- Verify media files exist in the expected locations
-- Use `{filepath}` variable for games in subdirectories
+1. Analyze the target frontend's data file format (XML/JSON/text) and media layout.
+2. Create `rules/import/<frontend>-v3.json` following the structure above.
+3. Copy it to `data/rules/import/` and reload/restart.
+4. Test with a small platform; you can let an AI generate the JSON directly from `docs/v3-templates-cn.md` (the doc includes a ready prompt).

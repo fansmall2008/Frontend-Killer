@@ -1,189 +1,164 @@
-# User Guide: Data Processing Pipeline
+# How to Use: From Import to Export
 
-This guide introduces the complete workflow from data acquisition to export, based on a **data pipeline** approach.
+This guide walks through the complete Frontend-Killer 2.1 data pipeline, from getting data in to exporting it for your frontend. The UI is available in 简体中文 / English / 日本語.
 
----
-
-## 📥 Stage 1: Data Acquisition
-
-### 1.1 Three Ways to Import Games
-
-The software supports three methods to import games. Choose the most suitable one based on your situation.
-
-#### Method 1: Traditional Scan
-
-**Supported Formats**: Pegasus, gamelist.xml
-
-**Media File Matching**: Uses hardcoded rules
-
-**Features**: Slower speed, fixed rules
+> After first start you must log in (see [Configuration](Configuration)). After login you land on the mode select page at `/`:
+> - **Curator Mode** `/curator` — import, scrape, edit, export
+> - **Game Mode** `/gamemode` — play in the browser (2.0+)
+> - **Big Screen Mode** `/bigscreen` — full-screen gamepad UI for handhelds / DIY arcades / thin clients (2.0.3+)
 
 ---
 
-#### Method 2: JSON Template Scan (Recommended)
+## 📥 Stage 1: Getting Data
 
-**Supported Formats**: Custom templates for multiple platforms
+### 1.1 Importing Games
 
-**Media File Matching**: Uses template-defined rules, flexible and configurable
+Open **Curator Mode → Data Import**. There are two import methods:
 
-**Features**:
-- Highly flexible
-- Templates can be custom-written
-- Supports complex matching rules
+#### Method 1: Template (recommended)
 
-> 📎 [Template Guide](Template-Guide)
+Uses a **v3 JSON import template** (`data/rules/import/`, repository source `rules/import/`) to parse the data file and match media files by template rules.
+
+**Built-in templates**: ES-DE (`esde-v3`), RetroArch (`retroarch-v3`), Pegasus (`pegasus-v3`), RetroBat (`retrobat-v3`), EmuELEC (`emuelec-v3`), Skraper-ES (`skraper-es-v3`), WebGamelistOper (`webgamelistoper-v3`, lossless round-trip).
+
+**Features**: flexible, user-editable JSON, complex media matching, `.m3u` multi-disc expansion.
+
+> Reference: `docs/v3-templates-cn.md`, `docs/v3-import-template-guide-cn.md`
+
+#### Method 2: No data file
+
+For plain ROM collections without a gamelist file. Games are created from filenames only; metadata can be filled later by scraping.
+
+> Importing automatically creates (or reuses) the platform — no need to create it beforehand.
+
+### 1.2 Scraping Metadata & Media (multi-source, 2.1)
+
+**Entry points**: the **Scrape** button on the platform / game list pages (first choose **source + account**, then source-specific options), or the **Media Download** job page (`/curator/media-download`).
+
+- **Sources**: ScreenScraper (SS) and TheGamesDB (TGDB). Add accounts in **Settings → Scrape & Media → Source accounts** (multiple accounts per source, encrypted credentials, default / enable / test).
+- **Concurrency**: SS uses server `maxThreads`; TGDB account concurrency is 1–10 (default 5). One RUNNING job per account; different accounts run in parallel.
+- **Job page**: three zones (Running / Pending / Stopped) with drag-and-drop; stop, resume, delete (optionally deleting downloaded files), pause-all / resume-all; each card shows source + account + quota (SS daily / TGDB monthly).
+- **Media layout (source-first)**: `data/scraper/games/ss/{sys}/{ssGameId}/`, `tgdb/{sys}/{tgdbId}/`, `local/{sys}/{stem}/`, `libretro/...`. On the first 2.1 start the old layout is migrated automatically (H2 backed up to `data/backup/pre-media-path-*.zip` first); the dashboard shows a one-time migration notice that can be acknowledged via `POST /api/system/media-path-migration/ack`.
+
+### 1.3 Media Cache Tools
+
+- **Relink media cache**: single game / batch / whole platform, choose a source, fill missing by default (overwrite optional).
+- **Libretro Thumbnails import**: import `Named_Boxarts` / `Named_Snaps` / `Named_Titles` / `Named_Logos` packs into the cache (does not change game fields; use relink afterwards).
+- **Cache cleanup**: Settings → Data & Maintenance → Cache cleanup removes downloaded media / orphan cache by scope; it never deletes platform/game rows, text info, `field_translation` or rom-db.
 
 ---
 
-#### Method 3: Import without Data File
+## 🔧 Stage 2: Processing Data
 
-**Use Case**: Game collections without data files (gamelist.xml)
-
-**Media Files**: Media files can be matched via template rules
-
-**Limitations**: Only basic information like game names can be imported due to missing data files.
-
----
-
-**Note**: You don't need to create a platform before importing. The import action will automatically create the platform.
-
----
-
-## 🔧 Stage 2: Data Processing
-
-### 2.1 Edit Game Information
-
-#### Platform Editing
-
-**Recommended Action**: After importing a platform, first click the platform name to modify its information.
-
-**Platform Operations**:
+### 2.1 Platforms
 
 | Action | Description |
 |--------|-------------|
-| View | View platform details and game list |
-| Edit | Modify platform name, path, etc. |
-| Delete | Delete platform and all its games (use with caution) |
-| Translate | Translate **all game information within the platform** (not platform itself) |
-| Split | Split platform into new platforms or game subsets |
+| View | Platform details and game list |
+| Edit | Name, paths, bound system, etc. |
+| Delete | Delete platform and its games (media cache on disk is kept) |
+| Scrape | Start scraping / media jobs for the platform (choose source + account in 2.1) |
+| Split / Merge | Platform merge and create subsets by condition |
 
----
+### 2.2 Editing Games
 
-#### Split Function Details
-
-**Purpose**: Separate games from current platform based on conditions
-
-**Split Options**:
-1. **Split to New Platform**: Create an independent new platform
-2. **Split to Game Subset**: Create a temporary game subset
-
-> ⚠️ **Note**: The split operation **does not delete games from the original platform**, it only copies the games to be split.
-
-**Game Subset Features**:
-- Edit game data freely within the subset
-- Sync edited data back to the original platform when done
-- Ideal for testing and processing without affecting original data
-
----
-
-#### Translation Function
-
-**Description**: Translates all game information (names, descriptions, etc.) within a platform
-
-**Notes**:
-- Translation scope: All game data within the platform
-- Translation API settings must be configured first
-- See [Translation API Settings](Translation-API-Settings) for detailed configuration
-
-### 2.2 Media Files (Feature Not Yet Developed)
+- The game list supports search, filters (platform, developer, genre, scrape status, …), batch edit, batch delete and batch migrate.
+- The game edit page edits name / translated name, desc / translated desc, developer, publisher, genre, players, rating, release date, language, region, sort name, media paths, etc.
+- **Temporary subsets** let you snapshot filtered games, edit inside the subset and sync back without touching the original data.
 
 ### 2.3 Data Cleaning
 
-**Remove Invalid Data**:
-1. Filter invalid games (e.g., missing files)
-2. Select and delete
+- Filter invalid games (e.g. missing files) and delete them.
+- Search for duplicates or inconsistent names.
 
-**Data Standardization**:
-- Use search function to find duplicate games
-- Standardize game naming conventions
+### 2.4 Translating Game Information
 
-### 2.4 Translate Game Information
-
-**Batch Translation**:
-1. Select games to translate
-2. Click "Batch Translate"
-3. Select target language
-4. Click "Start Translation"
+- **Toolbox → Translation** (`/curator/tools`): batch-translate game `name` / `desc` and ROM-DB `game_name` into a target language; results go to `field_translation`.
+- Configure engines first (any OpenAI-compatible endpoint or raw JSON service); stored in `data/rules/translation-config.json`.
+- Export templates `esde-v3-translated` / `pegasus-v3-translated` let you pick a language for translated fields.
 
 ---
 
-## 📤 Stage 3: Data Export
+## 📤 Stage 3: Exporting Data
 
-### 3.1 Select Export Template
+### 3.1 Choose an Export Template
 
-Choose the appropriate template based on your target device:
+Built-in v3 templates (`data/rules/export/`):
 
-| Template | Target Device | Description |
-|----------|--------------|-------------|
-| ES-DE | PC/Linux | Most features, supports multiple media types |
-| Pegasus | Multi-platform | Lightweight, cross-platform |
-| RetroBat | Windows | Integrated with RetroArch |
-| Lakka | Embedded | Compact gaming system |
-| EmuELEC | Embedded | Multi-emulator support |
+| Template | Target | Notes |
+|----------|--------|-------|
+| ES-DE (`esde-v3` / `esde-v3-translated`) | PC / Linux / handhelds | `gamelist.xml` + `downloaded_media/`, translated variant |
+| RetroArch (`retroarch-v3` / `retroarch-folder-v3`) | Multi-platform | `gamelist.xml` / folder layout |
+| Pegasus (`pegasus-v3` / `pegasus-v3-translated`) | Multi-platform | Pegasus metainfo, translated variant |
+| RetroBat (`retrobat-v3`) | Windows | RetroArch integration |
+| EmuELEC (`emuelec-v3`) | Embedded | Multi-emulator |
+| USB Loader GX (`usbloadergx-wii-v3`) | Wii | DiscID naming, WBFS split (needs wit) |
+| `games-media-v3` | Generic | ROM + media folders only, no gamelist |
 
-### 3.2 Configure Export Options
+### 3.2 Export Options
 
-1. Click "Export" in the left menu
-2. **Select Platforms**: Check platforms to export (multiple selection supported)
-3. **Select Template**: Choose target frontend from dropdown menu
-4. **Set Output Path**: Specify export directory
-5. **Select Export Content**:
-   - ✅ Game list file (gamelist.xml)
-   - ✅ Media files (covers, screenshots, videos)
-   - ⬜ ROM files (if needed)
-6. **Advanced Settings**:
-   - Thread count (affects export speed)
-   - Media type filter (export only selected types)
+1. Click **Export** in the sidebar
+2. Select platforms / game scope
+3. Select the template
+4. Set the output directory (default `data/output`)
+5. Choose content: game list file, media files, ROM files (as supported by the template)
+6. Advanced: media resize rules, `.m3u` / `.cue` handling, template actions (`format-convert`: chdman / ffmpeg / ciso / ECM; `wbfs-split`), export language
 
-### 3.3 Execute Export
+### 3.3 Run the Export
 
-1. Click "Start Export"
-2. Monitor export progress
-3. After completion:
-   - Verify file integrity
-   - Check export logs
+1. Click **Start Export**
+2. Watch progress and results
+3. Check the output directory and logs
+
+> External tools (chdman / ffmpeg / wit) are configured in **Settings → General → Environment preflight** or the toolbox. Missing tools make the related export actions unavailable with a clear warning.
 
 ---
 
-## ⚙️ Stage 4: Software Settings
+## 🕹️ Stage 4: Other Working Modes
 
-### 4.1 Data Backup
+### 4.1 Game Mode (2.0+)
 
-1. Go to "System Settings" → "Data Backup"
-2. **Backup**: Backup current game data
-3. **Restore**: Restore from backup
-4. **Initialize**: Initialize database
+- Open `/gamemode`; a platform maps to a WebPlayer system via its bound scraper system (36 systems).
+- Multi-level platform folders, global BIOS batch import (files / folders / ZIP) and per-system BIOS groups / core-option dropdowns.
+- Bring your own cores (`data/webplayer/cores`) and BIOS (`data/bios/{systemKey}/`) — not provided by this software.
+- Three-tier settings: game > platform > system > built-in default.
 
-### 4.2 Language Settings
+### 4.2 Big Screen Mode (2.0.3+)
 
-1. Use the dropdown menu
-2. Select target language (中文/English)
-3. Page will refresh automatically
+- Open `/bigscreen`: full-screen gamepad/keyboard navigation for Steam Deck / handheld / DIY arcade / thin client setups.
+
+### 4.3 Game Service / Agent (2.1)
+
+- **Settings → Game Service**: enable the service, generate pair codes (a new code invalidates the old one), manage devices (rename / rotate token / revoke).
+- Remote FK Agent devices pair with `POST /api/agent/v1/register` + pair code, then use a Bearer token for platforms, games, ROM files and media. Contract: `docs/agent-api-v1.md`; Java SDK: fkl-sdk repository.
 
 ---
 
-## 🔄 Complete Pipeline Example
+## ⚙️ Stage 5: Application Settings
+
+- **General**: runtime info, environment preflight (chdman / ffmpeg / wit), language, themes, sound.
+- **Scrape & Media**: source accounts (add ScreenScraper / TheGamesDB), Libretro Thumbnails import, game list display, ROM identification DB (DAT) import.
+- **Data & Maintenance**: backup / restore / initialize database, cache cleanup.
+- **Game Service**: Agent service toggle and device management.
+- **About**: version and third-party notices.
+
+---
+
+## 🔄 Pipeline Overview
 
 ```
-Data Acquisition → Data Processing → Data Export → Deployment
-     ↓               ↓               ↓
-  Scan Games    Edit Info     Select Template
-  Import List   Add Covers    Set Path
-  Manual Add    Batch Translate  Execute Export
+Get data → Scrape metadata/media → Process → Export → Deploy
+    ↓               ↓                 ↓         ↓
+ Template       source+account     edit/      template
+ No-data scan   three-zone jobs    translate  options
+ Libretro       relink cache       subsets    run export
 ```
 
-## 📚 Related Documentation
+## 📚 Related Docs
 
-- [Installation Guide](Installation) - Detailed installation instructions
-- [Configuration Guide](Configuration) - Advanced configuration options
-- [Troubleshooting](Troubleshooting) - Solutions to common issues
+- [Installation](Installation)
+- [Configuration](Configuration)
+- [Features](Features)
+- [Import Templates](Import) / [Export Rules](Export)
+- [Translation Config](Translation)
+- [Troubleshooting](Troubleshooting)

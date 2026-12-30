@@ -1,0 +1,636 @@
+{
+  "source": "tgdb",
+  "note": "Local platform.system_id (ScreenScraper system id) -> TheGamesDB platform id (from official /v1/Platforms list).",
+  "platforms": [
+    {
+      "systemId": 1,
+      "platformId": "18",
+      "platformName": "Sega Genesis"
+    },
+    {
+      "systemId": 2,
+      "platformId": "35",
+      "platformName": "Sega Master System"
+    },
+    {
+      "systemId": 3,
+      "platformId": "7",
+      "platformName": "Nintendo Entertainment System (NES)"
+    },
+    {
+      "systemId": 4,
+      "platformId": "6",
+      "platformName": "Super Nintendo (SNES)"
+    },
+    {
+      "systemId": 6,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 7,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 8,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 9,
+      "platformId": "4",
+      "platformName": "Nintendo Game Boy"
+    },
+    {
+      "systemId": 10,
+      "platformId": "41",
+      "platformName": "Nintendo Game Boy Color"
+    },
+    {
+      "systemId": 11,
+      "platformId": "4918",
+      "platformName": "Nintendo Virtual Boy"
+    },
+    {
+      "systemId": 12,
+      "platformId": "5",
+      "platformName": "Nintendo Game Boy Advance"
+    },
+    {
+      "systemId": 13,
+      "platformId": "2",
+      "platformName": "Nintendo GameCube"
+    },
+    {
+      "systemId": 14,
+      "platformId": "3",
+      "platformName": "Nintendo 64"
+    },
+    {
+      "systemId": 15,
+      "platformId": "8",
+      "platformName": "Nintendo DS"
+    },
+    {
+      "systemId": 16,
+      "platformId": "9",
+      "platformName": "Nintendo Wii"
+    },
+    {
+      "systemId": 17,
+      "platformId": "4912",
+      "platformName": "Nintendo 3DS"
+    },
+    {
+      "systemId": 18,
+      "platformId": "38",
+      "platformName": "Nintendo Wii U"
+    },
+    {
+      "systemId": 19,
+      "platformId": "33",
+      "platformName": "Sega 32X"
+    },
+    {
+      "systemId": 20,
+      "platformId": "21",
+      "platformName": "Sega CD"
+    },
+    {
+      "systemId": 21,
+      "platformId": "20",
+      "platformName": "Sega Game Gear"
+    },
+    {
+      "systemId": 22,
+      "platformId": "17",
+      "platformName": "Sega Saturn"
+    },
+    {
+      "systemId": 23,
+      "platformId": "16",
+      "platformName": "Sega Dreamcast"
+    },
+    {
+      "systemId": 25,
+      "platformId": "4922",
+      "platformName": "Neo Geo Pocket"
+    },
+    {
+      "systemId": 26,
+      "platformId": "22",
+      "platformName": "Atari 2600"
+    },
+    {
+      "systemId": 27,
+      "platformId": "28",
+      "platformName": "Atari Jaguar"
+    },
+    {
+      "systemId": 28,
+      "platformId": "4924",
+      "platformName": "Atari Lynx"
+    },
+    {
+      "systemId": 29,
+      "platformId": "25",
+      "platformName": "3DO"
+    },
+    {
+      "systemId": 30,
+      "platformId": "4938",
+      "platformName": "N-Gage"
+    },
+    {
+      "systemId": 31,
+      "platformId": "34",
+      "platformName": "TurboGrafx 16"
+    },
+    {
+      "systemId": 32,
+      "platformId": "14",
+      "platformName": "Microsoft Xbox"
+    },
+    {
+      "systemId": 33,
+      "platformId": "15",
+      "platformName": "Microsoft Xbox 360"
+    },
+    {
+      "systemId": 34,
+      "platformId": "4920",
+      "platformName": "Microsoft Xbox One"
+    },
+    {
+      "systemId": 36,
+      "platformId": "5014",
+      "platformName": "Acorn Atom"
+    },
+    {
+      "systemId": 37,
+      "platformId": "5013",
+      "platformName": "BBC Micro"
+    },
+    {
+      "systemId": 40,
+      "platformId": "26",
+      "platformName": "Atari 5200"
+    },
+    {
+      "systemId": 41,
+      "platformId": "27",
+      "platformName": "Atari 7800"
+    },
+    {
+      "systemId": 42,
+      "platformId": "4937",
+      "platformName": "Atari ST"
+    },
+    {
+      "systemId": 43,
+      "platformId": "4943",
+      "platformName": "Atari 800"
+    },
+    {
+      "systemId": 44,
+      "platformId": "4968",
+      "platformName": "Bally Astrocade"
+    },
+    {
+      "systemId": 45,
+      "platformId": "4925",
+      "platformName": "WonderSwan"
+    },
+    {
+      "systemId": 46,
+      "platformId": "4926",
+      "platformName": "WonderSwan Color"
+    },
+    {
+      "systemId": 48,
+      "platformId": "31",
+      "platformName": "Colecovision"
+    },
+    {
+      "systemId": 50,
+      "platformId": "34",
+      "platformName": "TurboGrafx 16"
+    },
+    {
+      "systemId": 52,
+      "platformId": "4950",
+      "platformName": "Game & Watch"
+    },
+    {
+      "systemId": 53,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 54,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 55,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 56,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 57,
+      "platformId": "10",
+      "platformName": "Sony Playstation"
+    },
+    {
+      "systemId": 58,
+      "platformId": "11",
+      "platformName": "Sony Playstation 2"
+    },
+    {
+      "systemId": 59,
+      "platformId": "12",
+      "platformName": "Sony Playstation 3"
+    },
+    {
+      "systemId": 60,
+      "platformId": "4919",
+      "platformName": "Sony Playstation 4"
+    },
+    {
+      "systemId": 61,
+      "platformId": "13",
+      "platformName": "Sony Playstation Portable"
+    },
+    {
+      "systemId": 62,
+      "platformId": "39",
+      "platformName": "Sony Playstation Vita"
+    },
+    {
+      "systemId": 63,
+      "platformId": "4916",
+      "platformName": "Android"
+    },
+    {
+      "systemId": 64,
+      "platformId": "4911",
+      "platformName": "Amiga"
+    },
+    {
+      "systemId": 65,
+      "platformId": "4914",
+      "platformName": "Amstrad CPC"
+    },
+    {
+      "systemId": 66,
+      "platformId": "40",
+      "platformName": "Commodore 64"
+    },
+    {
+      "systemId": 67,
+      "platformId": "4966",
+      "platformName": "Epoch Super Cassette Vision"
+    },
+    {
+      "systemId": 68,
+      "platformId": "24",
+      "platformName": "Neo Geo MVS"
+    },
+    {
+      "systemId": 69,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 70,
+      "platformId": "4956",
+      "platformName": "Neo Geo CD"
+    },
+    {
+      "systemId": 72,
+      "platformId": "4930",
+      "platformName": "PC-FX"
+    },
+    {
+      "systemId": 73,
+      "platformId": "4945",
+      "platformName": "Commodore VIC-20"
+    },
+    {
+      "systemId": 74,
+      "platformId": "4964",
+      "platformName": "Casio PV-1000"
+    },
+    {
+      "systemId": 75,
+      "platformId": "23",
+      "platformName": "Arcade"
+    },
+    {
+      "systemId": 76,
+      "platformId": "4913",
+      "platformName": "Sinclair ZX Spectrum"
+    },
+    {
+      "systemId": 77,
+      "platformId": "5010",
+      "platformName": "Sinclair ZX81"
+    },
+    {
+      "systemId": 78,
+      "platformId": "4974",
+      "platformName": "Entex Adventure Vision"
+    },
+    {
+      "systemId": 79,
+      "platformId": "4931",
+      "platformName": "Sharp X68000"
+    },
+    {
+      "systemId": 80,
+      "platformId": "4928",
+      "platformName": "Fairchild Channel F"
+    },
+    {
+      "systemId": 81,
+      "platformId": "4976",
+      "platformName": "Action Max"
+    },
+    {
+      "systemId": 82,
+      "platformId": "4923",
+      "platformName": "Neo Geo Pocket Color"
+    },
+    {
+      "systemId": 84,
+      "platformId": "4944",
+      "platformName": "Acorn Archimedes"
+    },
+    {
+      "systemId": 85,
+      "platformId": "4954",
+      "platformName": "Acorn Electron"
+    },
+    {
+      "systemId": 86,
+      "platformId": "4942",
+      "platformName": "Apple II"
+    },
+    {
+      "systemId": 87,
+      "platformId": "4999",
+      "platformName": "Amstrad GX4000"
+    },
+    {
+      "systemId": 90,
+      "platformId": "4948",
+      "platformName": "Mega Duck"
+    },
+    {
+      "systemId": 91,
+      "platformId": "4952",
+      "platformName": "Dragon 32/64"
+    },
+    {
+      "systemId": 94,
+      "platformId": "4963",
+      "platformName": "Emerson Arcadia 2001"
+    },
+    {
+      "systemId": 97,
+      "platformId": "4978",
+      "platformName": "Fujitsu FM-7"
+    },
+    {
+      "systemId": 98,
+      "platformId": "4991",
+      "platformName": "Casio Loopy"
+    },
+    {
+      "systemId": 99,
+      "platformId": "5007",
+      "platformName": "Commodore Plus/4"
+    },
+    {
+      "systemId": 101,
+      "platformId": "5015",
+      "platformName": "GP32"
+    },
+    {
+      "systemId": 102,
+      "platformId": "4939",
+      "platformName": "Vectrex"
+    },
+    {
+      "systemId": 104,
+      "platformId": "4927",
+      "platformName": "Magnavox Odyssey 2"
+    },
+    {
+      "systemId": 105,
+      "platformId": "34",
+      "platformName": "TurboGrafx 16"
+    },
+    {
+      "systemId": 106,
+      "platformId": "4936",
+      "platformName": "Famicom Disk System"
+    },
+    {
+      "systemId": 109,
+      "platformId": "4949",
+      "platformName": "SEGA SG-1000"
+    },
+    {
+      "systemId": 111,
+      "platformId": "4911",
+      "platformName": "Amiga"
+    },
+    {
+      "systemId": 113,
+      "platformId": "4929",
+      "platformName": "MSX"
+    },
+    {
+      "systemId": 114,
+      "platformId": "4955",
+      "platformName": "TurboGrafx CD"
+    },
+    {
+      "systemId": 115,
+      "platformId": "32",
+      "platformName": "Intellivision"
+    },
+    {
+      "systemId": 116,
+      "platformId": "4929",
+      "platformName": "MSX"
+    },
+    {
+      "systemId": 117,
+      "platformId": "4929",
+      "platformName": "MSX"
+    },
+    {
+      "systemId": 118,
+      "platformId": "4929",
+      "platformName": "MSX"
+    },
+    {
+      "systemId": 120,
+      "platformId": "4988",
+      "platformName": "V.Smile"
+    },
+    {
+      "systemId": 121,
+      "platformId": "4940",
+      "platformName": "Game.com"
+    },
+    {
+      "systemId": 130,
+      "platformId": "4947",
+      "platformName": "Amiga CD32"
+    },
+    {
+      "systemId": 133,
+      "platformId": "4917",
+      "platformName": "Philips CD-i"
+    },
+    {
+      "systemId": 135,
+      "platformId": "1",
+      "platformName": "PC"
+    },
+    {
+      "systemId": 136,
+      "platformId": "1",
+      "platformName": "PC"
+    },
+    {
+      "systemId": 137,
+      "platformId": "1",
+      "platformName": "PC"
+    },
+    {
+      "systemId": 138,
+      "platformId": "1",
+      "platformName": "PC"
+    },
+    {
+      "systemId": 142,
+      "platformId": "24",
+      "platformName": "Neo Geo MVS"
+    },
+    {
+      "systemId": 146,
+      "platformId": "37",
+      "platformName": "Mac OS"
+    },
+    {
+      "systemId": 171,
+      "platformId": "29",
+      "platformName": "Atari Jaguar CD"
+    },
+    {
+      "systemId": 205,
+      "platformId": "4953",
+      "platformName": "Texas Instruments TI-99/4A"
+    },
+    {
+      "systemId": 207,
+      "platformId": "4959",
+      "platformName": "Watara Supervision"
+    },
+    {
+      "systemId": 208,
+      "platformId": "4934",
+      "platformName": "PC-98"
+    },
+    {
+      "systemId": 211,
+      "platformId": "4957",
+      "platformName": "Nintendo Pokémon Mini"
+    },
+    {
+      "systemId": 220,
+      "platformId": "4977",
+      "platformName": "Sharp X1"
+    },
+    {
+      "systemId": 221,
+      "platformId": "4933",
+      "platformName": "PC-88"
+    },
+    {
+      "systemId": 225,
+      "platformId": "4971",
+      "platformName": "Nintendo Switch"
+    },
+    {
+      "systemId": 240,
+      "platformId": "5008",
+      "platformName": "Commodore PET"
+    },
+    {
+      "systemId": 241,
+      "platformId": "5005",
+      "platformName": "VTech CreatiVision"
+    },
+    {
+      "systemId": 250,
+      "platformId": "4958",
+      "platformName": "Sega Pico"
+    },
+    {
+      "systemId": 253,
+      "platformId": "4932",
+      "platformName": "FM Towns Marty"
+    },
+    {
+      "systemId": 266,
+      "platformId": "5004",
+      "platformName": "Gamate"
+    },
+    {
+      "systemId": 281,
+      "platformId": "4994",
+      "platformName": "Interton VC 4000"
+    },
+    {
+      "systemId": 284,
+      "platformId": "4980",
+      "platformName": "Sony Playstation 5"
+    },
+    {
+      "systemId": 296,
+      "platformId": "5021",
+      "platformName": "Nintendo Switch 2"
+    },
+    {
+      "systemId": 300,
+      "platformId": "4965",
+      "platformName": "Epoch Cassette Vision"
+    },
+    {
+      "systemId": 302,
+      "platformId": "5018",
+      "platformName": "J2ME"
+    },
+    {
+      "systemId": 308,
+      "platformId": "4988",
+      "platformName": "V.Smile"
+    },
+    {
+      "systemId": 317,
+      "platformId": "4960",
+      "platformName": "Tomy Tutor"
+    }
+  ]
+}

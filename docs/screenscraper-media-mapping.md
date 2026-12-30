@@ -3,6 +3,8 @@
 ## 概述
 本文档定义了 ScreenScraper API 返回的媒体类型与 Game 实体类字段之间的完整映射关系。
 
+> **2.1 补充**：Game 的媒体字段现已由多数据源共享（ScreenScraper / TheGamesDB 等）。各源返回的媒体类型统一经 `GameMediaLinker.mapMediaTypeToGameField()` 归一化后再写入 Game 字段；媒体文件落盘采用源优先布局（`data/scraper/games/ss/...`、`tgdb/...`、`local/...`、`libretro/...`），以 `media_asset` 为权威索引，详见 `docs/scrape-multi-source-design.md`。
+
 ---
 
 ## 1. 封面/包装盒类
@@ -157,24 +159,27 @@
 
 ## 代码实现位置
 
-### 1. ScraperServiceImpl.java
+> 2.1 现状：旧 `ScraperServiceImpl.updateGameMediaPath()` / `MediaDownloadServiceImpl` 已随刮削重写移除，统一入口为 `GameMediaLinker`。
 
-- `mapMediaTypeToGameField()` 方法：[ScraperServiceImpl.java#L1544](file:///d:/code/webGamelistOper/src/main/java/com/gamelist/service/impl/ScraperServiceImpl.java#L1544)
-- `updateGameMediaPath()` 方法：[ScraperServiceImpl.java#L1594](file:///d:/code/webGamelistOper/src/main/java/com/gamelist/service/impl/ScraperServiceImpl.java#L1594)
+### 1. GameMediaLinker.java（唯一映射源）
 
-### 2. MediaDownloadServiceImpl.java
+- `mapMediaTypeToGameField()`：`src/main/java/com/gamelist/service/media/GameMediaLinker.java`（约 L108）
+- `link(...)` / `migrateLocalToMatchedDir(...)`：写回 Game 媒体字段并维护媒体目录归属
 
-- `mapMediaTypeToGameField()` 方法：与 ScraperServiceImpl 中的对应关系需保持一致
+### 2. 调用方
 
-### 3. GameServiceImpl.java
+- `SsProvider.java`（约 L1611）：ScreenScraper 媒体类型归一化后调用 `GameMediaLinker`
+- `MediaJobService.java`（约 L703）：任务收尾/索引阶段复用同一映射
 
-- `setGameMediaField()` 方法：[GameServiceImpl.java#L3950](file:///d:/code/webGamelistOper/src/main/java/com/gamelist/service/impl/GameServiceImpl.java#L3950)
+### 3. 其他
+
+- `MediaAssetService.indexFile(...)`：按 `source + identity + mediaType` 建立 `media_asset` 索引（媒体文件权威路径）
 
 ---
 
 ## 注意事项
 
-1. **三种模式保持一致**：刮削模式、传统导入模式、模板导入模式的字段映射关系必须完全一致
+1. **映射唯一**：刮削、模板导入等所有写入路径都必须经 `GameMediaLinker`，不得各自维护映射表
 2. **映射更新**：ScreenScraper 新增媒体类型时，需同步更新本文档及相关代码
 3. **字段废弃**：废弃字段不再使用新数据写入，但旧数据仍保留
 4. **别名处理**：代码中需要兼容同类型的多个别名
@@ -183,6 +188,6 @@
 
 ## 最后更新
 
-- 更新日期：2026-05-31
+- 更新日期：2026-12-30（补充多源共享映射与源优先布局；修正代码位置）
 - 维护者：项目开发团队
 

@@ -41,4 +41,22 @@ public class MediaSourceProviderRegistry {
     public boolean contains(String sourceId) {
         return sourceId != null && providers.containsKey(sourceId);
     }
+
+    /** 按 sourceId 取源描述（供 /api/scrape-sources 与前端 schema 渲染）；未注册返回 null */
+    public SourceDescriptor descriptor(String sourceId) {
+        MediaSourceProvider p = get(sourceId);
+        return p != null ? p.descriptor() : null;
+    }
+
+    /** 全部已注册源的描述（按注册顺序） */
+    public List<SourceDescriptor> allDescriptors() {
+        List<SourceDescriptor> list = new ArrayList<>();
+        for (MediaSourceProvider p : providers.values()) {
+            SourceDescriptor d = p.descriptor();
+            if (d != null) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
 }

@@ -110,29 +110,48 @@ public final class PathResolver {
         return path;
     }
 
-    // ==================== 刮削媒体目录规则（稳定键：SS 系统/游戏 ID） ====================
+    // ==================== 刮削媒体目录规则（源优先布局 + 稳定键） ====================
 
     /** 刮削媒体根目录 */
     public static final String MEDIA_BASE = "./data/scraper/games";
 
     /**
-     * 计算游戏的刮削媒体目录（新路径规则）：
+     * 计算游戏的刮削媒体目录（新路径规则，源优先）：
      * <ul>
-     *   <li>已匹配 ScreenScraper 的游戏: {MEDIA_BASE}/{ssSystemId}/{ssGameId}/</li>
-     *   <li>未匹配的游戏:              {MEDIA_BASE}/{ssSystemId}/local/{stem}/</li>
+     *   <li>已匹配源侧 ID: {MEDIA_BASE}/{source}/{sys}/{sourceGameId}/</li>
+     *   <li>未匹配（或缺少源侧 ID）: {MEDIA_BASE}/local/{sys}/{stem}/</li>
      * </ul>
-     * ssSystemId 为 null（平台未绑定系统）时使用 "unknown" 兜底。
+     * sys 为 null / <=0（平台未绑定系统）时使用 "unknown" 兜底。
      *
-     * @param game       游戏记录（取 ssGameId / path）
-     * @param ssSystemId 平台绑定的 ScreenScraper 系统 ID
+     * @param game         游戏记录（取 path 提取 stem）
+     * @param systemId     平台绑定的系统 ID
+     * @param source       源标识（ss / tgdb / ...）
+     * @param sourceGameId 源侧游戏 ID
      * @return 媒体目录路径（不会自动创建）
      */
-    public static Path resolveGameMediaDir(Game game, Integer ssSystemId) {
-        String sys = ssSystemId != null ? String.valueOf(ssSystemId) : "unknown";
-        if (game.getSsGameId() != null) {
-            return Paths.get(MEDIA_BASE, sys, String.valueOf(game.getSsGameId()));
+    public static Path resolveGameMediaDir(Game game, Integer systemId, String source, String sourceGameId) {
+        String sys = systemId != null && systemId > 0 ? String.valueOf(systemId) : "unknown";
+        if (source != null && !source.isBlank() && sourceGameId != null && !sourceGameId.isBlank()) {
+            return Paths.get(MEDIA_BASE, source.trim(), sys, sourceGameId.trim());
         }
-        return Paths.get(MEDIA_BASE, sys, "local", extractGameStem(game));
+        return resolveLocalMediaDir(game, systemId);
+    }
+
+    /** 未匹配 / 本地命名空间目录：{MEDIA_BASE}/local/{sys}/{stem}/ */
+    public static Path resolveLocalMediaDir(Game game, Integer systemId) {
+        String sys = systemId != null && systemId > 0 ? String.valueOf(systemId) : "unknown";
+        return Paths.get(MEDIA_BASE, "local", sys, extractGameStem(game));
+    }
+
+    /**
+     * 计算游戏的刮削媒体目录（兼容旧签名，按 SS 匹配状态推导源优先布局）：
+     * ssGameId 非空 → ss/{sys}/{ssGameId}/；否则 local/{sys}/{stem}/。
+     */
+    public static Path resolveGameMediaDir(Game game, Integer ssSystemId) {
+        if (game.getSsGameId() != null) {
+            return resolveGameMediaDir(game, ssSystemId, "ss", String.valueOf(game.getSsGameId()));
+        }
+        return resolveLocalMediaDir(game, ssSystemId);
     }
 
     /**

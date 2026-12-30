@@ -20,7 +20,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 访问鉴权过滤器：所有请求默认要求登录，仅放行登录页/公开静态资源/登录 API 与
- * localhost 回环（可配置，见 {@code app.auth.localhost-bypass}）。
+ * localhost 回环（默认关闭，见 {@code app.auth.localhost-bypass}）。Agent API（{@code /api/agent/v1/**}）
+ * 交给 {@link com.gamelist.agent.AgentAuthFilter} 做 Bearer Token 鉴权，不走网页登录 Cookie。
  *
  * - 页面请求未登录 → 302 跳转 /login?redirect=原路径
  * - API 请求未登录 → 401 JSON（前端 auth-guard.js 捕获后统一跳登录页）
@@ -43,6 +44,9 @@ public class AuthFilter extends OncePerRequestFilter {
             "/css/", "/js/", "/locales/", "/images/", "/img/", "/guide-sprites/", "/fonts/"
     };
 
+    /** 本机守护程序优雅停机端点：不走网页登录 Cookie，由 LocalShutdownController 校验守护令牌 */
+    public static final String LOCAL_SHUTDOWN_PATH = "/api/system/local-shutdown";
+
     private final AuthService authService;
 
     public AuthFilter(AuthService authService) {
@@ -56,6 +60,19 @@ public class AuthFilter extends OncePerRequestFilter {
         String contextPath = request.getContextPath();
         if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
             uri = uri.substring(contextPath.length());
+        }
+
+        // Agent API 使用独立的 Bearer Token 鉴权（见 AgentAuthFilter），不走网页登录 Cookie；
+        // 管理端 /api/agent-admin/** 仍走本过滤器的 Cookie 登录鉴权
+        if (uri.startsWith("/api/agent/v1")) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        // 本机守护程序的优雅停机端点：仅当进程带 --fk.guardian.token 启动时才由控制器放行
+        if (LOCAL_SHUTDOWN_PATH.equals(uri)) {
+            chain.doFilter(request, response);
+            return;
         }
 
         if (isPublic(uri) || (authService.isLocalhostBypass() && isLocalhost(request))) {

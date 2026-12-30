@@ -27,11 +27,13 @@ import com.gamelist.model.GameIdentity;
 import com.gamelist.model.IdentityKey;
 import com.gamelist.model.IdentitySourceId;
 import com.gamelist.model.MediaAsset;
+import com.gamelist.model.MediaSourceAccount;
 import com.gamelist.model.MediaType;
 import com.gamelist.model.Platform;
 import com.gamelist.model.ScraperSystem;
 import com.gamelist.service.GameIdentityService;
 import com.gamelist.service.GameService;
+import com.gamelist.service.MediaSourceAccountService;
 import com.gamelist.service.PlatformService;
 import com.gamelist.util.PathResolver;
 
@@ -52,6 +54,7 @@ public class MediaCacheService {
     private static final Logger logger = LoggerFactory.getLogger(MediaCacheService.class);
 
     public static final String SOURCE_SS = "ss";
+    public static final String SOURCE_TGDB = "tgdb";
     public static final String SOURCE_LIBRETRO = "libretro";
 
     /** Libretro Thumbnails 目录 → MediaType.nomcourt（设计 §8.2） */
@@ -70,6 +73,7 @@ public class MediaCacheService {
     private final MediaAssetService mediaAssetService;
     private final MediaSourceProviderRegistry registry;
     private final ScraperSystemMapper scraperSystemMapper;
+    private final MediaSourceAccountService accountService;
 
     public MediaCacheService(GameService gameService,
                              PlatformService platformService,
@@ -77,7 +81,8 @@ public class MediaCacheService {
                              GameMediaLinker gameMediaLinker,
                              MediaAssetService mediaAssetService,
                              MediaSourceProviderRegistry registry,
-                             ScraperSystemMapper scraperSystemMapper) {
+                             ScraperSystemMapper scraperSystemMapper,
+                             MediaSourceAccountService accountService) {
         this.gameService = gameService;
         this.platformService = platformService;
         this.gameIdentityService = gameIdentityService;
@@ -85,6 +90,7 @@ public class MediaCacheService {
         this.mediaAssetService = mediaAssetService;
         this.registry = registry;
         this.scraperSystemMapper = scraperSystemMapper;
+        this.accountService = accountService;
     }
 
     // ==================== 可用源列表 ====================
@@ -93,13 +99,29 @@ public class MediaCacheService {
     public Map<String, Object> listSources() {
         List<Map<String, Object>> sources = new ArrayList<>();
 
-        MediaSourceProvider ss = registry.get(SOURCE_SS);
-        Map<String, Object> ssMap = new LinkedHashMap<>();
-        ssMap.put("id", SOURCE_SS);
-        ssMap.put("name", ss != null && !isBlank(ss.displayName()) ? ss.displayName() : "ScreenScraper");
-        ssMap.put("available", ss != null && ss.isAvailable());
-        ssMap.put("assetCount", mediaAssetService.countBySource(SOURCE_SS));
-        sources.add(ssMap);
+        // 已注册的刮削源（ss / tgdb / ...）：按源遍历，不硬编码具体源
+        for (MediaSourceProvider provider : registry.all()) {
+            if (provider == null || isBlank(provider.sourceId())) {
+                continue;
+            }
+            String sourceId = provider.sourceId();
+            Map<String, Object> srcMap = new LinkedHashMap<>();
+            srcMap.put("id", sourceId);
+            srcMap.put("name", !isBlank(provider.displayName()) ? provider.displayName() : sourceId);
+            boolean available = false;
+            try {
+                MediaSourceAccount def = accountService.getDefaultAccount(sourceId);
+                if (def != null) {
+                    available = provider.isAvailable(
+                            SourceAccount.from(def, accountService.getCredentials(def.getId())));
+                }
+            } catch (Exception e) {
+                logger.debug("检查缓存源可用性失败(忽略): source={}, err={}", sourceId, e.getMessage());
+            }
+            srcMap.put("available", available);
+            srcMap.put("assetCount", mediaAssetService.countBySource(sourceId));
+            sources.add(srcMap);
+        }
 
         // libretro = 本地缓存源（导入入口，始终可用）
         Map<String, Object> lrMap = new LinkedHashMap<>();
@@ -132,7 +154,8 @@ public class MediaCacheService {
             throw new IllegalArgumentException("缺少数据源 source");
         }
         String src = source.trim();
-        if (!SOURCE_SS.equals(src) && !SOURCE_LIBRETRO.equals(src)) {
+        boolean isLibretro = SOURCE_LIBRETRO.equals(src);
+        if (!isLibretro && !registry.contains(src)) {
             throw new IllegalArgumentException("不支持的数据源: " + source);
         }
         List<Game> games = resolveGames(gameId, gameIds, platformId);
@@ -157,10 +180,10 @@ public class MediaCacheService {
 
             Map<MediaType, Path> candidates = new LinkedHashMap<>();
             try {
-                if (SOURCE_SS.equals(src)) {
-                    collectSsCandidates(game, identity, candidates);
-                } else {
+                if (isLibretro) {
                     collectLibretroCandidates(game, identity, candidates);
+                } else {
+                    collectProviderCandidates(src, game, identity, candidates);
                 }
             } catch (Exception e) {
                 logger.warn("关联缓存：扫描候选文件失败: gameId={}, source={}, err={}", game.getId(), src, e.getMessage());
@@ -284,29 +307,42 @@ public class MediaCacheService {
         }
     }
 
-    // ==================== 候选文件收集：SS ====================
+    // ==================== 候选文件收集：源优先布局（ss / tgdb / ...） ====================
 
     /**
-     * SS 候选：布局目录 {MEDIA_BASE}/{sys}/{ssGameId}/（+ {sys}/local/{stem}/ 兜底）
-     * + media_asset(identityId, 'ss') 补漏。
+     * 刮削源候选：布局目录 {MEDIA_BASE}/{source}/{sys}/{sourceGameId}/
+     * + local 兜底 {MEDIA_BASE}/local/{sys}/{stem}/
+     * + media_asset(identityId, source) 补漏。
      */
-    private void collectSsCandidates(Game game, GameIdentity identity, Map<MediaType, Path> candidates) {
-        // 源侧 ID 对：[systemId, ssGameId]
+    private void collectProviderCandidates(String source, Game game, GameIdentity identity,
+                                           Map<MediaType, Path> candidates) {
+        if (isBlank(source)) {
+            return;
+        }
+        Integer platformSysId = resolvePlatformSystemId(game.getPlatformId());
+        String defaultSys = platformSysId != null && platformSysId > 0
+                ? String.valueOf(platformSysId) : "unknown";
+
+        // 源侧 ID 对：[systemId, sourceGameId]
         List<String[]> pairs = new ArrayList<>();
         Set<String> pairKeys = new HashSet<>();
         if (identity != null && identity.getId() != null) {
             for (IdentitySourceId sid : gameIdentityService.findSourceIds(identity.getId())) {
-                if (sid == null || !SOURCE_SS.equals(sid.getSource()) || isBlank(sid.getSourceGameId())) {
+                if (sid == null || !source.equals(sid.getSource()) || isBlank(sid.getSourceGameId())) {
                     continue;
                 }
-                String sys = sid.getExtra();
-                if (!isBlank(sys) && pairKeys.add(sys.trim() + "/" + sid.getSourceGameId().trim())) {
-                    pairs.add(new String[]{sys.trim(), sid.getSourceGameId().trim()});
+                String sys = defaultSys;
+                // SS 的 extra 为 systemId；其它源（如 TGDB，extra 存源平台 ID）路径仍用本地 systemId
+                if (SOURCE_SS.equals(source) && !isBlank(sid.getExtra())) {
+                    sys = sid.getExtra().trim();
+                }
+                if (pairKeys.add(sys + "/" + sid.getSourceGameId().trim())) {
+                    pairs.add(new String[]{sys, sid.getSourceGameId().trim()});
                 }
             }
         }
-        Integer platformSysId = resolvePlatformSystemId(game.getPlatformId());
-        if (game.getSsGameId() != null && platformSysId != null && platformSysId > 0) {
+        // SS 兼容旧字段 ssGameId + 平台 systemId
+        if (SOURCE_SS.equals(source) && game.getSsGameId() != null && platformSysId != null && platformSysId > 0) {
             String sys = String.valueOf(platformSysId);
             String ssId = String.valueOf(game.getSsGameId());
             if (pairKeys.add(sys + "/" + ssId)) {
@@ -314,22 +350,20 @@ public class MediaCacheService {
             }
         }
 
-        // 1) 布局目录：{MEDIA_BASE}/{sys}/{ssGameId}/
+        // 1) 布局目录：{MEDIA_BASE}/{source}/{sys}/{sourceGameId}/
         for (String[] pair : pairs) {
-            scanMediaDir(Paths.get(PathResolver.MEDIA_BASE, pair[0], pair[1]), candidates);
+            scanMediaDir(Paths.get(PathResolver.MEDIA_BASE, source, pair[0], pair[1]), candidates);
         }
 
-        // 2) local 兜底目录：{MEDIA_BASE}/{sys}/local/{stem}/
+        // 2) local 兜底目录：{MEDIA_BASE}/local/{sys}/{stem}/
         String stem = PathResolver.extractGameStem(game);
         if (!isBlank(stem) && !"unknown".equals(stem)) {
-            String sysForLocal = platformSysId != null && platformSysId > 0
-                    ? String.valueOf(platformSysId) : "unknown";
-            scanMediaDir(Paths.get(PathResolver.MEDIA_BASE, sysForLocal, "local", stem), candidates);
+            scanMediaDir(Paths.get(PathResolver.MEDIA_BASE, "local", defaultSys, stem), candidates);
         }
 
-        // 3) media_asset(identityId, 'ss') 补漏（文件需存在）
+        // 3) media_asset(identityId, source) 补漏（文件需存在）
         if (identity != null && identity.getId() != null) {
-            for (MediaAsset asset : mediaAssetService.listByIdentityAndSource(identity.getId(), SOURCE_SS)) {
+            for (MediaAsset asset : mediaAssetService.listByIdentityAndSource(identity.getId(), source)) {
                 if (asset == null || isBlank(asset.getFilePath())) {
                     continue;
                 }

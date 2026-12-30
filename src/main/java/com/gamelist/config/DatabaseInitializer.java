@@ -105,7 +105,7 @@ public class DatabaseInitializer implements ApplicationRunner {
 
     /**
      * 存量库 schema 同步：每次启动执行 init.sql 中的幂等 DDL 语句
-     * （ALTER TABLE ... IF NOT EXISTS / CREATE TABLE IF NOT EXISTS / CREATE INDEX IF NOT EXISTS）。
+     * （ALTER TABLE ... IF NOT EXISTS / CREATE TABLE IF NOT EXISTS / CREATE [UNIQUE] INDEX IF NOT EXISTS）。
      * 单条失败仅告警不中断，避免历史语句与现有 schema 冲突时阻塞启动。
      */
     private void executeAlterStatements(Connection connection) {
@@ -126,6 +126,7 @@ public class DatabaseInitializer implements ApplicationRunner {
                 boolean idempotentDdl = upper.startsWith("ALTER TABLE")
                         || upper.startsWith("CREATE TABLE IF NOT EXISTS")
                         || upper.startsWith("CREATE INDEX IF NOT EXISTS")
+                        || upper.startsWith("CREATE UNIQUE INDEX IF NOT EXISTS")
                         || upper.startsWith("DROP TABLE IF EXISTS");
                 if (!idempotentDdl) {
                     continue;

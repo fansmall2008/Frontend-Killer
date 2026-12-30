@@ -1,7 +1,14 @@
 package com.gamelist.service.media;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,14 +24,17 @@ import com.gamelist.mapper.MediaJobMapper;
 import com.gamelist.model.MediaJob;
 import com.gamelist.model.MediaJobItem;
 import com.gamelist.model.MediaJobParams;
+import com.gamelist.model.MediaSourceAccount;
+import com.gamelist.service.MediaSourceAccountService;
 import com.gamelist.service.NotificationService;
 
 /**
  * 统一媒体任务调度器（设计文档 §5.1/§5.2，刮削重写 P2）。
  *
  * <ul>
- *   <li>全局同时只允许 1 个 RUNNING 任务（单 RUNNING 三区模型）；其余按 sort_order 排队 PENDING；</li>
- *   <li>并发上限由当前 job 的数据源 {@link MediaSourceProvider#declareConcurrency()} 声明：
+ *   <li>账号级并行（设计文档 §5.2）：同一账号同时最多 1 个 RUNNING 任务，不同账号可并行；
+ *       同账号其余任务按 sort_order 排队 PENDING，账号空闲后由 tryStartNext 接力；</li>
+ *   <li>并发上限由当前 job 的账号 {@link MediaSourceProvider#declareConcurrency(SourceAccount)} 声明：
  *       并发 <= 0 拒绝启动（PENDING → STOPPED + errorMessage）；</li>
  *   <li>job 内按 item（游戏）并发（固定大小线程池），item 内媒体项串行（B1）；</li>
  *   <li>停止（B3）：等当前文件完成，worker 在 item/媒体边界检查标志退出；</li>
@@ -48,41 +58,43 @@ public class UnifiedScheduler {
     private final MediaSourceProviderRegistry registry;
     private final NotificationService notificationService;
     private final MediaJobExecutor executor;
+    private final MediaSourceAccountService accountService;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-    /** 当前运行中的任务（全局唯一） */
-    private volatile JobRunner currentRunner;
+    /** 运行中的任务：jobId → runner（同一账号最多 1 个，不同账号可并行；受 lock 保护） */
+    private final Map<Long, JobRunner> runners = new LinkedHashMap<>();
+    /** 账号占位：accountId → 正在运行的 jobId（受 lock 保护） */
+    private final Map<Long, Long> accountRunning = new HashMap<>();
 
     public UnifiedScheduler(MediaJobMapper jobMapper,
                             MediaJobItemMapper itemMapper,
                             MediaSourceProviderRegistry registry,
                             NotificationService notificationService,
-                            MediaJobExecutor executor) {
+                            MediaJobExecutor executor,
+                            MediaSourceAccountService accountService) {
         this.jobMapper = jobMapper;
         this.itemMapper = itemMapper;
         this.registry = registry;
         this.notificationService = notificationService;
         this.executor = executor;
+        this.accountService = accountService;
     }
 
     // ==================== 调度入口 ====================
 
     /**
-     * 尝试启动 PENDING 队首任务（无当前 RUNNING 时）。
+     * 尝试启动待下载区中账号空闲的 PENDING 任务（按 sort_order, id 扫描整表）。
+     * 账号级并行：同一账号已有 RUNNING 任务时跳过该条继续扫描；
      * 幂等：任何时候可调用（提交/恢复/拖拽/任务收尾后）。
      */
     public void tryStartNext() {
         synchronized (lock) {
-            while (true) {
-                if (currentRunner != null) {
-                    return;
-                }
-                MediaJob next = jobMapper.selectFirstByStatus(MediaJob.STATUS_PENDING);
-                if (next == null) {
-                    return;
-                }
-
+            List<MediaJob> pendings = jobMapper.selectByStatus(MediaJob.STATUS_PENDING);
+            if (pendings == null || pendings.isEmpty()) {
+                return;
+            }
+            for (MediaJob next : pendings) {
                 // 参数快照解析
                 MediaJobParams params;
                 try {
@@ -101,16 +113,28 @@ public class UnifiedScheduler {
                             "未知数据源: " + next.getSource());
                     continue;
                 }
-                if (!provider.isAvailable()) {
+                // 账号解析（显式 accountId 优先；否则取默认启用账号）
+                SourceAccount account = resolveAccount(next.getSource(), params);
+                if (account == null) {
+                    String msg = "数据源未配置可用账号: " + next.getSource();
+                    jobMapper.updateStatusFrom(next.getId(), MediaJob.STATUS_PENDING, MediaJob.STATUS_STOPPED, msg);
+                    continue;
+                }
+                // 账号级占位：同账号已有 RUNNING 任务 → 跳过，等待其收尾后接力
+                Long accountId = account.getId();
+                if (accountId != null && accountRunning.containsKey(accountId)) {
+                    continue;
+                }
+                if (!provider.isAvailable(account)) {
                     jobMapper.updateStatusFrom(next.getId(), MediaJob.STATUS_PENDING, MediaJob.STATUS_STOPPED,
-                            "数据源当前不可用: " + next.getSource());
+                            "数据源当前不可用: " + next.getSource() + "（账号: " + account.getLabel() + "）");
                     continue;
                 }
 
-                // 并发声明（R8：每次启动/恢复时重新询问数据源）
+                // 并发声明（R8：每次启动/恢复时重新询问数据源账号）
                 int concurrency;
                 try {
-                    concurrency = provider.declareConcurrency();
+                    concurrency = provider.declareConcurrency(account);
                 } catch (Exception e) {
                     logger.warn("获取数据源并发失败: jobId={}, err={}", next.getId(), e.getMessage());
                     concurrency = 0;
@@ -127,23 +151,42 @@ public class UnifiedScheduler {
                 // CAS 抢占：PENDING → RUNNING
                 int updated = jobMapper.updateStatusFrom(next.getId(), MediaJob.STATUS_PENDING, MediaJob.STATUS_RUNNING, null);
                 if (updated == 0) {
-                    // 被并发操作改状态（停止/删除/拖拽），重新取队首
+                    // 被并发操作改状态（停止/删除/拖拽），跳过继续
                     continue;
                 }
                 jobMapper.markStarted(next.getId());
                 next.setStatus(MediaJob.STATUS_RUNNING);
 
-                JobRunner runner = new JobRunner(next, params, provider, concurrency);
-                currentRunner = runner;
+                JobRunner runner = new JobRunner(next, params, provider, account, concurrency);
+                runners.put(next.getId(), runner);
+                if (accountId != null) {
+                    accountRunning.put(accountId, next.getId());
+                }
                 Thread t = new Thread(() -> runJob(runner), "media-job-" + next.getId());
                 t.setDaemon(true);
                 runner.thread = t;
                 t.start();
-                logger.info("媒体任务启动: jobId={}, source={}, concurrency={}, totalGames={}",
-                        next.getId(), next.getSource(), concurrency, next.getTotalGames());
-                return;
+                logger.info("媒体任务启动: jobId={}, source={}, accountId={}, concurrency={}, totalGames={}",
+                        next.getId(), next.getSource(), account.getId(), concurrency, next.getTotalGames());
             }
         }
+    }
+
+    /** 解析任务绑定的数据源账号（显式 accountId 优先校验来源匹配；否则取该源默认启用账号） */
+    private SourceAccount resolveAccount(String source, MediaJobParams params) {
+        MediaSourceAccount row = null;
+        if (params != null && params.getAccountId() != null) {
+            row = accountService.getById(params.getAccountId());
+            if (row == null || !source.equals(row.getSource())) {
+                return null;
+            }
+        } else {
+            row = accountService.getDefaultAccount(source);
+        }
+        if (row == null || !Boolean.TRUE.equals(row.getEnabled())) {
+            return null;
+        }
+        return SourceAccount.from(row, accountService.getCredentials(row.getId()));
     }
 
     // ==================== 任务执行（runner 线程） ====================
@@ -282,8 +325,9 @@ public class UnifiedScheduler {
             }
         } finally {
             synchronized (lock) {
-                if (currentRunner == runner) {
-                    currentRunner = null;
+                runners.remove(jobId, runner);
+                if (runner.account != null && runner.account.getId() != null) {
+                    accountRunning.remove(runner.account.getId(), jobId);
                 }
             }
             tryStartNext();
@@ -292,11 +336,11 @@ public class UnifiedScheduler {
 
     // ==================== 控制 API（供 MediaJobService 调用） ====================
 
-    /** 停止当前 RUNNING 任务：等当前文件完成 → STOPPED */
+    /** 停止指定 RUNNING 任务：等当前文件完成 → STOPPED */
     public boolean requestStop(Long jobId) {
         synchronized (lock) {
-            JobRunner r = currentRunner;
-            if (r == null || !r.job.getId().equals(jobId)) {
+            JobRunner r = jobId != null ? runners.get(jobId) : null;
+            if (r == null) {
                 return false;
             }
             if (!r.aborted) {
@@ -314,8 +358,8 @@ public class UnifiedScheduler {
      */
     public boolean requestStopWithPostState(Long jobId, String postStatus, Integer sortOrder, String reason) {
         synchronized (lock) {
-            JobRunner r = currentRunner;
-            if (r == null || !r.job.getId().equals(jobId)) {
+            JobRunner r = jobId != null ? runners.get(jobId) : null;
+            if (r == null) {
                 return false;
             }
             if (!r.aborted) {
@@ -339,8 +383,8 @@ public class UnifiedScheduler {
     public boolean abortAndWait(Long jobId, long timeoutMs) {
         JobRunner runner;
         synchronized (lock) {
-            runner = currentRunner;
-            if (runner == null || !runner.job.getId().equals(jobId)) {
+            runner = jobId != null ? runners.get(jobId) : null;
+            if (runner == null) {
                 return false;
             }
             runner.deleted = true;
@@ -369,14 +413,49 @@ public class UnifiedScheduler {
     }
 
     public boolean isRunning(Long jobId) {
-        JobRunner r = currentRunner;
-        return r != null && r.job.getId().equals(jobId);
+        if (jobId == null) {
+            return false;
+        }
+        synchronized (lock) {
+            return runners.containsKey(jobId);
+        }
     }
 
-    /** 当前 RUNNING 任务 ID；无则 null */
+    /** 当前 RUNNING 任务 ID（兼容旧接口：多账号并行时返回首个）；无则 null */
     public Long currentJobId() {
-        JobRunner r = currentRunner;
-        return r != null ? r.job.getId() : null;
+        synchronized (lock) {
+            for (JobRunner r : runners.values()) {
+                return r.job.getId();
+            }
+            return null;
+        }
+    }
+
+    /** 当前全部 RUNNING 任务 ID（按启动顺序） */
+    public List<Long> currentJobIds() {
+        synchronized (lock) {
+            return new ArrayList<>(runners.keySet());
+        }
+    }
+
+    /** 运行中任务 → 账号 ID 映射（jobId → accountId；无账号绑定的任务不入表） */
+    public Map<Long, Long> runningAccountByJob() {
+        synchronized (lock) {
+            Map<Long, Long> m = new LinkedHashMap<>();
+            for (JobRunner r : runners.values()) {
+                if (r.account != null && r.account.getId() != null) {
+                    m.put(r.job.getId(), r.account.getId());
+                }
+            }
+            return m;
+        }
+    }
+
+    /** 当前被占用的账号 ID 集合 */
+    public Set<Long> runningAccountIds() {
+        synchronized (lock) {
+            return new HashSet<>(accountRunning.keySet());
+        }
     }
 
     /** 待下载区顶部排序值（min - 1；空区为 0） */
@@ -400,6 +479,7 @@ public class UnifiedScheduler {
         private final MediaJob job;
         private final MediaJobParams params;
         private final MediaSourceProvider provider;
+        private final SourceAccount account;
         private final int concurrency;
 
         private volatile Thread thread;
@@ -416,10 +496,12 @@ public class UnifiedScheduler {
         /** 404 节流窗口 */
         private final Deque<Long> notFoundTimestamps = new ArrayDeque<>();
 
-        private JobRunner(MediaJob job, MediaJobParams params, MediaSourceProvider provider, int concurrency) {
+        private JobRunner(MediaJob job, MediaJobParams params, MediaSourceProvider provider,
+                          SourceAccount account, int concurrency) {
             this.job = job;
             this.params = params;
             this.provider = provider;
+            this.account = account;
             this.concurrency = concurrency;
         }
 
@@ -436,6 +518,11 @@ public class UnifiedScheduler {
         @Override
         public MediaJobParams getParams() {
             return params;
+        }
+
+        @Override
+        public SourceAccount getAccount() {
+            return account;
         }
 
         @Override

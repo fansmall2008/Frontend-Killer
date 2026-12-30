@@ -76,6 +76,16 @@
             icon: '🧵',
             titleKey: 'gm_play_err_threads_unsupported', titleFb: '当前访问方式不支持多线程核心',
             hintKey: 'gm_play_err_threads_unsupported_hint', hintFb: '该机种核心需要浏览器启用 SharedArrayBuffer（跨源隔离），请通过 localhost 或 HTTPS 访问本程序；纯 HTTP 的局域网 IP 地址无法启用。'
+        },
+        VERSION_NOT_FOUND: {
+            icon: '🧩',
+            titleKey: 'gm_play_err_version_not_found', titleFb: '所选版本尚未生成',
+            hintKey: 'gm_play_err_version_not_found_hint', hintFb: '该游戏尚未生成此格式版本，请先在版本管理或导出时生成，或切换回默认格式。'
+        },
+        VERSION_UNAVAILABLE: {
+            icon: '🧩',
+            titleKey: 'gm_play_err_version_unavailable', titleFb: '所选版本不可用',
+            hintKey: 'gm_play_err_version_unavailable_hint', hintFb: '版本文件缺失或已过期（主文件已变化），请重新生成或切换回默认格式。'
         }
     };
 
@@ -87,6 +97,7 @@
 
     var state = {
         gameId: null,
+        format: '',
         launch: null,
         loadWatchTimer: null,
         coreLoadFailed: false,
@@ -155,6 +166,61 @@
         } catch (e) {
             return last;
         }
+    }
+
+    function readFormatFromUrl() {
+        try {
+            return String(new URLSearchParams(location.search).get('format') || '').trim().toLowerCase();
+        } catch (e) {
+            return '';
+        }
+    }
+
+    /** 将当前启动版本同步到地址栏（保留 from=bigscreen 等其他参数，刷新后保持一致） */
+    function syncFormatToUrl() {
+        try {
+            var url = new URL(location.href);
+            if (state.format) url.searchParams.set('format', state.format);
+            else url.searchParams.delete('format');
+            history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (e) { /* ignore */ }
+    }
+
+    /** 顶栏「启动版本」下拉：数据来自 launch 接口返回的 versions（首项为默认格式） */
+    function renderVersionSelect(data) {
+        var wrap = byId('gmpVersionWrap');
+        var sel = byId('gmpVersionSelect');
+        if (!wrap || !sel) return;
+        var versions = (data && Array.isArray(data.versions)) ? data.versions : [];
+        if (!versions.length) {
+            wrap.style.display = 'none';
+            sel.innerHTML = '';
+            return;
+        }
+        var known = false;
+        for (var i = 0; i < versions.length; i++) {
+            var cur = String(versions[i].format || '').trim().toLowerCase();
+            if (cur === state.format) { known = true; break; }
+        }
+        if (!known) {
+            state.format = '';
+            syncFormatToUrl();
+        }
+        var optionsHtml = versions.map(function (v) {
+            var fmtVal = String(v.format || '').trim().toLowerCase();
+            var isDefault = v.isDefault === true || !fmtVal;
+            var label = isDefault
+                ? t('gm_play_version_default', '默认格式')
+                : (v.label || fmtVal.toUpperCase());
+            if (v.fileName) label += '（' + v.fileName + '）';
+            if (v.exists === false) label += ' · ' + t('gm_play_version_missing', '文件缺失');
+            return '<option value="' + esc(fmtVal) + '">' + esc(label) + '</option>';
+        }).join('');
+        sel.innerHTML = optionsHtml;
+        sel.value = state.format;
+        if (sel.value !== state.format) sel.value = '';
+        state.format = String(sel.value || '');
+        wrap.style.display = (versions.length > 1 || !!state.format) ? '' : 'none';
     }
 
     /** 应用语言（zh-CN / en-US / ja-JP）映射到 EmulatorJS 语言包文件名 */
@@ -241,6 +307,10 @@
         if (platformsLink) platformsLink.style.display = (info.action === 'platforms') ? '' : 'none';
         if (settingsLink) settingsLink.style.display = (info.action === 'settings') ? '' : 'none';
         if (forceBtn) forceBtn.style.display = (info.forceRun && !(data && data.forceUnavailable)) ? '' : 'none';
+        // 版本相关错误：顶栏保留版本下拉，便于直接切换回默认格式或其他已生成版本重试
+        if (data && Array.isArray(data.versions) && data.versions.length) {
+            renderVersionSelect(data);
+        }
         if (errBox) errBox.style.display = '';
     }
 
@@ -644,6 +714,9 @@
     function applyLaunch(data) {
         state.launch = data;
         state.forcedCore = data.coreForced === true;
+        state.format = String(data.versionFormat || '').trim().toLowerCase();
+        renderVersionSelect(data);
+        syncFormatToUrl();
         var displayMode = data.displayMode === 'window' ? 'window' : 'fullscreen';
         document.body.setAttribute('data-display', displayMode);
 
@@ -747,7 +820,11 @@
         }
 
         try {
-            var launchUrl = API + '/games/' + encodeURIComponent(state.gameId) + '/launch' + (forced ? '?force=true' : '');
+            var launchParams = new URLSearchParams();
+            if (forced) launchParams.set('force', 'true');
+            if (state.format) launchParams.set('format', state.format);
+            var launchQs = launchParams.toString();
+            var launchUrl = API + '/games/' + encodeURIComponent(state.gameId) + '/launch' + (launchQs ? '?' + launchQs : '');
             var res = await fetch(launchUrl, {
                 headers: { 'Accept': 'application/json' }
             });
@@ -789,6 +866,14 @@
 
         var fullscreen = byId('gmpFullscreenBtn');
         if (fullscreen) fullscreen.addEventListener('click', toggleFullscreen);
+
+        var verSel = byId('gmpVersionSelect');
+        if (verSel) verSel.addEventListener('change', function () {
+            state.format = String(verSel.value || '').trim().toLowerCase();
+            state.forceAttempt = false;
+            syncFormatToUrl();
+            startLaunch(false);
+        });
     }
 
     // ==================== 大屏模式上下文（from=bigscreen） ====================
@@ -997,6 +1082,7 @@
             showError('GAME_NOT_FOUND', '', {});
             return;
         }
+        state.format = readFormatFromUrl();
         await startLaunch();
     }
 

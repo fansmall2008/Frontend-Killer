@@ -29,4 +29,14 @@
         DELETE FROM game_manifest WHERE ss_game_id = #{ssGameId}
     </delete>
 
+    <select id="selectAll" resultMap="GameManifestMap">
+        SELECT ss_game_id, manifest, fetched_at, created_at, updated_at
+        FROM game_manifest
+        ORDER BY ss_game_id
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM game_manifest
+    </select>
+
 </mapper>

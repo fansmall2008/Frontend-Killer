@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gamelist.mapper.AgentMapper">
+
+    <!-- 复用 GameMapper 的完整字段映射（含 media 字段） -->
+    <select id="selectGamesPage" resultMap="com.gamelist.mapper.GameMapper.GameResultMap">
+        SELECT g.* FROM game g
+        <where>
+            <if test="platformId != null">
+                AND g.platform_id = #{platformId}
+            </if>
+            <if test="search != null and search != ''">
+                AND (
+                    LOWER(COALESCE(g.name, '')) LIKE CONCAT('%', LOWER(#{search}), '%')
+                    OR LOWER(COALESCE(g.path, '')) LIKE CONCAT('%', LOWER(#{search}), '%')
+                )
+            </if>
+        </where>
+        ORDER BY LOWER(COALESCE(g.name, '')), g.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countGames" resultType="long">
+        SELECT COUNT(*) FROM game g
+        <where>
+            <if test="platformId != null">
+                AND g.platform_id = #{platformId}
+            </if>
+            <if test="search != null and search != ''">
+                AND (
+                    LOWER(COALESCE(g.name, '')) LIKE CONCAT('%', LOWER(#{search}), '%')
+                    OR LOWER(COALESCE(g.path, '')) LIKE CONCAT('%', LOWER(#{search}), '%')
+                )
+            </if>
+        </where>
+    </select>
+
+    <select id="countAllPlatforms" resultType="long">
+        SELECT COUNT(*) FROM platform
+    </select>
+
+    <select id="countAllGames" resultType="long">
+        SELECT COUNT(*) FROM game
+    </select>
+
+    <select id="maxGameId" resultType="java.lang.Long">
+        SELECT COALESCE(MAX(id), 0) FROM game
+    </select>
+
+    <select id="countAllVariants" resultType="long">
+        SELECT COUNT(*) FROM game_variant
+    </select>
+
+    <select id="maxVariantId" resultType="java.lang.Long">
+        SELECT COALESCE(MAX(id), 0) FROM game_variant
+    </select>
+
+</mapper>

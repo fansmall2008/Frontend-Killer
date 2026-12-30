@@ -4,7 +4,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -28,8 +30,11 @@ import com.gamelist.util.PathResolver;
 /**
  * 媒体任务项执行器：处理单个 media_job_item（一个游戏）。
  *
- * <p>流程：resolve 清单 → 写文字信息（applyGameInfo，复刻旧 updateGameRecord 语义）→
- * 媒体项串行下载（B1）→ 原子落盘由 Provider 负责 → GameMediaLinker 关联字段。
+ * <p>固定链路（执行器通用、不含任何源词汇）：
+ * ① {@link MediaSourceProvider#identify} → ② {@link MediaSourceProvider#fetchInfo} →
+ * 通用文字入库 applyGameInfo（含 {@link MediaSourceProvider#afterInfoApplied} 源专属钩子）→
+ * ③ {@link MediaSourceProvider#listMedia} → ⑤ 逐项 {@link MediaSourceProvider#fetch} 串行下载（B1）→
+ * {@link GameMediaLinker#link} 关联字段 + media_asset 登记。
  *
  * <ul>
  *   <li>B4 重试：item.failedUrls 非空时直接复用失败 URL 列表，不重新查清单；</li>
@@ -97,6 +102,17 @@ public class MediaJobExecutor {
             finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, "游戏不存在: id=" + item.getGameId());
             return;
         }
+        SourceAccount account = control.getAccount();
+        if (account == null) {
+            finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null,
+                    "数据源账号未配置: " + params.getSource());
+            return;
+        }
+        ScrapeContext ctx = new ScrapeContext();
+        ctx.setParams(params);
+        ctx.setAccount(account);
+        ctx.setOptions(params.getOptions() != null
+                ? new LinkedHashMap<>(params.getOptions()) : new LinkedHashMap<>());
 
         boolean overwrite = Boolean.TRUE.equals(params.getOverwrite());
         List<MediaItem> mediaItems = null;
@@ -112,7 +128,7 @@ public class MediaJobExecutor {
         }
 
         if (mediaItems == null) {
-            // ---- 正常路径：resolve 清单 ----
+            // ---- 固定链路：① identify → ② fetchInfo → ③ listMedia ----
             if (control.isAborted() || control.isStopRequested()) {
                 finishAndCount(jobId, item, MediaJobItem.STATUS_STOPPED, null, null);
                 return;
@@ -122,67 +138,71 @@ public class MediaJobExecutor {
             } catch (Exception e) {
                 logger.warn("解析游戏身份失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
             }
-            ResolveOptions opts = new ResolveOptions(
-                    params.getMediaTypes(),
-                    Boolean.TRUE.equals(params.getScrapeAllMedia()),
-                    params.getRegion(),
-                    params.getLanguage());
-            ResolveResult rr;
+
+            // ① identify
+            ResolveResult idRr;
             try {
-                rr = provider.resolve(game, identity, opts);
+                idRr = provider.identify(ctx, game, identity);
             } catch (Exception e) {
-                logger.error("resolve 异常: jobId={}, gameId={}, err={}", jobId, game.getId(), e.getMessage(), e);
-                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, truncate("解析清单异常: " + e.getMessage(), 500));
+                logger.error("identify 异常: jobId={}, gameId={}, err={}", jobId, game.getId(), e.getMessage(), e);
+                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null,
+                        truncate("识别游戏异常: " + e.getMessage(), 500));
                 return;
             }
-            if (rr == null) {
-                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, "解析清单返回空");
-                return;
-            }
-            if (rr.isRateLimited() || rr.isFatal()) {
-                String msg = rr.getMessage() != null ? rr.getMessage() : "数据源受限";
-                control.requestForcedStop(msg, rr.getStatusCode());
-                finishAndCount(jobId, item, MediaJobItem.STATUS_STOPPED, null, truncate(msg, 500));
-                return;
-            }
-            if (rr.isNotFound()) {
-                String msg = rr.getMessage() != null ? rr.getMessage() : "未找到游戏";
-                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, truncate(msg, 500));
-                control.noteNotFoundAndShouldStop();
-                return;
-            }
-            if (rr.isSkipped()) {
-                finishAndCount(jobId, item, MediaJobItem.STATUS_SKIPPED, null, truncate(rr.getMessage(), 500));
-                return;
-            }
-            if (!rr.isFound()) {
-                String msg = rr.getMessage() != null ? rr.getMessage() : "解析清单失败";
-                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, truncate(msg, 500));
+            if (!handleStepResult(control, jobId, item, idRr, "识别游戏")) {
                 return;
             }
 
-            // ---- 写文字信息（scrapeInfo 默认 true） ----
+            // ② fetchInfo（scrapeInfo 默认 true）
             boolean scrapeInfo = params.getScrapeInfo() == null || Boolean.TRUE.equals(params.getScrapeInfo());
             if (scrapeInfo) {
+                ResolveResult infoRr;
                 try {
-                    applyGameInfo(game, rr, params, provider);
+                    infoRr = provider.fetchInfo(ctx, game);
+                } catch (Exception e) {
+                    logger.error("fetchInfo 异常: jobId={}, gameId={}, err={}", jobId, game.getId(), e.getMessage(), e);
+                    finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null,
+                            truncate("获取游戏信息异常: " + e.getMessage(), 500));
+                    return;
+                }
+                if (!handleStepResult(control, jobId, item, infoRr, "获取游戏信息")) {
+                    return;
+                }
+                try {
+                    applyGameInfo(game, ctx, infoRr, params, provider);
                 } catch (Exception e) {
                     logger.error("写入游戏信息失败: jobId={}, gameId={}, err={}", jobId, game.getId(), e.getMessage(), e);
                 }
             }
 
             // ---- 挂源侧 ID 到游戏身份 ----
-            if (identity != null && identity.getId() != null && rr.getInfo() != null
-                    && !isBlank(rr.getInfo().getSourceGameId())) {
+            if (identity != null && identity.getId() != null && !isBlank(ctx.getSourceGameId())) {
                 try {
                     gameIdentityService.attachSourceId(identity.getId(), provider.sourceId(),
-                            rr.getInfo().getSourceGameId(), rr.getSourceSystemId());
+                            ctx.getSourceGameId(), ctx.getSourceSystemId());
                 } catch (Exception e) {
                     logger.debug("挂接源侧 ID 失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
                 }
             }
 
-            mediaItems = rr.getItems();
+            // ③ listMedia（仅需要媒体时）
+            if (!needsMedia(ctx, params)) {
+                finishAndCount(jobId, item, MediaJobItem.STATUS_DONE, null, null);
+                return;
+            }
+            ResolveResult mediaRr;
+            try {
+                mediaRr = provider.listMedia(ctx, game);
+            } catch (Exception e) {
+                logger.error("listMedia 异常: jobId={}, gameId={}, err={}", jobId, game.getId(), e.getMessage(), e);
+                finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null,
+                        truncate("获取媒体清单异常: " + e.getMessage(), 500));
+                return;
+            }
+            if (!handleStepResult(control, jobId, item, mediaRr, "获取媒体清单")) {
+                return;
+            }
+            mediaItems = mediaRr.getItems();
             if (mediaItems == null || mediaItems.isEmpty()) {
                 finishAndCount(jobId, item, MediaJobItem.STATUS_DONE, null, null);
                 return;
@@ -216,7 +236,7 @@ public class MediaJobExecutor {
             Path target = Paths.get(PathResolver.MEDIA_BASE).resolve(mi.getRelativePath());
             FetchOutcome fo;
             try {
-                fo = provider.fetch(mi, target, overwrite);
+                fo = provider.fetch(ctx, mi, target, overwrite);
             } catch (Exception e) {
                 logger.warn("媒体下载异常: jobId={}, gameId={}, type={}, err={}",
                         jobId, game.getId(), mi.getMediaType(), e.getMessage());
@@ -283,29 +303,52 @@ public class MediaJobExecutor {
         }
     }
 
+    /**
+     * 动作插槽（identify / fetchInfo / listMedia）的统一结果处理。
+     *
+     * @return true=继续下一步；false=已写回终态（调用方直接 return）
+     */
+    private boolean handleStepResult(JobControl control, Long jobId, MediaJobItem item,
+                                     ResolveResult rr, String stage) {
+        if (rr == null) {
+            finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, stage + "返回空");
+            return false;
+        }
+        if (rr.isRateLimited() || rr.isFatal()) {
+            String msg = rr.getMessage() != null ? rr.getMessage() : "数据源受限";
+            control.requestForcedStop(msg, rr.getStatusCode());
+            finishAndCount(jobId, item, MediaJobItem.STATUS_STOPPED, null, truncate(msg, 500));
+            return false;
+        }
+        if (rr.isNotFound()) {
+            String msg = rr.getMessage() != null ? rr.getMessage() : "未找到游戏";
+            finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, truncate(msg, 500));
+            control.noteNotFoundAndShouldStop();
+            return false;
+        }
+        if (rr.isSkipped()) {
+            finishAndCount(jobId, item, MediaJobItem.STATUS_SKIPPED, null, truncate(rr.getMessage(), 500));
+            return false;
+        }
+        if (!rr.isFound()) {
+            String msg = rr.getMessage() != null ? rr.getMessage() : stage + "失败";
+            finishAndCount(jobId, item, MediaJobItem.STATUS_FAILED, null, truncate(msg, 500));
+            return false;
+        }
+        return true;
+    }
+
     // ==================== 文字信息写入（复刻旧 updateGameRecord 语义） ====================
 
-    private void applyGameInfo(Game game, ResolveResult rr, MediaJobParams params, MediaSourceProvider provider) {
+    private void applyGameInfo(Game game, ScrapeContext ctx, ResolveResult rr,
+                               MediaJobParams params, MediaSourceProvider provider) {
         ScrapedGameInfo info = rr.getInfo();
         if (info == null) {
             return;
         }
-        List<String> fieldList = params.getFieldsToUpdate();
-        Set<String> fields = (fieldList == null || fieldList.isEmpty()) ? ALL_INFO_FIELDS : new HashSet<>(fieldList);
+        Set<String> fields = resolveFieldsToUpdate(ctx, params);
         boolean protect = Boolean.TRUE.equals(params.getPreserveLocalData());
-        String preferredLang = getLanguageMapping(params.getLanguage());
-
-        // 源侧游戏 ID / 序列号
-        if (!isBlank(info.getSourceGameId())) {
-            game.setGameId(info.getSourceGameId());
-            Long longId = info.sourceGameIdLong();
-            if (longId != null) {
-                game.setSsGameId(longId);
-            }
-        }
-        if (!isBlank(info.getDiscSerial()) && (!protect || isBlank(game.getDiscSerial()))) {
-            game.setDiscSerial(info.getDiscSerial());
-        }
+        String preferredLang = getLanguageMapping(resolveLanguage(ctx, params));
 
         // 名称（译名嵌套在 name 字段块内，与旧逻辑一致）
         boolean translatedNameWritten = false;
@@ -369,16 +412,13 @@ public class MediaJobExecutor {
         // 标记已刮削 / 数据来源 / 平台全量权威匹配
         game.setScraped(true);
         game.setSource(provider.displayName());
-        if ("platform".equals(params.getType()) && !rr.isFuzzyHit()) {
+        if ("platform".equals(params.getType()) && !ctx.isFuzzyHit() && !rr.isFuzzyHit()) {
             game.setMatched(true);
+            game.setMatchSuspect(false);
         }
 
-        // manifest 缓存与父 rom 投影结果（正常存储成功时复刻旧行为：覆盖 parentRom）
-        boolean hasSsId = info.sourceGameIdLong() != null || game.getSsGameId() != null;
-        if (hasSsId && (rr.isManifestStored() || info.getParentRom() != null)) {
-            game.setParentRom(info.getParentRom());
-            game.setCached(rr.isManifestStored());
-        }
+        // 源专属写回钩子（如 SS：gameId/ssGameId/discSerial/manifest/local→匹配目录迁移）
+        provider.afterInfoApplied(ctx, game);
 
         gameService.updateGame(game);
 
@@ -398,17 +438,83 @@ public class MediaJobExecutor {
             }
         }
 
-        // 未匹配 → 已匹配：local 目录媒体迁移到 {sys}/{ssGameId}/
-        if (game.getSsGameId() != null) {
-            Integer sysId = parseInteger(rr.getSourceSystemId());
-            if (sysId != null && sysId > 0) {
-                try {
-                    gameMediaLinker.migrateLocalToMatchedDir(game, sysId, game.getSsGameId());
-                } catch (Exception e) {
-                    logger.warn("local→匹配目录迁移失败(忽略): gameId={}, err={}", game.getId(), e.getMessage());
-                }
+    }
+
+    /** 是否索要媒体：兼容 ctx.options 与旧 MediaJobParams 字段 */
+    private boolean needsMedia(ScrapeContext ctx, MediaJobParams params) {
+        Map<String, Object> opts = ctx.getOptions();
+        if (optBoolean(opts, "scrapeAllMedia")) {
+            return true;
+        }
+        if (params != null && Boolean.TRUE.equals(params.getScrapeAllMedia())) {
+            return true;
+        }
+        List<String> mediaTypes = optStringList(opts, "mediaTypes");
+        if (mediaTypes == null && params != null) {
+            mediaTypes = params.getMediaTypes();
+        }
+        return mediaTypes != null && !mediaTypes.isEmpty();
+    }
+
+    /** 要写入的文字字段：ctx.options.fieldsToUpdate 优先，回退 params.fieldsToUpdate，空 = 全部 */
+    private Set<String> resolveFieldsToUpdate(ScrapeContext ctx, MediaJobParams params) {
+        List<String> fieldList = optStringList(ctx.getOptions(), "fieldsToUpdate");
+        if (fieldList == null && params != null) {
+            fieldList = params.getFieldsToUpdate();
+        }
+        if (fieldList == null || fieldList.isEmpty()) {
+            return ALL_INFO_FIELDS;
+        }
+        return new HashSet<>(fieldList);
+    }
+
+    /** 语种：ctx.options.language 优先，回退 params.language */
+    private String resolveLanguage(ScrapeContext ctx, MediaJobParams params) {
+        String lang = optString(ctx.getOptions(), "language");
+        if (isBlank(lang) && params != null) {
+            lang = params.getLanguage();
+        }
+        return lang;
+    }
+
+    private static String optString(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return null;
+        }
+        Object v = opts.get(key);
+        if (v == null) {
+            return null;
+        }
+        String s = v.toString().trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static boolean optBoolean(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return false;
+        }
+        Object v = opts.get(key);
+        if (v instanceof Boolean b) {
+            return b;
+        }
+        return v != null && Boolean.parseBoolean(v.toString());
+    }
+
+    private static List<String> optStringList(Map<String, Object> opts, String key) {
+        if (opts == null) {
+            return null;
+        }
+        Object v = opts.get(key);
+        if (!(v instanceof List<?> raw)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (Object o : raw) {
+            if (o != null) {
+                out.add(o.toString());
             }
         }
+        return out;
     }
 
     /** 语种代码 → ScreenScraper 区域代码（与旧 getLanguageMapping 一致） */
@@ -491,16 +597,5 @@ public class MediaJobExecutor {
 
     private static boolean isBlank(String s) {
         return s == null || s.trim().isEmpty();
-    }
-
-    private static Integer parseInteger(String s) {
-        if (s == null || s.isBlank()) {
-            return null;
-        }
-        try {
-            return Integer.valueOf(s.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 }

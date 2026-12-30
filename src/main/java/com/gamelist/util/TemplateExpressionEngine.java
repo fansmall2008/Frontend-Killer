@@ -623,11 +623,11 @@ public class TemplateExpressionEngine {
             return target != null ? target : value;
         }
 
-        // 无 category：全部非 system_alias 分类中查找，冲突时按分类名字典序取第一个
+        // 无 category：全部非 system_alias / region 分类中查找，冲突时按分类名字典序取第一个
         String bestCategory = null;
         String bestTarget = null;
         for (Map.Entry<String, Map<String, String>> entry : maps.entrySet()) {
-            if ("system_alias".equals(entry.getKey())) continue;
+            if ("system_alias".equals(entry.getKey()) || "region".equals(entry.getKey())) continue;
             String target = entry.getValue().get(key);
             if (target != null && (bestCategory == null || entry.getKey().compareTo(bestCategory) < 0)) {
                 bestCategory = entry.getKey();

@@ -146,6 +146,9 @@ browser_screenshot_*.png
 /MEMO.md
 /TODO.md
 /TASK_MANAGEMENT_OPTIMIZATION.md
+
+# 内部宣传片脚本草稿（不入库、不推送）
+/宣传片脚本-DeepSeek审稿.md
 /build-exe.log
 /build-exe.err
 /build-exe-output*.log
@@ -167,3 +170,8 @@ browser_screenshot_*.png
 /tail-out.txt
 /test-chdman-*.ps1
 assets/guide/
+
+# Independent sub-projects (each has its own git repository)
+/fkl-sdk/
+/fkl-agent/
+/guardian/

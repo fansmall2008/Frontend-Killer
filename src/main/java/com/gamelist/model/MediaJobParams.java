@@ -12,8 +12,12 @@ import java.util.Map;
  */
 public class MediaJobParams {
 
-    /** 发起源："ss" | "libretro" | ... */
+    /** 发起源："ss" | "tgdb" | ... */
     private String source;
+    /** 绑定数据源账号 ID（缺省 = 该源默认启用账号） */
+    private Long accountId;
+    /** 源专属选项（由 SourceDescriptor.options schema 驱动；为空时源可从旧字段回退读取） */
+    private Map<String, Object> options;
     /** 请求类型：platform | batch | single（缺省按范围自动推导；影响 matched 标记语义） */
     private String type;
     private Long platformId;
@@ -40,6 +44,22 @@ public class MediaJobParams {
 
     public void setSource(String source) {
         this.source = source;
+    }
+
+    public Long getAccountId() {
+        return accountId;
+    }
+
+    public void setAccountId(Long accountId) {
+        this.accountId = accountId;
+    }
+
+    public Map<String, Object> getOptions() {
+        return options;
+    }
+
+    public void setOptions(Map<String, Object> options) {
+        this.options = options;
     }
 
     public String getType() {

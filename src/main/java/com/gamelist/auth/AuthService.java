@@ -50,8 +50,8 @@ public class AuthService {
     private final String configFilePath;
     private volatile String password;
 
-    /** localhost（本机回环）请求免登录，保证 jar/exe 本地使用体验无感；可配置关闭 */
-    @Value("${app.auth.localhost-bypass:true}")
+    /** localhost（本机回环）请求默认也需要登录（安全基线）；如需临时豁免可通过配置开启 */
+    @Value("${app.auth.localhost-bypass:false}")
     private boolean localhostBypass;
 
     public AuthService() {
