@@ -1,6 +1,7 @@
 package com.gamelist.agent;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -31,10 +33,13 @@ public class AgentAdminController {
 
     private final AgentAuthService authService;
     private final AgentLibraryService libraryService;
+    private final AgentCommandService commandService;
 
-    public AgentAdminController(AgentAuthService authService, AgentLibraryService libraryService) {
+    public AgentAdminController(AgentAuthService authService, AgentLibraryService libraryService,
+            AgentCommandService commandService) {
         this.authService = authService;
         this.libraryService = libraryService;
+        this.commandService = commandService;
     }
 
     /** 概览：服务开关、设备列表、当前有效注册码过期时间 */
@@ -111,6 +116,28 @@ public class AgentAdminController {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("success", true);
         resp.put("device", device);
+        return resp;
+    }
+
+    /** 向设备下发控制指令（目前仅 launch）：设备未连接控制流 → 409 DEVICE_OFFLINE；游戏不存在 → 404 GAME_NOT_FOUND */
+    @PostMapping("/devices/{id}/commands")
+    public Map<String, Object> createCommand(@PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> command = commandService.createCommand(id, body);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("success", true);
+        resp.put("command", command);
+        return resp;
+    }
+
+    /** 最近的控制指令列表（可选 deviceId、limit，默认按创建时间倒序最多 50 条） */
+    @GetMapping("/commands")
+    public Map<String, Object> listCommands(@RequestParam(value = "deviceId", required = false) Long deviceId,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        List<Map<String, Object>> commands = commandService.listCommands(deviceId, limit);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("success", true);
+        resp.put("commands", commands);
         return resp;
     }
 

@@ -1,6 +1,6 @@
 # Agent API v1 契约
 
-> 状态：定稿（v1 草案，随 2.1 实现）
+> 状态：定稿（v1，随 2.1 实现；控制通道增量随 FK 2.2 与 SDK 0.2.0 实现）
 > 适用组件：Frontend-Killer（FK）主程序 · 设备端 agent · 独立 SDK
 > 契约先行说明：本文件是 FK 与 agent（以及未来独立发布的 SDK）之间的**唯一协议来源**。FK 服务端按本契约实现接口；SDK 作为独立版本发布的客户端库按本契约实现，不反向依赖 FK 内部代码。
 
@@ -10,11 +10,11 @@
 
 | 组件 | 职责 |
 | --- | --- |
-| **FK 主程序** | 游戏整理、页面游戏（EmulatorJS）、**游戏服务端**：设备接入鉴权、只读目录/清单/下载/BIOS/媒体接口、管理端设备与注册码管理 |
-| **agent** | 运行在玩家设备上：本地模拟器配置与启动、游戏浏览、缓存（保留原文件名）、通过 SDK 访问 FK |
+| **FK 主程序** | 游戏整理、页面游戏（EmulatorJS）、**游戏服务端**：设备接入鉴权、只读目录/清单/下载/BIOS/媒体接口、控制指令下发（SSE 通道）、管理端设备与注册码管理 |
+| **agent** | 运行在玩家设备上：本地模拟器配置与启动、游戏浏览、缓存（保留原文件名）、通过 SDK 访问 FK、接收并执行 FK 下发的启动指令并回传结果 |
 | **SDK** | 按本契约封装的客户端库（未来独立发版），供 agent 调用，不耦合 FK 内部实现 |
 
-v1 **只读**：agent 只能读取游戏目录、版本清单、文件、BIOS、媒体，不能修改 FK 数据（不能写游戏、不能上传、不能改设置）。管理操作（开关、注册码、设备、令牌）只能通过 FK 网页登录后的管理接口 `/api/agent-admin/**` 完成。
+v1 **以只读为主**：agent 的数据访问只能读取游戏目录、版本清单、文件、BIOS、媒体，不能修改 FK 数据（不能写游戏、不能上传、不能改设置）。v1 增量新增**控制通道**（§4.12 / §4.13）：FK 可通过 SSE 向 agent 下发 `launch` 指令，agent 回传执行状态与结果；该通道只有 FK → agent 的指令与结果回传，agent 仍不修改 FK 数据。管理操作（开关、注册码、设备、令牌、指令下发）只能通过 FK 网页登录后的管理接口 `/api/agent-admin/**` 完成。
 
 ---
 
@@ -23,7 +23,8 @@ v1 **只读**：agent 只能读取游戏目录、版本清单、文件、BIOS、
 - 协议：HTTP/1.1，Base URL：`http://<fk-host>:<port>/api/agent/v1`
 - 字符集：UTF-8；请求与响应均为 `application/json`（文件/媒体流除外）
 - 时间：JSON 中时间字段统一为 ISO-8601 UTC 字符串（如 `2026-12-26T08:30:00Z`），同时附带毫秒时间戳的字段以 `AtMillis` 结尾；`serverTime` 为毫秒时间戳
-- 幂等：所有 GET 接口幂等；`POST /register` 与 `POST /heartbeat` 不幂等
+- 幂等：所有 GET 接口幂等；`POST /register` 与 `POST /heartbeat` 不幂等；`POST /control/{commandId}/result` 按 commandId 幂等
+- 流式响应：仅 `GET /control/stream` 使用 Server-Sent Events（`text/event-stream`），其余接口均为一次性 JSON 或二进制响应
 - 版本：路径中的 `v1` 为协议主版本；响应中的 `protocol: "v1"`
 
 ### 2.1 认证
@@ -71,6 +72,8 @@ JSON 成功响应（除二进制流）：
 | 404 | `FILE_NOT_FOUND` | fileId 指向的文件不存在 |
 | 404 | `MEDIA_NOT_FOUND` | 媒体文件不存在 |
 | 404 | `NOT_FOUND` | 其他资源不存在（含未知接口） |
+| 404 | `COMMAND_NOT_FOUND` | 控制指令不存在（或不属于该设备） |
+| 409 | `DEVICE_OFFLINE` | 设备未连接控制流，无法下发指令 |
 | 410 | `PAIR_CODE_EXPIRED` | 注册码已过期 |
 | 400 | `PAIR_CODE_INVALID` | 注册码不存在或已使用 |
 | 416 | `RANGE_NOT_SATISFIABLE` | Range 请求越界 |
@@ -87,7 +90,7 @@ JSON 成功响应（除二进制流）：
   2. 管理员点击「生成注册码」，得到 8 位一次性注册码（有效期 10 分钟；重新生成会作废上一个未使用的注册码）
   3. agent 调用 `POST /register`，提交注册码与设备信息，获得设备 ID 与 Token（**Token 只返回这一次**）
   4. agent 保存 Token（建议加密/受限权限保存），后续所有请求携带 `Authorization: Bearer ...`
-  5. agent 可选周期调用 `POST /heartbeat` 上报在线与版本
+  5. agent 可选周期调用 `POST /heartbeat` 上报在线、版本、可玩系统（`playableSystems`）与当前运行游戏（`runningGameId`）；并建立控制流（`GET /control/stream`）以接收启动指令
 - 管理端可随时：设备改名、重新生成令牌（旧令牌失效）、吊销设备（设备与其全部令牌立即失效）、手动添加设备（不经注册码直接签发令牌，用于测试或离线登记）
 
 ### 3.1 服务端存储（供实现参考）
@@ -97,8 +100,11 @@ JSON 成功响应（除二进制流）：
 | `agent_device` | 设备：`device_uid`、名称、OS、架构、主机名、agent 版本、状态（ACTIVE/REVOKED）、创建/最近访问时间、最近 IP |
 | `agent_token` | 令牌：`device_id`、`token_prefix`、`token_hash`（SHA-256）、状态（ACTIVE/ROTATED/REVOKED）、创建/最近使用/吊销时间 |
 | `agent_pair_code` | 注册码：`code_hash`（SHA-256）、状态（ACTIVE/USED/REVOKED/EXPIRED）、过期时间、使用时间、使用设备 |
+| `agent_command` | 控制指令（v1 增量）：`id`（`cmd_` 前缀）、`device_id`、`type`（`launch`）、请求参数（游戏/版本等）、状态（`PENDING` / `SENT` / `ACCEPTED` / `RUNNING` / `COMPLETED` / `FAILED` / `REJECTED` / `EXPIRED`）、`message`、创建/下发/过期/更新时间 |
 
 服务开关保存在 `system_settings` 表，键为 `agent.service.enabled`（默认 `false`，即默认不对外提供游戏服务）。
+
+设备在线状态（控制流是否连接）与最近一次心跳中的 `playableSystems` / `runningGameId` 由服务端维护，随管理端 `/overview` 返回（实现参考，非协议强制）。
 
 ---
 
@@ -145,7 +151,7 @@ JSON 成功响应（除二进制流）：
   "protocol": "v1",
   "server": { "name": "Frontend-Killer", "version": "2.1" },
   "serviceEnabled": true,
-  "capabilities": ["platforms", "games", "gameFiles", "bios", "files", "media", "heartbeat"],
+  "capabilities": ["platforms", "games", "gameFiles", "bios", "files", "media", "heartbeat", "control"],
   "libraryRevision": "2.1:g1234:5678:v200:300:p10",
   "counts": { "platforms": 10, "games": 1234, "variants": 200 },
   "serverTime": 1795681800000
@@ -153,17 +159,25 @@ JSON 成功响应（除二进制流）：
 ```
 
 - `libraryRevision`：不透明字符串，当平台/游戏/版本数量或最新 ID 变化时变化，供 agent 判断本地缓存是否需要刷新
-- `capabilities`：后续版本只增不减；客户端应忽略未知能力
+- `capabilities`：后续版本只增不减；客户端应忽略未知能力。`control` 表示支持控制通道（§4.12 / §4.13）；agent 仅在服务端声明该能力时连接控制流（兼容未实现控制通道的旧服务端）
 
 ### 4.3 `POST /heartbeat` — 心跳（可选）
 
-请求体可为空或：
+请求体可为空或（全部字段可选）：
 
 ```json
-{ "agentVersion": "0.1.0" }
+{
+  "agentVersion": "0.2.0",
+  "playableSystems": ["psx", "snes", "md"],
+  "runningGameId": 101
+}
 ```
 
-响应：`{ "success": true, "serverTime": 1795681800000, "protocol": "v1" }`。服务端刷新设备 `last_seen_at`、`last_ip`（如带 `agentVersion` 则更新版本）。
+- `playableSystems`：agent 本机可运行的系统 key 列表（取值同 `/platforms` 的 `systemKey`）；出现时整体替换服务端记录，省略则保持不变，空数组 `[]` 表示当前无可运行系统
+- `runningGameId`：agent 当前正在运行的 FK 游戏 ID；`null` 表示空闲；省略则保持不变
+- 旧客户端只上报 `agentVersion` 或空请求体时行为不变
+
+响应：`{ "success": true, "serverTime": 1795681800000, "protocol": "v1" }`。服务端刷新设备 `last_seen_at`、`last_ip`（如带 `agentVersion` 则更新版本），并记录 `playableSystems` / `runningGameId`。
 
 ### 4.4 `GET /platforms` — 平台目录
 
@@ -365,6 +379,74 @@ JSON 成功响应（除二进制流）：
 - 响应 `Content-Type` 按扩展名（png/jpg/jpeg/gif/svg/webp/mp4/avi/mkv/webm/pdf，其余 `application/octet-stream`）
 - 不存在 → `404 MEDIA_NOT_FOUND`
 
+### 4.12 `GET /control/stream` — 控制指令流（SSE，v1 增量）
+
+FK 向 agent 下发控制指令的长连接通道（Server-Sent Events）。仅在 `capabilities` 含 `control`（§4.2）时可用。
+
+请求头：
+
+```
+Accept: text/event-stream
+Authorization: Bearer fka_<64位十六进制>
+```
+
+成功响应 `200`：
+
+```
+Content-Type: text/event-stream; charset=UTF-8
+Cache-Control: no-cache
+Connection: keep-alive
+```
+
+事件流格式（标准 SSE，`event:` 行 + `data:` 行 + 空行分隔）：
+
+```
+event: connected
+data: {"serverTime":1795681800000,"protocol":"v1"}
+
+event: command
+data: {"id":"cmd_9f3a1c2b4d5e6f70","type":"launch","gameId":101,"gameName":"Chrono Cross","platformId":3,"systemKey":"psx","version":"","issuedAt":1795681800000,"expiresAt":1795681830000}
+
+: ping
+```
+
+- `connected`：连接建立后立即发送一次，`data` 为 JSON：`serverTime`（毫秒时间戳）、`protocol`
+- `command`：指令事件，`data` 为 JSON 对象：
+  - `id`：指令 ID（`cmd_` 前缀，全局唯一）
+  - `type`：指令类型；v1 仅定义 `launch`（在 agent 所在设备上运行指定游戏）
+  - `gameId`：FK 游戏 ID（同 §4.8）
+  - `version`：运行格式；`null` / `""` / `default` 表示默认格式，其余为 `game_variant.format`（语义同 §4.9 的 `version` 查询参数）
+  - `gameName`、`platformId`、`systemKey`：便于 agent 校验与界面展示的冗余信息；以 `GET /games/{gameId}` 为准
+  - 未知的 `type` 或未知字段：agent 必须忽略未知字段；对未知 `type` 上报 `REJECTED`
+  - `issuedAt` / `expiresAt`：指令签发与过期时间（毫秒时间戳）。agent 收到时若已超过 `expiresAt`，不得执行，应上报 `REJECTED`（`message` 说明已过期）
+- 接收确认：agent 收到 `command` 事件后应校验（是否过期、是否支持该 `type` 等），并尽快通过 §4.13 上报 `ACCEPTED` 或 `REJECTED`；服务端在指令过期前未收到任何结果时将其标记为 `EXPIRED`
+- 保活：服务端无事件时建议每 15 秒发送一条 SSE 注释行 `: ping`；客户端应忽略注释行与未知事件
+- 连接约束：每台设备同一时刻只保留一个活跃控制流；同一设备建立新连接时，服务端关闭旧连接
+- 断线重连：连接断开后客户端按退避重连（建议 1 秒起步，上限 30 秒）；v1 不支持 `Last-Event-ID` 重放；**离线期间指令不排队**，重连后只接收新指令（指令仅在下发时设备控制流在线的情况下发送）
+- 错误分支（HTTP 状态非 200）：按 §2.2 返回 JSON 错误信封（如 `401 UNAUTHORIZED`、`403 SERVICE_DISABLED`）
+
+### 4.13 `POST /control/{commandId}/result` — 指令结果回传（v1 增量）
+
+agent 上报已收到的控制指令的执行状态。
+
+请求：
+
+```json
+{ "status": "RUNNING", "message": "RetroArch 已启动" }
+```
+
+- `status` 必填，取值：
+  - `ACCEPTED`：已接受指令，开始准备（如缓存游戏文件/BIOS）
+  - `RUNNING`：模拟器已启动，游戏运行中
+  - `COMPLETED`：运行正常结束
+  - `FAILED`：执行失败（`message` 应为可读原因，如下载失败、未找到核心）
+  - `REJECTED`：拒绝执行（如指令已过期、未知 `type`、本机不支持该系统、正在运行其他游戏）
+- `message`：可选，供 FK 管理端展示的可读说明
+- 状态流转：一条指令按 `ACCEPTED → RUNNING → COMPLETED / FAILED` 向前推进，或直接 `FAILED` / `REJECTED`；`COMPLETED` / `FAILED` / `REJECTED` 为终态
+- 成功响应 `200`：`{ "success": true, "commandId": "cmd_9f3a1c2b4d5e6f70", "status": "RUNNING" }`
+- 幂等：同一 `commandId` 与相同 `status` 重复上报直接成功；指令已处于终态时，后续不同状态的上报被忽略，响应返回当前记录的 `status`（不报错）
+- 失败：`commandId` 不存在或不属于该设备 → `404 COMMAND_NOT_FOUND`；`status` 缺失或不在枚举内 → `400 BAD_REQUEST`
+
 ---
 
 ## 5. 管理端接口（FK 网页使用，Cookie 登录鉴权）
@@ -373,13 +455,15 @@ JSON 成功响应（除二进制流）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/overview` | 服务开关、设备列表、当前有效注册码过期时间 |
+| GET | `/overview` | 服务开关、设备列表（含在线状态、可玩系统、运行中游戏）、当前有效注册码过期时间 |
 | PUT | `/settings` | `{ "enabled": true/false }` 开关游戏服务 |
 | POST | `/pair-codes` | 生成注册码（作废旧注册码），返回 `{ code, expiresAt, ttlSeconds }`（明文只返回这次） |
 | POST | `/devices` | 手动添加设备 `{ "name": "..." }`，返回 `{ device, token }`（Token 明文只返回这次） |
 | POST | `/devices/{id}/rename` | `{ "name": "..." }` |
 | POST | `/devices/{id}/rotate-token` | 轮换令牌：旧令牌失效，返回新 `{ token, prefix }` |
 | POST | `/devices/{id}/revoke` | 吊销设备及其全部令牌 |
+| POST | `/devices/{id}/commands` | 向设备下发控制指令 `{ "type": "launch", "gameId": 101, "version": "" }`，返回 `{ command: { id, type, status, gameId, version, issuedAt, expiresAt } }`；设备未连接控制流 → `409 DEVICE_OFFLINE`；游戏不存在 → `404 GAME_NOT_FOUND` |
+| GET | `/commands` | 最近的控制指令列表（可选 `deviceId`、`limit` 参数，默认按创建时间倒序最多 50 条），用于管理端查看下发状态 |
 
 ---
 
@@ -410,7 +494,8 @@ JSON 成功响应（除二进制流）：
 - agent 写操作（收藏、游玩记录上传、存档同步）
 - 游戏核心（Core）分发、启动配置下发（映射由 agent 端自管）
 - 局域网自动发现（由守护程序/agent 后续设计）
-- 远端启动控制、多人会话
+- 多人会话、画面串流
+- 控制通道仅限 FK → agent 的 `launch` 指令（§4.12 / §4.13）；不提供 agent 端任意命令执行、不提供 agent → FK 的自定义指令（Steam/本地游戏等仅在 agent 本地提供，不经 FK 下发）
 
 ---
 
@@ -419,3 +504,4 @@ JSON 成功响应（除二进制流）：
 | 日期 | 版本 | 变更 |
 | --- | --- | --- |
 | 2026-12-26 | v1 草案 | 初版：设备/令牌/注册码模型、只读目录/详情/清单/下载/BIOS/媒体/心跳接口、管理端接口、兼容性与 SDK 定位 |
+| 2026-12-30 | v1 增量 | 新增控制通道：SSE 指令流 `GET /control/stream`、结果回传 `POST /control/{commandId}/result`、`/meta` capabilities 增加 `control`、`/heartbeat` 扩展 `playableSystems` / `runningGameId`、管理端指令下发与查询、新错误码 `COMMAND_NOT_FOUND` / `DEVICE_OFFLINE`、`agent_command` 表 |

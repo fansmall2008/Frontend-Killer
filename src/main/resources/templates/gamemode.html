@@ -230,6 +230,21 @@
         </div>
     </div>
 
+    <!-- ========== 弹窗：在设备上运行（Agent 控制指令） ========== -->
+    <div class="gm-modal-overlay" id="gmDeviceModal">
+        <div class="gm-modal gm-modal-md">
+            <div class="gm-modal-head">
+                <h3 id="gmDeviceModalTitle" data-i18n="gm_device_modal_title">在设备上运行</h3>
+                <button type="button" class="gm-modal-close" data-gm-close="gmDeviceModal">×</button>
+            </div>
+            <div class="gm-modal-body" id="gmDeviceBody"></div>
+            <div class="gm-modal-foot">
+                <button type="button" class="gm-btn" data-action="device-refresh" data-i18n="gm_device_refresh">刷新设备</button>
+                <button type="button" class="gm-btn" data-gm-close="gmDeviceModal" data-i18n="gm_close">关闭</button>
+            </div>
+        </div>
+    </div>
+
     <script th:src="@{/js/sound-engine.js}"></script>
     <script th:src="@{/js/theme-manager.js}"></script>
     <script th:src="@{/js/auth-guard.js}"></script>

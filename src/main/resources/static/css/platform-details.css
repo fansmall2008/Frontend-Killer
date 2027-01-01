@@ -757,6 +757,71 @@
     border-color: var(--accent-primary);
 }
 
+/* ---- 匹配弹窗手动选择系统 ---- */
+.match-manual {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-default);
+}
+
+.match-manual-toggle {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-family: var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+}
+
+.match-manual-toggle::after {
+    content: '\25BE';
+    float: right;
+}
+
+.match-manual-toggle.open::after {
+    content: '\25B4';
+}
+
+.match-manual-toggle:hover {
+    color: var(--accent-primary);
+}
+
+.match-manual-panel {
+    margin-top: var(--space-2);
+}
+
+.match-manual-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: var(--font-sans);
+}
+
+.match-manual-search:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+}
+
+.match-manual-list {
+    position: static;
+    display: block;
+    margin-top: 6px;
+    max-height: 200px;
+}
+
+.match-manual-chosen {
+    margin-top: var(--space-2);
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 768px) {
     .pg-container {

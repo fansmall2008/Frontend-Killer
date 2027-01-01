@@ -50,7 +50,7 @@ The root page `/` is a **mode selector** with three working modes:
   - Game library with **hover preview cards** (video → cover → system icon, plus genre / players / developer / publisher / rating / description), a fullscreen play page with launch diagnostics, and COOP/COEP cross-origin isolation for multi-threaded cores (e.g. PSP, DOS)
 - **Big Screen Mode** (`/bigscreen`, v2.1, in testing) — a 10-foot / gamepad UI for Steam Deck, Windows handhelds and DIY devices (TVs and TV boxes most likely will not work)
 
-**Game Service / Agent API v1** — expose the library to external devices and services: pair codes and device management in System Settings → Game Service, admin API `/api/agent-admin/*`, device API `/api/agent/v1/*` (Bearer `fka_*` tokens; contract in `docs/agent-api-v1.md`), the Java SDK 0.2.0 ([fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)) and the desktop hub fkl-hub ([fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub), [downloads](https://github.com/fansmall2008/fkl-hub/releases)).
+**Game Service / Agent API v1** — expose the library to external devices and services: pair codes and device management in System Settings → Game Service, admin API `/api/agent-admin/*`, device API `/api/agent/v1/*` (Bearer `fka_*` tokens; contract in `docs/agent-api-v1.md`), a **control channel** (SSE command stream, command result reporting, heartbeat with playable systems / running game) and **Run on device** on Game Mode game cards — pick an online device and FK sends a launch command over the control channel so the agent (fkl-hub) starts the game locally, with the command status tracked in the dialog and in the Game Service tab; the Java SDK 0.2.0 ([fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)) and the desktop hub fkl-hub ([fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub), [downloads](https://github.com/fansmall2008/fkl-hub/releases)).
 
 **Get started** — open `http://localhost:8080` to reach the mode selector. The interface is available in Chinese, English and Japanese; see the [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) and the [User Manual](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide) (20 chapters, zh / en / ja) for installation, configuration and usage details.
 
@@ -69,12 +69,13 @@ The root page `/` is a **mode selector** with three working modes:
 - **Media cache tools**: relink cached media files per source (`POST /api/media-cache/relink`, fill-missing or overwrite), Libretro Thumbnails import (`POST /api/media-cache/libretro/import`), cache cleanup (`/api/settings/cache`)
 - **Local system dictionary**: `scraper_system` is a read-only local baseline (no longer fetched from ScreenScraper); lazy CRC cache (`game.crc_file_size` / `crc_file_mtime`)
 
-#### 🔌 Game Service / Agent API v1
+#### 🔌 Game Service / Agent API v1 (with control channel)
 
-- **System Settings → Game Service** tab: enable/disable the service, generate pair codes (a new code invalidates the old one), device list with rename / rotate token / revoke, manual device creation
-- **Admin API** `/api/agent-admin/*` (login cookie): overview, settings, pair codes, devices
-- **Device API** `/api/agent/v1/*` (Bearer `fka_<64hex>`, JSON envelope `{success, ...}`): register (pair code, anonymous, no retry), meta, heartbeat, platforms (+icon, BIOS), games, game detail, game files, file download with Range / ETag / 304 / 416, media — full contract in `docs/agent-api-v1.md`
-- **Clients**: Java SDK 0.2.0 (`com.fkl:fkl-sdk:0.2.0`) at [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk); desktop hub at [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub) (formerly fkl-agent; desktop packages on [fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases))
+- **System Settings → Game Service** tab: enable/disable the service, generate pair codes (a new code invalidates the old one), device list with rename / rotate token / revoke, manual device creation — plus each device's control-channel status (online / offline), playable systems, running game, and the latest control commands with live status
+- **Admin API** `/api/agent-admin/*` (login cookie): overview, settings, pair codes, devices, control commands (`POST /devices/{id}/commands` for `launch`, `GET /commands`)
+- **Device API** `/api/agent/v1/*` (Bearer `fka_<64hex>`, JSON envelope `{success, ...}`): register (pair code, anonymous, no retry), meta (advertises the `control` capability), heartbeat (extended with `playableSystems` / `runningGameId`), platforms (+icon, BIOS), games, game detail, game files, file download with Range / ETag / 304 / 416, media, and the control channel: SSE `GET /control/stream` (`connected` / `command` events, one active stream per device, 15 s keep-alive) and `POST /control/{commandId}/result` (`ACCEPTED` → `RUNNING` → `COMPLETED` / `FAILED`, idempotent repeats, terminal states final) — commands expire after 30 s without a response, offline devices are rejected with 409; full contract in `docs/agent-api-v1.md`
+- **Run on device (Game Mode)**: every game card has a "Run on device" button that opens a device picker (control stream online, playable systems, idle / running); confirming sends a `launch` command over the control channel and tracks its status in the dialog, and fkl-hub starts the game locally
+- **Clients**: Java SDK 0.2.0 (`com.fkl:fkl-sdk:0.2.0`) at [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk); desktop hub fkl-hub (FK guard + device agent + big-screen mode v2) at [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub) (formerly fkl-agent; desktop packages on [fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases))
 
 #### 🔐 Security baseline tightening
 
@@ -169,7 +170,7 @@ Without your effort and support, this idea would never have existed, let alone c
   - 游戏库带**悬停预览卡片**（视频 → 封面 → 系统图标，附类型 / 人数 / 开发商 / 发行商 / 评分 / 描述）、全屏播放页与启动诊断；多线程核心（如 PSP、DOS）通过 COOP/COEP 跨源隔离启用
 - **大屏幕模式**（`/bigscreen`，v2.1 测试阶段）——面向 Steam Deck、Windows 掌机与 DIY 设备的手柄 / 10-foot 界面（电视与电视盒子大概率无法使用）
 
-**游戏服务 / Agent API v1**——把游戏库开放给外部设备与服务：系统设置「游戏服务」中的配对码与设备管理、管理接口 `/api/agent-admin/*`、设备接口 `/api/agent/v1/*`（Bearer `fka_*` 令牌，契约见 `docs/agent-api-v1.md`），以及 Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）与桌面端 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)，[下载桌面整合包](https://github.com/fansmall2008/fkl-hub/releases)）。
+**游戏服务 / Agent API v1**——把游戏库开放给外部设备与服务：系统设置「游戏服务」中的配对码与设备管理、管理接口 `/api/agent-admin/*`、设备接口 `/api/agent/v1/*`（Bearer `fka_*` 令牌，契约见 `docs/agent-api-v1.md`），并支持**控制通道**（SSE 控制流、指令结果回传、心跳上报可玩系统与正在运行的游戏）与游戏模式中的**「在设备上运行」**——选择在线设备后由 FK 经控制通道下发启动指令，在 fkl-hub 所在设备上启动游戏，指令状态在游戏模式弹窗与游戏服务标签页中实时跟踪；另有 Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）与桌面端 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)，[下载桌面整合包](https://github.com/fansmall2008/fkl-hub/releases)）。
 
 **快速开始**——打开 `http://localhost:8080` 即进入模式选择页。界面支持中文、英文、日文；安装、配置与使用详情见 [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) 与 [使用说明书](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide)（20 章，中 / 英 / 日）。
 
@@ -188,12 +189,13 @@ Without your effort and support, this idea would never have existed, let alone c
 - **媒体缓存工具**：按源重连缓存媒体（`POST /api/media-cache/relink`，补缺或覆盖）、Libretro Thumbnails 导入（`POST /api/media-cache/libretro/import`）、缓存清理（`/api/settings/cache`）
 - **本地系统字典**：`scraper_system` 改为本地只读基线（不再从 ScreenScraper 在线拉取）；CRC 懒算缓存（`game.crc_file_size` / `crc_file_mtime`）
 
-#### 🔌 游戏服务 / Agent API v1
+#### 🔌 游戏服务 / Agent API v1（含控制通道）
 
-- **系统设置 → 游戏服务**标签页：启用 / 停用服务、生成配对码（新码使旧码失效）、设备列表（改名 / 轮换令牌 / 吊销）、手动创建设备
-- **管理接口** `/api/agent-admin/*`（登录 Cookie）：overview、settings、pair codes、devices
-- **设备接口** `/api/agent/v1/*`（Bearer `fka_<64hex>`，统一信封 `{success, ...}`）：register（配对码、匿名，不重试）、meta、heartbeat、platforms（+ 图标、BIOS）、games、游戏详情、游戏文件、文件下载（Range / ETag / 304 / 416）、media —— 完整契约见 `docs/agent-api-v1.md`
-- **客户端**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）见 [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)；桌面端 fkl-hub 见 [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[桌面整合包下载](https://github.com/fansmall2008/fkl-hub/releases)）
+- **系统设置 → 游戏服务**标签页：启用 / 停用服务、生成配对码（新码使旧码失效）、设备列表（改名 / 轮换令牌 / 吊销）、手动创建设备——并显示每台设备的控制流在线状态、可运行系统、正在运行的游戏，以及最近的控制指令与实时状态
+- **管理接口** `/api/agent-admin/*`（登录 Cookie）：overview、settings、pair codes、devices，以及控制指令（`POST /devices/{id}/commands` 下发 `launch`、`GET /commands` 查询）
+- **设备接口** `/api/agent/v1/*`（Bearer `fka_<64hex>`，统一信封 `{success, ...}`）：register（配对码、匿名，不重试）、meta（能力列表新增 `control`）、heartbeat（扩展 `playableSystems` 可玩系统与 `runningGameId` 正在运行的游戏）、platforms（+ 图标、BIOS）、games、游戏详情、游戏文件、文件下载（Range / ETag / 304 / 416）、media，以及控制通道：SSE `GET /control/stream`（`connected` / `command` 事件、每设备仅一个活跃控制流、15 秒保活）与 `POST /control/{commandId}/result`（`ACCEPTED` → `RUNNING` → `COMPLETED` / `FAILED`，同状态幂等、终态后忽略后续上报）——指令下发后 30 秒未响应自动过期，设备未连接控制流时返回 409；完整契约见 `docs/agent-api-v1.md`
+- **在设备上运行（游戏模式）**：游戏卡片新增「在设备上运行」按钮，弹窗列出已注册设备（控制流是否在线、可运行系统、空闲 / 运行中）；确认后经控制通道下发 `launch` 指令并在弹窗中跟踪状态，由 fkl-hub 在本地启动游戏
+- **客户端**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）见 [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)；桌面客户端 fkl-hub（守护 + Agent + 大屏幕模式）见 [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[桌面整合包下载](https://github.com/fansmall2008/fkl-hub/releases)）
 
 #### 🔐 安全基线收紧
 
@@ -288,7 +290,7 @@ Without your effort and support, this idea would never have existed, let alone c
   - ライブラリの **ホバープレビューカード**（動画 → カバー → システムアイコン、ジャンル / 人数 / 開発元 / 発売元 / 評価 / 説明）、全画面プレイページと起動診断。マルチスレッドコア（PSP、DOS など）は COOP/COEP によるクロスオリジン分離で有効になります
 - **大画面モード**（`/bigscreen`、v2.1 テスト段階）——Steam Deck、Windows ハンドヘルド、DIY 機器向けのゲームパッド / 10 フィート UI（テレビや TV ボックスではほぼ動作しません）
 
-**ゲームサービス / Agent API v1**——ライブラリを外部デバイスやサービスに公開します：システム設定「ゲームサービス」のペアリングコードとデバイス管理、管理 API `/api/agent-admin/*`、デバイス API `/api/agent/v1/*`（Bearer `fka_*` トークン、契約は `docs/agent-api-v1.md`）、Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）とデスクトップ版 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)、[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）。
+**ゲームサービス / Agent API v1**——ライブラリを外部デバイスやサービスに公開します：システム設定「ゲームサービス」のペアリングコードとデバイス管理、管理 API `/api/agent-admin/*`、デバイス API `/api/agent/v1/*`（Bearer `fka_*` トークン、契約は `docs/agent-api-v1.md`）、さらに**コントロールチャネル**（SSE コマンドストリーム、コマンド結果報告、プレイ可能システムと実行中ゲームのハートビート）とゲームモードの**「デバイスで実行」**——オンラインのデバイスを選ぶと FK がコントロールチャネル経由で起動コマンドを送信し、fkl-hub 側でゲームを起動します（コマンド状態はゲームモードのダイアログとゲームサービスタブで追跡）；Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）とデスクトップ版 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)、[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）。
 
 **はじめに**——`http://localhost:8080` を開くとモード選択ページが表示されます。UI は中国語・英語・日本語に対応。インストール・設定・使い方の詳細は [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) と [使用説明書](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide)（20 章、中 / 英 / 日）をご覧ください。
 
@@ -307,12 +309,13 @@ Without your effort and support, this idea would never have existed, let alone c
 - **メディアキャッシュツール**：ソース別にキャッシュメディアを再リンク（`POST /api/media-cache/relink`、不足分を補完または上書き）、Libretro Thumbnails インポート（`POST /api/media-cache/libretro/import`）、キャッシュクリーンアップ（`/api/settings/cache`）
 - **ローカルシステム辞書**：`scraper_system` はローカルの読み取り専用ベースラインに（ScreenScraper からオンライン取得しなくなりました）。CRC の遅延計算キャッシュ（`game.crc_file_size` / `crc_file_mtime`）
 
-#### 🔌 ゲームサービス / Agent API v1
+#### 🔌 ゲームサービス / Agent API v1（コントロールチャネル対応）
 
-- **システム設定 → ゲームサービス** タブ：サービスの有効 / 無効、ペアリングコードの生成（新しいコードで旧コードは無効化）、デバイス一覧（改名 / トークンローテーション / 失効）、デバイスの手動作成
-- **管理 API** `/api/agent-admin/*`（ログイン Cookie）：overview、settings、pair codes、devices
-- **デバイス API** `/api/agent/v1/*`（Bearer `fka_<64hex>`、JSON エンベロープ `{success, ...}`）：register（ペアリングコード、匿名、リトライなし）、meta、heartbeat、platforms（+ アイコン、BIOS）、games、ゲーム詳細、ゲームファイル、ファイルダウンロード（Range / ETag / 304 / 416）、media — 完全な契約は `docs/agent-api-v1.md`
-- **クライアント**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）は [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)、デスクトップ版 fkl-hub は [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）
+- **システム設定 → ゲームサービス** タブ：サービスの有効 / 無効、ペアリングコードの生成（新しいコードで旧コードは無効化）、デバイス一覧（改名 / トークンローテーション / 失効）、デバイスの手動作成——各デバイスのコントロールストリームのオンライン状態、プレイ可能システム、実行中ゲーム、最近のコントロールコマンドとその状態も表示
+- **管理 API** `/api/agent-admin/*`（ログイン Cookie）：overview、settings、pair codes、devices、コントロールコマンド（`POST /devices/{id}/commands` で `launch` を送信、`GET /commands` で一覧）
+- **デバイス API** `/api/agent/v1/*`（Bearer `fka_<64hex>`、JSON エンベロープ `{success, ...}`）：register（ペアリングコード、匿名、リトライなし）、meta（ケイパビリティに `control` を追加）、heartbeat（`playableSystems` と `runningGameId` を拡張）、platforms（+ アイコン、BIOS）、games、ゲーム詳細、ゲームファイル、ファイルダウンロード（Range / ETag / 304 / 416）、media、コントロールチャネル：SSE `GET /control/stream`（`connected` / `command` イベント、1 デバイスにつき 1 本のストリーム、15 秒キープアライブ）と `POST /control/{commandId}/result`（`ACCEPTED` → `RUNNING` → `COMPLETED` / `FAILED`、同状態は冪等、終端状態後の報告は無視）——コマンドは 30 秒応答がなければ期限切れ、オフラインデバイスは 409；完全な契約は `docs/agent-api-v1.md`
+- **デバイスで実行（ゲームモード）**：ゲームカードに「デバイスで実行」ボタンを追加。ダイアログで登録済みデバイス（コントロールストリームのオンライン状態、プレイ可能システム、アイドル / 実行中）を選択すると、コントロールチャネル経由で `launch` コマンドを送信し、ダイアログで状態を追跡します（fkl-hub がローカルでゲームを起動）
+- **クライアント**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）は [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)、デスクトップクライアント fkl-hub（ガード + Agent + 大画面モード）は [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）
 
 #### 🔐 セキュリティベースラインの強化
 

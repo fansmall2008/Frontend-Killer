@@ -46,7 +46,7 @@ public class AgentLibraryService {
     public static final String SERVER_NAME = "Frontend-Killer";
     private static final String MEDIA_URL_PREFIX = "/api/agent/v1/media/";
     private static final List<String> CAPABILITIES =
-            List.of("platforms", "games", "gameFiles", "bios", "files", "media", "heartbeat");
+            List.of("platforms", "games", "gameFiles", "bios", "files", "media", "heartbeat", "control");
     /** 列表封面优先级（与契约 4.7 一致） */
     private static final String[] COVER_PRIORITY =
             { "box2d", "steamgrid", "image", "thumbnail", "ss", "box3D", "fanart", "wheel" };

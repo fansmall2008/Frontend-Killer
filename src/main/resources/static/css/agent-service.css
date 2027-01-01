@@ -385,3 +385,16 @@
     margin-right: 4px;
     color: var(--text-tertiary);
 }
+
+/* ---------- 控制指令列表 ---------- */
+.ags-command .ags-device-name {
+    gap: 8px;
+}
+
+.ags-command .ags-code {
+    font-size: 11px;
+}
+
+.ags-command .ags-hint {
+    word-break: break-word;
+}

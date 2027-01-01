@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -62,17 +63,21 @@ public class AgentAuthService {
     private static final long TOUCH_INTERVAL_MS = 30_000L;
     /** 设备字段最大长度（与 init.sql 表结构一致） */
     private static final String DEVICE_COLUMNS =
-            "id, device_uid, name, os, arch, hostname, agent_version, status, created_at, last_seen_at, last_ip";
+            "id, device_uid, name, os, arch, hostname, agent_version, status, created_at, last_seen_at, last_ip, "
+                    + "playable_systems, running_game_id";
 
     private final JdbcTemplate jdbcTemplate;
     private final SystemSettingsService settingsService;
+    private final AgentControlService controlService;
     private final SecureRandom random = new SecureRandom();
     private final ConcurrentHashMap<String, Deque<Long>> registerAttempts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, Long> lastTouchAt = new ConcurrentHashMap<>();
 
-    public AgentAuthService(JdbcTemplate jdbcTemplate, SystemSettingsService settingsService) {
+    public AgentAuthService(JdbcTemplate jdbcTemplate, SystemSettingsService settingsService,
+            AgentControlService controlService) {
         this.jdbcTemplate = jdbcTemplate;
         this.settingsService = settingsService;
+        this.controlService = controlService;
     }
 
     /** 注册结果（Token 明文只在此返回一次） */
@@ -98,6 +103,10 @@ public class AgentAuthService {
 
     public void setServiceEnabled(boolean enabled) {
         settingsService.set(SETTING_SERVICE_ENABLED, enabled ? "true" : "false");
+        if (!enabled) {
+            // 关闭服务时断开全部已建立的控制流，agent 重连会收到 403 SERVICE_DISABLED
+            controlService.disconnectAll();
+        }
         logger.info("Agent 游戏服务开关: {}", enabled ? "开启" : "关闭");
     }
 
@@ -311,6 +320,7 @@ public class AgentAuthService {
         jdbcTemplate.update(
                 "UPDATE agent_token SET status = 'REVOKED', revoked_at = CURRENT_TIMESTAMP WHERE device_id = ? AND status = 'ACTIVE'",
                 deviceId);
+        controlService.disconnect(deviceId);
         return requireDeviceView(deviceId);
     }
 
@@ -350,19 +360,39 @@ public class AgentAuthService {
 
     /** 心跳：刷新设备最近访问时间与 IP；带 agentVersion 时同步更新版本 */
     public void heartbeat(long deviceId, String agentVersion, String ip, String userAgent) {
+        heartbeat(deviceId, agentVersion, ip, userAgent, false, null, false, null);
+    }
+
+    /**
+     * 心跳（v1 全量）：刷新设备最近访问时间与 IP；带 agentVersion 时同步更新版本。
+     * {@code updatePlayableSystems} 为真时整体替换可玩系统列表（空列表存为空串，NULL 表示从未上报）；
+     * {@code updateRunningGameId} 为真时更新运行中游戏（null 表示空闲）。
+     */
+    public void heartbeat(long deviceId, String agentVersion, String ip, String userAgent,
+            boolean updatePlayableSystems, List<String> playableSystems,
+            boolean updateRunningGameId, Long runningGameId) {
+        StringBuilder sql = new StringBuilder(
+                "UPDATE agent_device SET last_seen_at = CURRENT_TIMESTAMP, last_ip = ?, last_user_agent = ?");
+        List<Object> args = new ArrayList<>();
+        args.add(truncate(ip, 64));
+        args.add(truncate(userAgent, 255));
         String version = truncate(trimToNull(agentVersion), 64);
-        int updated;
         if (version != null) {
-            updated = jdbcTemplate.update(
-                    "UPDATE agent_device SET last_seen_at = CURRENT_TIMESTAMP, last_ip = ?, last_user_agent = ?, agent_version = ? "
-                            + "WHERE id = ? AND status = 'ACTIVE'",
-                    truncate(ip, 64), truncate(userAgent, 255), version, deviceId);
-        } else {
-            updated = jdbcTemplate.update(
-                    "UPDATE agent_device SET last_seen_at = CURRENT_TIMESTAMP, last_ip = ?, last_user_agent = ? "
-                            + "WHERE id = ? AND status = 'ACTIVE'",
-                    truncate(ip, 64), truncate(userAgent, 255), deviceId);
+            sql.append(", agent_version = ?");
+            args.add(version);
         }
+        if (updatePlayableSystems) {
+            String joined = playableSystems == null || playableSystems.isEmpty() ? "" : String.join(",", playableSystems);
+            sql.append(", playable_systems = ?");
+            args.add(truncate(joined, 4096));
+        }
+        if (updateRunningGameId) {
+            sql.append(", running_game_id = ?");
+            args.add(runningGameId);
+        }
+        sql.append(" WHERE id = ? AND status = 'ACTIVE'");
+        args.add(deviceId);
+        int updated = jdbcTemplate.update(sql.toString(), args.toArray());
         if (updated == 0) {
             throw new AgentApiException("DEVICE_REVOKED", 401, "设备已吊销");
         }
@@ -462,12 +492,34 @@ public class AgentAuthService {
         m.put("agentVersion", rs.getString("agent_version"));
         m.put("status", status);
         m.put("online", "ACTIVE".equals(status) && lastSeen != null && now - lastSeen.getTime() <= ONLINE_WINDOW_MS);
+        m.put("controlOnline", controlService.isOnline(id));
+        m.put("playableSystems", parsePlayableSystems(rs.getString("playable_systems")));
+        long runningGameId = rs.getLong("running_game_id");
+        m.put("runningGameId", rs.wasNull() ? null : runningGameId);
         m.put("createdAt", iso(created));
         m.put("createdAtMillis", created != null ? created.getTime() : null);
         m.put("lastSeenAt", iso(lastSeen));
         m.put("lastSeenAtMillis", lastSeen != null ? lastSeen.getTime() : null);
         m.put("lastIp", rs.getString("last_ip"));
         return m;
+    }
+
+    /** 解析库中逗号分隔的 playable_systems：NULL 表示从未上报，空串表示上报了空数组 */
+    private static List<String> parsePlayableSystems(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        List<String> list = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String value = part.trim();
+            if (!value.isEmpty()) {
+                list.add(value);
+            }
+        }
+        return list;
     }
 
     private String randomPairCode() {

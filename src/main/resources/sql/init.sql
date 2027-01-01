@@ -981,6 +981,30 @@ CREATE TABLE IF NOT EXISTS agent_pair_code (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_pair_code_status ON agent_pair_code(status);
 
+-- v1 增量：控制通道（契约 §4.12 / §4.13）
+--   agent_device 追加 playable_systems（逗号分隔的 systemKey 列表；空串表示已上报空数组）与 running_game_id
+--   agent_command：控制指令（id 为 cmd_ 前缀主键；状态 PENDING/SENT/ACCEPTED/RUNNING/COMPLETED/FAILED/REJECTED/EXPIRED）
+ALTER TABLE agent_device ADD COLUMN IF NOT EXISTS playable_systems VARCHAR(4096);
+ALTER TABLE agent_device ADD COLUMN IF NOT EXISTS running_game_id BIGINT;
+
+CREATE TABLE IF NOT EXISTS agent_command (
+    id           VARCHAR(64)  NOT NULL PRIMARY KEY,
+    device_id    BIGINT       NOT NULL,
+    type         VARCHAR(32)  NOT NULL,
+    game_id      BIGINT,
+    game_name    VARCHAR(255),
+    platform_id  BIGINT,
+    system_key   VARCHAR(32),
+    version      VARCHAR(32),
+    status       VARCHAR(16)  NOT NULL DEFAULT 'PENDING',
+    message      VARCHAR(512),
+    issued_at    TIMESTAMP    NOT NULL,
+    expires_at   TIMESTAMP    NOT NULL,
+    updated_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_agent_command_device ON agent_command(device_id);
+CREATE INDEX IF NOT EXISTS idx_agent_command_status ON agent_command(status);
+
 -- 退役：FK 本地模拟器（EXE 专属）由 agent 接管，清理历史表
 DROP TABLE IF EXISTS game_local_emulator;
 DROP TABLE IF EXISTS platform_local_emulator;

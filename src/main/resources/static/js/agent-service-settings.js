@@ -5,7 +5,9 @@
  * 内容：
  *   1. 服务状态：总开关、协议/服务端版本、接口地址（可复制）；
  *   2. 注册新设备：生成 8 位一次性注册码（10 分钟倒计时，明文只显示一次）；
- *   3. 已登记设备：手动添加设备并签发令牌（明文只显示一次）、改名、轮换令牌、吊销。
+ *   3. 已登记设备：手动添加设备并签发令牌（明文只显示一次）、改名、轮换令牌、吊销；
+ *      展示控制通道在线状态、可运行系统与正在运行的游戏；
+ *   4. 控制指令：最近下发给设备的控制指令（状态、消息、时间），存在进行中指令时自动轮询刷新。
  *
  * 提示消息复用系统设置页的 showMessage(msg, isSuccess)。
  */
@@ -24,6 +26,10 @@
         addName: '',       // 手动添加设备输入框内容（重绘时保留）
         editingId: null,   // 正在改名的设备 id
         editingName: '',
+        commands: null,            // 最近控制指令列表（null 表示尚未加载）
+        commandsError: '',
+        polling: false,            // 自动轮询重入保护
+        lastCommandsPollAt: 0,
         tickTimer: null
     };
 
@@ -322,6 +328,9 @@
             html += d.online
                 ? '<span class="ags-chip ags-chip-ok">' + esc(t('ags_device_online', '在线')) + '</span>'
                 : '<span class="ags-chip ags-chip-muted">' + esc(t('ags_device_offline', '离线')) + '</span>';
+            html += d.controlOnline
+                ? '<span class="ags-chip ags-chip-accent">' + esc(t('ags_device_control_online', '控制通道在线')) + '</span>'
+                : '<span class="ags-chip ags-chip-muted">' + esc(t('ags_device_control_offline', '控制通道离线')) + '</span>';
         } else {
             html += '<span class="ags-chip ags-chip-danger">' + esc(t('ags_device_status_revoked', '已吊销')) + '</span>';
         }
@@ -360,6 +369,15 @@
         meta += deviceMeta(t('ags_device_host', '主机名'), d.hostname);
         meta += deviceMeta(t('ags_device_os', '系统'), osText);
         meta += deviceMeta(t('ags_device_agent_version', 'Agent 版本'), d.agentVersion);
+        if (Array.isArray(d.playableSystems)) {
+            meta += deviceMeta(t('ags_device_playable_systems', '可运行系统'),
+                d.playableSystems.length ? d.playableSystems.join(', ') : t('ags_device_playable_none', '无'));
+        } else {
+            meta += deviceMeta(t('ags_device_playable_systems', '可运行系统'), t('ags_device_playable_unknown', '尚未上报'));
+        }
+        if (d.runningGameId != null) {
+            meta += deviceMeta(t('ags_device_running_game', '正在运行游戏'), '#' + d.runningGameId);
+        }
         meta += deviceMeta(t('ags_device_last_ip', '最近 IP'), d.lastIp);
         meta += deviceMeta(t('ags_device_last_seen', '最近活动'), d.lastSeenAt ? formatDateTime(d.lastSeenAt) : t('ags_never', '从未'));
         meta += deviceMeta(t('ags_device_created', '登记时间'), d.createdAt ? formatDateTime(d.createdAt) : '');
@@ -398,6 +416,76 @@
         '</div>';
     }
 
+    function commandStatusLabel(status) {
+        var fb = {
+            PENDING: '排队中',
+            SENT: '已发送',
+            ACCEPTED: '已接受',
+            RUNNING: '运行中',
+            COMPLETED: '已完成',
+            FAILED: '失败',
+            REJECTED: '已拒绝',
+            EXPIRED: '已过期'
+        };
+        return t('ags_cmd_status_' + status, fb[status] || status || '');
+    }
+
+    function commandStatusChipClass(status) {
+        if (status === 'RUNNING' || status === 'COMPLETED') return 'ags-chip-ok';
+        if (status === 'FAILED') return 'ags-chip-danger';
+        if (status === 'REJECTED') return 'ags-chip-warn';
+        if (status === 'SENT' || status === 'ACCEPTED') return 'ags-chip-accent';
+        return 'ags-chip-muted';
+    }
+
+    function commandRowHtml(c) {
+        var status = c.status || '';
+        var title = c.gameName || (c.gameId != null ? '#' + c.gameId : '-');
+        var meta = '';
+        meta += deviceMeta(t('ags_cmd_device', '设备'), c.deviceName || (c.deviceId != null ? '#' + c.deviceId : ''));
+        meta += deviceMeta(t('ags_cmd_type', '指令'), t('ags_cmd_type_' + (c.type || ''), c.type || '-'));
+        meta += deviceMeta(t('ags_cmd_version', '版本'), c.version);
+        meta += deviceMeta(t('ags_cmd_issued', '下发时间'), c.issuedAt ? formatDateTime(c.issuedAt) : '');
+        meta += deviceMeta(t('ags_cmd_updated', '更新时间'), c.updatedAt ? formatDateTime(c.updatedAt) : '');
+        return '<div class="ags-device ags-command" data-command-id="' + esc(c.id) + '">' +
+            '<div class="ags-device-head">' +
+                '<div class="ags-device-name">' +
+                    '<span>' + esc(title) + '</span>' +
+                    '<span class="ags-chip ' + commandStatusChipClass(status) + '">' + esc(commandStatusLabel(status)) + '</span>' +
+                '</div>' +
+                '<code class="ags-code">' + esc(c.id || '') + '</code>' +
+            '</div>' +
+            (c.message ? '<div class="ags-hint">' + esc(c.message) + '</div>' : '') +
+            (meta ? '<div class="ags-device-meta">' + meta + '</div>' : '') +
+        '</div>';
+    }
+
+    function commandsCardHtml() {
+        var list = Array.isArray(state.commands) ? state.commands : [];
+        var body;
+        if (state.commandsError) {
+            body = '<div class="ags-empty">' +
+                esc(fmt(t('ags_cmd_load_failed', '读取控制指令失败：{0}'), [state.commandsError])) + '</div>';
+        } else if (state.commands === null) {
+            body = '<div class="ags-empty">' + esc(t('ags_loading', '正在加载…')) + '</div>';
+        } else if (!list.length) {
+            body = '<div class="ags-empty">' +
+                esc(t('ags_cmd_empty', '还没有控制指令。可在游戏模式的游戏卡片上选择「在设备上运行」。')) + '</div>';
+        } else {
+            body = list.map(commandRowHtml).join('');
+        }
+        return '<div class="ags-card">' +
+            '<div class="ags-card-head">' +
+                '<div class="ags-card-head-main">' +
+                    '<div class="ags-card-title">' + esc(t('ags_cmd_title', '控制指令')) + '</div>' +
+                    '<div class="ags-card-desc">' + esc(t('ags_cmd_desc', '最近下发给设备的控制指令（默认最多 50 条，倒序显示）。设备通过控制通道接收指令并回传执行状态，指令 30 秒内未送达即过期。')) + '</div>' +
+                '</div>' +
+                '<button type="button" class="ags-btn ags-btn-sm ags-btn-ghost" data-ags-action="refresh">' + esc(t('ags_refresh', '刷新')) + '</button>' +
+            '</div>' +
+            '<div class="ags-device-list ags-command-list">' + body + '</div>' +
+        '</div>';
+    }
+
     function render() {
         var root = ensureRoot();
         if (!root) return;
@@ -408,8 +496,57 @@
             return;
         }
         var now = Date.now();
-        root.innerHTML = serviceCardHtml() + pairCardHtml(now) + devicesCardHtml();
+        root.innerHTML = serviceCardHtml() + pairCardHtml(now) + devicesCardHtml() + commandsCardHtml();
         startTicker();
+    }
+
+    // ==================== 控制指令自动轮询 ====================
+
+    function hasActiveCommands() {
+        var list = Array.isArray(state.commands) ? state.commands : [];
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i] && list[i].status;
+            if (s === 'PENDING' || s === 'SENT' || s === 'ACCEPTED' || s === 'RUNNING') return true;
+        }
+        return false;
+    }
+
+    function isUserTyping(root) {
+        var el = document.activeElement;
+        if (!el || !root || !root.contains(el)) return false;
+        var tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    }
+
+    async function maybeAutoPollCommands(root) {
+        if (state.polling || state.busy || state.loading) return;
+        if (state.editingId != null) return;
+        if (document.hidden) return;
+        if (!state.overview || !hasActiveCommands()) return;
+        if (isUserTyping(root)) return;
+        var now = Date.now();
+        if (now - state.lastCommandsPollAt < 3000) return;
+        state.polling = true;
+        state.lastCommandsPollAt = now;
+        try {
+            var results = await Promise.all([
+                api('GET', '/overview'),
+                api('GET', '/commands?limit=20')
+            ]);
+            var overviewRes = results[0];
+            var cmdRes = results[1];
+            if (overviewRes.ok) {
+                state.overview = overviewRes.data || {};
+                syncPairState();
+            }
+            if (cmdRes.ok) {
+                state.commands = Array.isArray(cmdRes.data && cmdRes.data.commands) ? cmdRes.data.commands : [];
+                state.commandsError = '';
+            }
+            render();
+        } finally {
+            state.polling = false;
+        }
     }
 
     // ==================== 倒计时 ====================
@@ -422,6 +559,7 @@
     function tick() {
         var root = ensureRoot();
         if (!root) return;
+        maybeAutoPollCommands(root);
         var nodes = root.querySelectorAll('[data-ags-deadline]');
         if (!nodes.length) return;
         var now = Date.now();
@@ -456,7 +594,19 @@
     }
 
     async function reload() {
-        var res = await api('GET', '/overview');
+        var results = await Promise.all([
+            api('GET', '/overview'),
+            api('GET', '/commands?limit=20')
+        ]);
+        var res = results[0];
+        var cmdRes = results[1];
+        state.lastCommandsPollAt = Date.now();
+        if (cmdRes.ok) {
+            state.commands = Array.isArray(cmdRes.data && cmdRes.data.commands) ? cmdRes.data.commands : [];
+            state.commandsError = '';
+        } else {
+            state.commandsError = errorText(cmdRes, t('ags_err_network', '网络或服务器错误'));
+        }
         if (!res.ok) {
             var msg = errorText(res, t('ags_toast_load_failed', '读取游戏服务信息失败'));
             if (!state.overview) {

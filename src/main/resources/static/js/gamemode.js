@@ -84,7 +84,8 @@
         folderCollapsed: {},
         folderModal: null,
         searchTimer: null,
-        hover: { el: null, timer: null, token: 0, card: null, game: null }
+        hover: { el: null, timer: null, token: 0, card: null, game: null },
+        devicePlay: null
     };
 
     // ==================== 基础工具 ====================
@@ -375,6 +376,9 @@
     function closeModal(id) {
         var el = byId(id);
         if (el) el.classList.remove('open');
+        if (id === 'gmDeviceModal') {
+            stopDevicePlay();
+        }
         if (id === 'gmScopeModal' && state.scopeModal) {
             state.scopeModal = null;
             refreshViewsAfterChange();
@@ -386,6 +390,7 @@
         document.querySelectorAll('.gm-modal-overlay.open').forEach(function (el) {
             el.classList.remove('open');
             if (el.id === 'gmScopeModal') hadScope = true;
+            if (el.id === 'gmDeviceModal') stopDevicePlay();
         });
         if (hadScope && state.scopeModal) {
             state.scopeModal = null;
@@ -1323,13 +1328,18 @@
                 '" data-action="open-game-settings" data-game-id="' + esc(gid) +
                 '" title="' + esc(gearTitle) + '" aria-label="' + esc(gearTitle) + '">⚙</button>'
             : '';
+        var deviceTitle = t('gm_game_run_on_device', '在设备上运行');
+        var deviceBtn = (!missing && gid)
+            ? '<button type="button" class="gm-btn gm-btn-sm gm-game-device-btn" data-action="play-device" data-game-id="' + esc(gid) +
+                '" title="' + esc(deviceTitle) + '" aria-label="' + esc(deviceTitle) + '">📺</button>'
+            : '';
         return '<article class="gm-game-card" data-game-id="' + esc(gid || '') + '">' +
             '<div class="gm-game-cover"><span class="gm-game-cover-fallback">🎮</span>' + imgHtml + '</div>' +
             '<div class="gm-game-info">' +
                 '<div class="gm-game-name" title="' + esc(name) + '">' + esc(name) + '</div>' +
                 metaHtml +
             '</div>' +
-            '<div class="gm-game-actions">' + action + gear + '</div>' +
+            '<div class="gm-game-actions">' + action + deviceBtn + gear + '</div>' +
             '</article>';
     }
 
@@ -3460,6 +3470,294 @@
         renderSettingsView();
     }
 
+    // ==================== 在设备上运行（Agent 控制指令） ====================
+
+    var DEVICE_TERMINAL = { COMPLETED: true, FAILED: true, REJECTED: true, EXPIRED: true };
+    var DEVICE_POLL_INTERVAL = 1500;
+    var DEVICE_POLL_MAX_MS = 90000;
+
+    function deviceStatusLabel(status) {
+        var fb = {
+            PENDING: '排队中',
+            SENT: '已发送',
+            ACCEPTED: '已接受',
+            RUNNING: '运行中',
+            COMPLETED: '已完成',
+            FAILED: '失败',
+            REJECTED: '已拒绝',
+            EXPIRED: '已过期'
+        };
+        return t('gm_device_status_' + status, fb[status] || status || '-');
+    }
+
+    function formatDeviceClock(ms) {
+        var d = new Date(Number(ms));
+        if (isNaN(d.getTime())) return '-';
+        var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+        return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    function stopDevicePoll(dp) {
+        if (dp && dp.pollTimer) {
+            clearTimeout(dp.pollTimer);
+            dp.pollTimer = null;
+        }
+    }
+
+    function stopDevicePlay() {
+        if (state.devicePlay) {
+            state.devicePlay.pollToken = (state.devicePlay.pollToken || 0) + 1;
+            stopDevicePoll(state.devicePlay);
+        }
+        state.devicePlay = null;
+    }
+
+    function openDevicePlay(gameId) {
+        var gid = toId(gameId);
+        if (!gid) return;
+        var game = findGameItem(gid);
+        var p = currentPlatform();
+        var gameName = game ? (game.translatedName || game.name || '') : '';
+        state.devicePlay = {
+            gameId: gid,
+            gameName: gameName,
+            systemKey: p && p.systemKey ? String(p.systemKey) : '',
+            devices: null,
+            loading: true,
+            error: '',
+            submitting: false,
+            selectedDeviceId: null,
+            commandId: null,
+            command: null,
+            commandError: '',
+            pollTimer: null,
+            pollStartedAt: 0,
+            loadSeq: 0,
+            pollToken: 0
+        };
+        openModal('gmDeviceModal');
+        renderDeviceModal();
+        loadDevicePlayDevices();
+    }
+
+    async function loadDevicePlayDevices() {
+        var dp = state.devicePlay;
+        if (!dp) return;
+        var seq = ++dp.loadSeq;
+        dp.loading = true;
+        dp.error = '';
+        renderDeviceModal();
+        try {
+            var data = await fetchJson('/api/agent-admin/overview');
+            if (state.devicePlay !== dp || seq !== dp.loadSeq) return;
+            var all = Array.isArray(data.devices) ? data.devices : [];
+            dp.devices = all.filter(function (d) { return d && d.status === 'ACTIVE'; });
+        } catch (e) {
+            if (state.devicePlay !== dp || seq !== dp.loadSeq) return;
+            dp.devices = [];
+            dp.error = e && e.message ? e.message : String(e);
+        } finally {
+            if (state.devicePlay === dp && seq === dp.loadSeq) {
+                dp.loading = false;
+                renderDeviceModal();
+            }
+        }
+    }
+
+    function deviceSupportState(d, systemKey) {
+        var sys = systemKey ? String(systemKey).trim().toLowerCase() : '';
+        if (!sys || !d || !Array.isArray(d.playableSystems)) return 'unknown';
+        for (var i = 0; i < d.playableSystems.length; i++) {
+            if (String(d.playableSystems[i] || '').trim().toLowerCase() === sys) return 'yes';
+        }
+        return 'no';
+    }
+
+    function devicePlayItemHtml(d, dp) {
+        var name = d.name || ('#' + d.id);
+        var controlOnline = !!d.controlOnline;
+        var running = d.runningGameId != null;
+        var support = deviceSupportState(d, dp.systemKey);
+        var commandBusy = !!(dp.command && !DEVICE_TERMINAL[dp.command.status]);
+        var submittingThis = dp.submitting && toId(dp.selectedDeviceId) === toId(d.id);
+        var disabled = dp.submitting || commandBusy || !controlOnline || running || support === 'no';
+        var stateChip = running
+            ? '<span class="gm-device-tag gm-device-tag-running">' + esc(fmt(t('gm_device_running', '正在运行 #{0}'), [d.runningGameId])) + '</span>'
+            : '<span class="gm-device-tag">' + esc(t('gm_device_idle', '空闲')) + '</span>';
+        var meta = [d.hostname, [d.os, d.arch].filter(function (v) { return !!v; }).join('/'), d.agentVersion, '#' + d.id]
+            .filter(function (v) { return !!v; }).join(' · ');
+        var systems;
+        if (!Array.isArray(d.playableSystems)) {
+            systems = '<span class="gm-device-none">' + esc(t('gm_device_systems_unknown', '尚未上报可运行系统')) + '</span>';
+        } else if (!d.playableSystems.length) {
+            systems = '<span class="gm-device-none">' + esc(t('gm_device_systems_none', '无')) + '</span>';
+        } else {
+            systems = d.playableSystems.map(function (s) {
+                return '<span class="gm-device-sys">' + esc(s) + '</span>';
+            }).join('');
+        }
+        var note = '';
+        if (!controlOnline) {
+            note = '<div class="gm-device-note">' + esc(t('gm_device_note_control_offline', '该设备当前未连接控制通道，无法接收指令。')) + '</div>';
+        } else if (running) {
+            note = '<div class="gm-device-note">' + esc(t('gm_device_note_running', '该设备正在运行其他游戏，退出后才能接受新的启动指令。')) + '</div>';
+        } else if (support === 'no') {
+            note = '<div class="gm-device-note">' + esc(fmt(t('gm_device_note_unsupported', '该设备未安装支持 {0} 的 RetroArch 核心。'), [dp.systemKey])) + '</div>';
+        }
+        var btnLabel = submittingThis
+            ? t('gm_device_sending', '正在发送…')
+            : t('gm_device_run_btn', '在此设备运行');
+        return '<div class="gm-device-item" data-device-id="' + esc(d.id) + '">' +
+            '<div class="gm-device-item-main">' +
+                '<div class="gm-device-item-head">' +
+                    '<span class="gm-device-item-name">' + esc(name) + '</span>' +
+                    '<span class="gm-device-item-state">' + stateChip + '</span>' +
+                '</div>' +
+                (meta ? '<div class="gm-device-item-meta">' + esc(meta) + '</div>' : '') +
+                '<div class="gm-device-item-systems">' +
+                    '<span class="gm-device-k">' + esc(t('gm_device_systems_label', '可运行系统')) + '</span>' +
+                    systems +
+                '</div>' +
+                note +
+            '</div>' +
+            '<div class="gm-device-item-actions">' +
+                '<button type="button" class="gm-btn gm-btn-primary gm-btn-sm" data-action="device-run" data-device-id="' + esc(d.id) + '"' +
+                    (disabled ? ' disabled' : '') + '>' + esc(btnLabel) + '</button>' +
+            '</div>' +
+        '</div>';
+    }
+
+    function deviceCommandHtml(cmd) {
+        if (!cmd) return '';
+        var status = cmd.status || '';
+        var metaParts = [];
+        if (cmd.issuedAt) metaParts.push(fmt(t('gm_device_command_issued', '下发于 {0}'), [formatDeviceClock(cmd.issuedAt)]));
+        if (cmd.deviceName) metaParts.push(fmt(t('gm_device_command_device', '设备：{0}'), [cmd.deviceName]));
+        return '<div class="gm-device-command">' +
+            '<div class="gm-device-command-head">' +
+                '<span class="gm-device-command-title">' + esc(t('gm_device_command_title', '控制指令')) + '</span>' +
+                '<span class="gm-device-status gm-device-status-' + esc(status) + '">' + esc(deviceStatusLabel(status)) + '</span>' +
+            '</div>' +
+            (metaParts.length ? '<div class="gm-device-command-meta">' + esc(metaParts.join(' · ')) + '</div>' : '') +
+            (cmd.message ? '<div class="gm-device-command-msg">' + esc(cmd.message) + '</div>' : '') +
+            (cmd.id ? '<div class="gm-device-command-id">' + esc(cmd.id) + '</div>' : '') +
+        '</div>';
+    }
+
+    function renderDeviceModal() {
+        var dp = state.devicePlay;
+        var titleEl = byId('gmDeviceModalTitle');
+        var body = byId('gmDeviceBody');
+        if (!titleEl || !body || !dp) return;
+        titleEl.textContent = dp.gameName
+            ? fmt(t('gm_device_modal_title_named', '在设备上运行：{0}'), [dp.gameName])
+            : t('gm_device_modal_title', '在设备上运行');
+        var html = '<p class="gm-modal-desc">' + esc(dp.systemKey
+            ? fmt(t('gm_device_modal_desc', '选择一个在线的 fkl-hub 设备，让它在本地用 RetroArch 运行该游戏（系统：{0}）。'), [dp.systemKey])
+            : t('gm_device_modal_desc_generic', '选择一个在线的 fkl-hub 设备，让它在本地用 RetroArch 运行该游戏。')) + '</p>';
+        if (dp.command) {
+            html += deviceCommandHtml(dp.command);
+        }
+        if (dp.commandError) {
+            html += '<div class="gm-device-error">' + esc(dp.commandError) + '</div>';
+        }
+        if (dp.loading && !dp.devices) {
+            html += '<div class="gm-empty"><div class="gm-loading-spinner"></div><div class="gm-empty-text">' +
+                esc(t('loading', '加载中...')) + '</div></div>';
+        } else if (dp.error) {
+            html += '<div class="gm-empty"><div class="gm-empty-icon">⚠️</div><div class="gm-empty-text">' +
+                esc(fmt(t('gm_device_load_failed', '读取设备列表失败：{0}'), [dp.error])) + '</div></div>';
+        } else if (!dp.devices || !dp.devices.length) {
+            html += '<div class="gm-empty"><div class="gm-empty-icon">📺</div><div class="gm-empty-text">' +
+                esc(t('gm_device_none_registered', '还没有登记任何 Agent 设备。请在「系统设置 › 游戏服务」中开启服务并完成设备配对。')) + '</div></div>';
+        } else {
+            var online = dp.devices.filter(function (d) { return !!d.controlOnline; });
+            if (!online.length) {
+                html += '<div class="gm-device-notice">' + esc(t('gm_device_none_online', '当前没有连接控制通道的在线设备。请确认设备端 fkl-hub 已启动并完成配对，且 FK 游戏服务已开启。')) + '</div>';
+            }
+            html += '<div class="gm-device-list">' +
+                dp.devices.map(function (d) { return devicePlayItemHtml(d, dp); }).join('') + '</div>';
+        }
+        body.innerHTML = html;
+    }
+
+    function deviceCommandErrorText(e) {
+        var code = e && e.data ? e.data.code : '';
+        if (code === 'DEVICE_OFFLINE') return t('gm_device_err_offline', '设备未连接控制通道，请确认设备端 fkl-hub 正在运行并已连接到 FK。');
+        if (code === 'GAME_NOT_FOUND') return t('gm_device_err_game_not_found', '游戏不存在或已被删除。');
+        if (e && e.status === 401) return t('ags_err_unauthorized', '登录已失效，请刷新页面重新登录');
+        return (e && e.message) ? e.message : t('gm_device_err_send', '发送指令失败');
+    }
+
+    async function submitDeviceCommand(deviceId) {
+        var dp = state.devicePlay;
+        if (!dp || dp.submitting) return;
+        if (dp.command && !DEVICE_TERMINAL[dp.command.status]) return;
+        var did = toId(deviceId);
+        if (!did) return;
+        dp.submitting = true;
+        dp.selectedDeviceId = did;
+        dp.commandError = '';
+        renderDeviceModal();
+        try {
+            var data = await fetchJson('/api/agent-admin/devices/' + encodeURIComponent(did) + '/commands', {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'launch', gameId: Number(dp.gameId), version: '' })
+            });
+            if (state.devicePlay !== dp) return;
+            var cmd = data && data.command ? data.command : null;
+            dp.submitting = false;
+            if (cmd) {
+                dp.commandId = cmd.id;
+                dp.command = cmd;
+                renderDeviceModal();
+                startDevicePoll(dp, did);
+            } else {
+                dp.commandError = t('gm_device_err_send', '发送指令失败');
+                renderDeviceModal();
+            }
+        } catch (e) {
+            if (state.devicePlay !== dp) return;
+            dp.submitting = false;
+            dp.commandError = deviceCommandErrorText(e);
+            renderDeviceModal();
+        }
+    }
+
+    function startDevicePoll(dp, deviceId) {
+        stopDevicePoll(dp);
+        var token = ++dp.pollToken;
+        dp.pollStartedAt = Date.now();
+        function schedule() {
+            if (state.devicePlay !== dp || dp.pollToken !== token) return;
+            dp.pollTimer = setTimeout(poll, DEVICE_POLL_INTERVAL);
+        }
+        async function poll() {
+            dp.pollTimer = null;
+            if (state.devicePlay !== dp || dp.pollToken !== token) return;
+            if (dp.command && DEVICE_TERMINAL[dp.command.status]) return;
+            if (Date.now() - dp.pollStartedAt > DEVICE_POLL_MAX_MS) return;
+            try {
+                var data = await fetchJson('/api/agent-admin/commands?deviceId=' + encodeURIComponent(deviceId) + '&limit=20');
+                if (state.devicePlay !== dp || dp.pollToken !== token) return;
+                var list = Array.isArray(data.commands) ? data.commands : [];
+                for (var i = 0; i < list.length; i++) {
+                    if (list[i] && list[i].id === dp.commandId) {
+                        dp.command = list[i];
+                        break;
+                    }
+                }
+                renderDeviceModal();
+                if (dp.command && DEVICE_TERMINAL[dp.command.status]) return;
+            } catch (e) {
+                /* 轮询失败不打断，下一轮继续 */
+            }
+            schedule();
+        }
+        schedule();
+    }
+
     // ==================== 交互事件 ====================
 
     function selectSidePlatform(id) {
@@ -3579,6 +3877,15 @@
                     }
                     break;
                 }
+                case 'play-device':
+                    openDevicePlay(actionEl.getAttribute('data-game-id'));
+                    break;
+                case 'device-run':
+                    submitDeviceCommand(actionEl.getAttribute('data-device-id'));
+                    break;
+                case 'device-refresh':
+                    loadDevicePlayDevices();
+                    break;
                 case 'folder-create':
                     openFolderModal('create', null, null);
                     break;

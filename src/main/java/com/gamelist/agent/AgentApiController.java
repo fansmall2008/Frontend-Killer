@@ -7,9 +7,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -46,12 +51,16 @@ public class AgentApiController {
 
     private final AgentLibraryService libraryService;
     private final AgentAuthService authService;
+    private final AgentControlService controlService;
+    private final AgentCommandService commandService;
     private final ObjectMapper objectMapper;
 
     public AgentApiController(AgentLibraryService libraryService, AgentAuthService authService,
-            ObjectMapper objectMapper) {
+            AgentControlService controlService, AgentCommandService commandService, ObjectMapper objectMapper) {
         this.libraryService = libraryService;
         this.authService = authService;
+        this.controlService = controlService;
+        this.commandService = commandService;
         this.objectMapper = objectMapper;
     }
 
@@ -93,19 +102,44 @@ public class AgentApiController {
         return libraryService.buildMeta();
     }
 
-    /** POST /heartbeat：心跳（可选） */
+    /** POST /heartbeat：心跳（可选）；可上报可玩系统 playableSystems 与当前运行游戏 runningGameId */
     @PostMapping("/heartbeat")
     public Map<String, Object> heartbeat(@RequestBody(required = false) Map<String, Object> body,
             HttpServletRequest request) {
         AgentPrincipal principal = principal(request);
         String agentVersion = body == null ? null : asString(body.get("agentVersion"));
+        boolean hasPlayableSystems = body != null && body.containsKey("playableSystems");
+        List<String> playableSystems = hasPlayableSystems ? parsePlayableSystems(body.get("playableSystems")) : null;
+        boolean hasRunningGameId = body != null && body.containsKey("runningGameId");
+        Long runningGameId = hasRunningGameId ? parseRunningGameId(body.get("runningGameId")) : null;
         authService.heartbeat(principal.getDeviceId(), agentVersion, request.getRemoteAddr(),
-                request.getHeader("User-Agent"));
+                request.getHeader("User-Agent"), hasPlayableSystems, playableSystems, hasRunningGameId, runningGameId);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("success", true);
         resp.put("protocol", AgentLibraryService.PROTOCOL);
         resp.put("serverTime", System.currentTimeMillis());
         return resp;
+    }
+
+    // ==================== 控制通道（v1 增量） ====================
+
+    /** GET /control/stream：控制指令流（SSE 长连接，每设备仅保留一个活跃连接） */
+    @GetMapping("/control/stream")
+    public SseEmitter controlStream(HttpServletRequest request, HttpServletResponse response) {
+        AgentPrincipal principal = principal(request);
+        response.setContentType("text/event-stream;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("Connection", "keep-alive");
+        response.setHeader("X-Accel-Buffering", "no");
+        return controlService.openStream(principal.getDeviceId());
+    }
+
+    /** POST /control/{commandId}/result：控制指令结果回传 */
+    @PostMapping("/control/{commandId}/result")
+    public Map<String, Object> reportCommandResult(@PathVariable String commandId,
+            @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+        AgentPrincipal principal = principal(request);
+        return commandService.reportResult(principal.getDeviceId(), commandId, body);
     }
 
     // ==================== 平台 ====================
@@ -378,6 +412,52 @@ public class AgentApiController {
 
     private static String asString(Object value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    /** 解析 playableSystems：须为字符串数组（null 视为空数组），逐项去空白、转小写并去重去空 */
+    private static List<String> parsePlayableSystems(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> items)) {
+            throw new AgentApiException("BAD_REQUEST", 400, "playableSystems 必须为字符串数组");
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (Object item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (!(item instanceof String text)) {
+                throw new AgentApiException("BAD_REQUEST", 400, "playableSystems 必须为字符串数组");
+            }
+            String value = text.trim().toLowerCase(Locale.ROOT);
+            if (!value.isEmpty()) {
+                normalized.add(value);
+            }
+        }
+        return new ArrayList<>(normalized);
+    }
+
+    /** 解析 runningGameId：数字或 null（null 表示空闲） */
+    private static Long parseRunningGameId(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            return number.longValue();
+        }
+        if (raw instanceof String text) {
+            String trimmed = text.trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            try {
+                return Long.parseLong(trimmed);
+            } catch (NumberFormatException e) {
+                throw new AgentApiException("BAD_REQUEST", 400, "runningGameId 必须为数字或 null");
+            }
+        }
+        throw new AgentApiException("BAD_REQUEST", 400, "runningGameId 必须为数字或 null");
     }
 
     // ==================== 异常处理 ====================
