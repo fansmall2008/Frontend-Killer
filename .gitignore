@@ -173,5 +173,4 @@ assets/guide/
 
 # Independent sub-projects (each has its own git repository)
 /fkl-sdk/
-/fkl-agent/
-/guardian/
+/fkl-hub/
