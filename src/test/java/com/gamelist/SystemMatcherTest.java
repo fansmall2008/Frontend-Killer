@@ -40,10 +40,20 @@ class SystemMatcherTest {
     void testTokenize() {
         assertEquals(Arrays.asList("nintendo", "fc"), SystemMatcher.tokenize("Nintendo FC"));
         assertEquals(Arrays.asList("super", "nintendo"), SystemMatcher.tokenize("Super Nintendo (USA)"));
-        // CJK 不做词元拆分
+        // 纯中文不做词元拆分
         assertTrue(SystemMatcher.tokenize("超级任天堂").isEmpty());
+        // CJK+拉丁混排词抽取拉丁词元（FC合集 → ["fc"]）
+        assertEquals(Collections.singletonList("fc"), SystemMatcher.tokenize("FC合集"));
         // 弱词过滤
         assertEquals(Arrays.asList("nintendo"), SystemMatcher.tokenize("nintendo usa"));
+    }
+
+    @Test
+    void testContainsCjk() {
+        assertTrue(SystemMatcher.containsCjk("fc合集"));
+        assertTrue(SystemMatcher.containsCjk("任天堂"));
+        assertFalse(SystemMatcher.containsCjk("nintendo fc"));
+        assertFalse(SystemMatcher.containsCjk(null));
     }
 
     @Test
@@ -179,5 +189,92 @@ class SystemMatcherTest {
         assertFalse(multi.isEmpty());
         assertFalse(single.isEmpty());
         assertTrue(multi.get(0).getScore() > single.get(0).getScore());
+    }
+
+    // ==================== CJK+拉丁混排词（24.1 回归） ====================
+
+    private static List<ScraperSystem> sampleSystemsWithFds() {
+        List<ScraperSystem> systems = new ArrayList<>(sampleSystems());
+        systems.add(sys(106, "Nintendo Famicom Disk System", "磁碟机", "FDS", "fds", "fds,zip"));
+        return systems;
+    }
+
+    private static Map<String, String> fkAliasMap() {
+        Map<String, String> aliasMap = new HashMap<>();
+        aliasMap.put("fc", "3");
+        aliasMap.put("nes", "3");
+        aliasMap.put("famicom", "3");
+        aliasMap.put("sfc", "4");
+        aliasMap.put("snes", "4");
+        aliasMap.put("superfamicom", "4");
+        aliasMap.put("md", "1");
+        aliasMap.put("genesis", "1");
+        aliasMap.put("fds", "106");
+        return aliasMap;
+    }
+
+    @Test
+    void testCjkMixedMapping_fcCollectionPrefersNes() {
+        // "FC合集" 抽词元 fc → 映射 NES(3)，分数应远高于编辑距离误命中的 FDS(106)
+        Set<String> exts = new HashSet<>(Collections.singletonList("nes"));
+        List<MatchResult> results = SystemMatcher.match(
+                Arrays.asList("FC合集", "unknown_FC合集", "FC合集"),
+                sampleSystemsWithFds(), exts, fkAliasMap());
+
+        assertFalse(results.isEmpty());
+        assertEquals(3, results.get(0).getSystemId());
+        assertTrue(results.get(0).getReasons().contains(SystemMatcher.REASON_MAPPING));
+        assertTrue(results.get(0).getScore() >= SystemMatcher.SCORE_TOKEN_MAPPING + SystemMatcher.FOLDER_TERM_BONUS);
+        // FDS 不应靠编辑距离再进入候选（仅剩扩展名 nes 不匹配 FDS 的 fds，得分 < 阈值）
+        for (MatchResult r : results) {
+            assertNotEquals(106, r.getSystemId());
+        }
+    }
+
+    @Test
+    void testCjkMixedJoiningTokens_superFamicomCollection() {
+        // "Super Famicom合集" 词元 [super, famicom] 拼接为 superfamicom → 映射 SNES(4)
+        List<MatchResult> results = SystemMatcher.match(
+                Collections.singletonList("Super Famicom合集"),
+                sampleSystemsWithFds(), Collections.emptySet(), fkAliasMap());
+
+        assertFalse(results.isEmpty());
+        assertEquals(4, results.get(0).getSystemId());
+        assertTrue(results.get(0).getReasons().contains(SystemMatcher.REASON_MAPPING));
+    }
+
+    @Test
+    void testCjkMixed_gbaCollectionContainsMatch() {
+        // 无映射表时靠包含层/词元层命中别名 gba："GBA合集" → GBA(12)
+        List<ScraperSystem> systems = new ArrayList<>(sampleSystems());
+        systems.add(sys(12, "Nintendo Game Boy Advance", "GBA", "Game Boy Advance", "gba", "gba,zip"));
+        List<MatchResult> results = SystemMatcher.match(
+                Collections.singletonList("GBA合集"), systems, Collections.emptySet(), Collections.emptyMap());
+
+        assertFalse(results.isEmpty());
+        assertEquals(12, results.get(0).getSystemId());
+    }
+
+    @Test
+    void testMappingAliasJoinsContainsLayer() {
+        // term_mapping 的方言别名也参与包含层："famicom合集" 含 famicom（仅存在于映射表，不在 FDS 别名池）
+        List<MatchResult> results = SystemMatcher.match(
+                Collections.singletonList("famicom合集"),
+                sampleSystemsWithFds(), Collections.emptySet(), fkAliasMap());
+
+        assertFalse(results.isEmpty());
+        assertEquals(3, results.get(0).getSystemId());
+    }
+
+    @Test
+    void testCjkDistanceDisabled() {
+        // 含 CJK 的词不做编辑距离：00 也不应因短别名相近误命中
+        List<MatchResult> results = SystemMatcher.match(
+                Collections.singletonList("fc合集"),
+                sampleSystemsWithFds(), Collections.emptySet(),
+                Collections.singletonMap("fc", "3"));
+        for (MatchResult r : results) {
+            assertNotEquals(106, r.getSystemId());
+        }
     }
 }

@@ -20,9 +20,9 @@ import com.gamelist.model.ScraperSystem;
  * 匹配链（按优先级，见 match 方法）：
  *   0. 方言映射表（term_mapping category=system_alias）归一化精确命中 → 确定性答案
  *   1. 别名池精确相等（name/nameEn/nameCn/nom* 归一化后全等）
- *   2. 包含 + 覆盖率加权（别名包含词或词包含别名）
- *   3. 词元重叠（解决 "nintendo fc" 类带前缀文件夹名；含 CJK 的词不做词元层）
- *   4. 编辑距离兜底（Levenshtein，阈值 max(2, 长度/4)）
+ *   2. 包含 + 覆盖率加权（别名包含词或词包含别名；term_mapping 的方言别名也参与）
+ *   3. 词元重叠（解决 "nintendo fc" 类带前缀文件夹名；CJK+拉丁混排词抽取拉丁词元，如 "FC合集" → ["fc"]）
+ *   4. 编辑距离兜底（Levenshtein，阈值 max(2, 长度/4)；含 CJK 的词不做编辑距离，避免 fcds ≈ fc合集 伪命中）
  *   5. 扩展名强信号（平台目录扩展名 ∩ 系统 extensions；稀有扩展名加权更高）
  *
  * 多词融合：同一系统被多个输入词命中加 8 分（封顶 16），文件夹名词命中额外 +5。
@@ -95,8 +95,9 @@ public final class SystemMatcher {
     }
 
     /**
-     * 词元拆分：仅对不含 CJK 的词做拉丁分词，过滤弱词元。
-     * 中文名（如"超级任天堂"）返回空列表，走包含/编辑距离层。
+     * 词元拆分：抽取连续拉丁/数字词元，过滤弱词元。
+     * CJK+拉丁混排词（如 "FC合集"）抽出拉丁词元 ["fc"]，参与方言映射与词元重叠层；
+     * 纯中文名（如"超级任天堂"）返回空列表，走包含层。
      */
     public static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
@@ -104,12 +105,6 @@ public final class SystemMatcher {
             return tokens;
         }
         String lower = input.toLowerCase(Locale.ROOT);
-        for (int i = 0; i < lower.length(); i++) {
-            char c = lower.charAt(i);
-            if (c >= '\u4e00' && c <= '\u9fff') {
-                return tokens;
-            }
-        }
         for (String part : lower.split("[^a-z0-9]+")) {
             if (part.length() < 2 || STOPWORDS.contains(part)) {
                 continue;
@@ -117,6 +112,20 @@ public final class SystemMatcher {
             tokens.add(part);
         }
         return tokens;
+    }
+
+    /** 是否包含 CJK 汉字（含扩展 A 区） */
+    public static boolean containsCjk(String s) {
+        if (s == null || s.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= '\u4e00' && c <= '\u9fff') || (c >= '\u3400' && c <= '\u4dbf')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -239,6 +248,19 @@ public final class SystemMatcher {
         Map<Integer, Set<String>> extBySystem = new HashMap<>();
         Map<String, Integer> extCount = new HashMap<>();
 
+        // 方言映射表反查：target systemId → 该系统的映射别名（如 NES → [fc, famicom, nes, ...]），
+        // 让包含层也能用上 term_mapping 里的短别名（如 "fc合集" 包含 "fc"）
+        Map<Integer, List<String>> mappingAliasBySystem = new HashMap<>();
+        if (aliasMap != null && !aliasMap.isEmpty()) {
+            for (Map.Entry<String, String> me : aliasMap.entrySet()) {
+                Integer target = parseIntSafe(me.getValue());
+                String key = normalize(me.getKey());
+                if (target != null && !key.isEmpty()) {
+                    mappingAliasBySystem.computeIfAbsent(target, k -> new ArrayList<>()).add(key);
+                }
+            }
+        }
+
         for (ScraperSystem s : systems) {
             if (s.getSystemId() == null) {
                 continue;
@@ -251,6 +273,10 @@ public final class SystemMatcher {
                 if (!a.isEmpty()) {
                     aliasSet.add(a);
                 }
+            }
+            List<String> mappingAliases = mappingAliasBySystem.get(s.getSystemId());
+            if (mappingAliases != null) {
+                aliasSet.addAll(mappingAliases);
             }
             List<String> aliases = new ArrayList<>(aliasSet);
             aliasBySystem.put(s.getSystemId(), aliases);
@@ -285,15 +311,22 @@ public final class SystemMatcher {
             // 词元用原始串拆分（保留分隔符）
             List<String> termTokens = tokenize(rawTermList.get(ti));
 
-            // 3.0 方言映射表命中（确定性答案）：整词命中 100；词元命中 90（如 "nintendo fc" 中的 fc）
+            // 3.0 方言映射表命中（确定性答案）：整词命中 100；词元/拼接词元命中 90
+            // （如 "nintendo fc" 中的 fc、"FC合集" 抽出的 fc、"Super Famicom合集" 拼接出的 superfamicom）
             if (aliasMap != null && !aliasMap.isEmpty()) {
                 String mapped = aliasMap.get(term);
                 boolean fullHit = mapped != null;
                 if (!fullHit) {
-                    for (String tok : termTokens) {
-                        mapped = aliasMap.get(tok);
-                        if (mapped != null) {
-                            break;
+                    // 拼接词元优先于单词元："Super Famicom合集" → superfamicom 应先于 famicom 命中
+                    if (termTokens.size() > 1) {
+                        mapped = aliasMap.get(String.join("", termTokens));
+                    }
+                    if (mapped == null) {
+                        for (String tok : termTokens) {
+                            mapped = aliasMap.get(tok);
+                            if (mapped != null) {
+                                break;
+                            }
                         }
                     }
                 }
@@ -363,8 +396,8 @@ public final class SystemMatcher {
                             }
                         }
                     }
-                    // 编辑距离兜底
-                    if (layerBest == 0) {
+                    // 编辑距离兜底：含 CJK 的词不做（避免短别名如 fcds 与 "fc合集" 距离≤2 伪命中）
+                    if (layerBest == 0 && !containsCjk(term)) {
                         int maxDist = Math.max(2, term.length() / 4);
                         int dist = levenshtein(alias, term, maxDist);
                         if (dist <= maxDist) {

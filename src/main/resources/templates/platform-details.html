@@ -419,23 +419,38 @@
         }
         
         // 渲染候选系统列表
+        let matchManualSystems = null;
+
+        function matchSystemLabel(sys) {
+            const en = sys.nomEu || sys.name || '';
+            const cn = sys.nameCn || '';
+            return (cn && cn !== en) ? `${en} (${cn})` : en;
+        }
+
         function renderMatchCandidates(candidates) {
             const container = document.getElementById('matchCandidates');
+            let html = '';
             if (!candidates || candidates.length === 0) {
-                container.innerHTML = `<p class="match-empty" data-i18n="match_no_candidates">未找到匹配的系统，可稍后在平台管理页手动设置</p>`;
-                updateTranslations(getCurrentLanguage());
-                return;
+                html += `<p class="match-empty" data-i18n="match_no_candidates">未找到匹配的系统，可点下方「手动选择其他系统」自行指定</p>`;
+            } else {
+                html += `<label class="match-label" data-i18n="match_select_label">匹配的系统</label>`;
+                candidates.forEach((c, index) => {
+                    const displayName = c.nameCn && c.nameCn !== c.name ? `${c.name} (${c.nameCn})` : c.name;
+                    html += `
+                        <div class="match-candidate ${index === 0 ? 'selected' : ''}" data-system-id="${c.systemId}">
+                            <span class="match-name">${displayName}</span>
+                            <span class="match-score">${Math.round(c.score || 0)}%</span>
+                        </div>`;
+                });
             }
-            
-            let html = `<label class="match-label" data-i18n="match_select_label">匹配的系统</label>`;
-            candidates.forEach((c, index) => {
-                const displayName = c.nameCn && c.nameCn !== c.name ? `${c.name} (${c.nameCn})` : c.name;
-                html += `
-                    <div class="match-candidate ${index === 0 ? 'selected' : ''}" data-system-id="${c.systemId}">
-                        <span class="match-name">${displayName}</span>
-                        <span class="match-score">${Math.round(c.score || 0)}%</span>
-                    </div>`;
-            });
+            html += `
+                <div class="match-manual">
+                    <button type="button" id="matchManualToggle" class="btn btn-secondary match-manual-toggle" data-i18n="match_manual_toggle">都不是？手动选择其他系统</button>
+                    <div id="matchManualPanel" class="match-manual-panel" style="display:none;">
+                        <input type="text" id="matchManualSearch" class="match-manual-search" autocomplete="off" placeholder="搜索系统名称或 systemId..." data-i18n-placeholder="match_manual_search_placeholder">
+                        <div id="matchManualList" class="match-manual-list"></div>
+                    </div>
+                </div>`;
             html += `<button id="matchBindBtn" class="btn" data-i18n="match_bind_btn">绑定系统</button>`;
             // 区域选择（影响自动刮削下载的媒体区域）
             html += `
@@ -450,7 +465,8 @@
                 </div>`;
             container.innerHTML = html;
             updateTranslations(getCurrentLanguage());
-            
+            I18n.updatePage();
+
             // 候选点击选中
             container.querySelectorAll('.match-candidate').forEach(el => {
                 el.addEventListener('click', () => {
@@ -458,9 +474,92 @@
                     el.classList.add('selected');
                 });
             });
-            
+
+            // 手动选择其他系统（全量系统可搜索列表）
+            document.getElementById('matchManualToggle').addEventListener('click', toggleMatchManual);
+            document.getElementById('matchManualSearch').addEventListener('input', function() {
+                renderMatchManualList(this.value);
+            });
+
             // 绑定按钮
             document.getElementById('matchBindBtn').addEventListener('click', bindSelectedSystem);
+        }
+
+        // 展开/收起手动选择面板；首次展开时拉取全量刮削系统
+        function toggleMatchManual() {
+            const panel = document.getElementById('matchManualPanel');
+            if (!panel) return;
+            const opening = panel.style.display === 'none';
+            panel.style.display = opening ? 'block' : 'none';
+            if (!opening) return;
+            const search = document.getElementById('matchManualSearch');
+            if (matchManualSystems) {
+                renderMatchManualList(search.value || '');
+                search.focus();
+                return;
+            }
+            const list = document.getElementById('matchManualList');
+            list.innerHTML = `<div class="match-manual-empty">...</div>`;
+            fetch('/api/scraper-systems/simple')
+                .then(r => r.json())
+                .then(systems => {
+                    matchManualSystems = (systems || [])
+                        .filter(s => s && s.systemId)
+                        .sort((a, b) => matchSystemLabel(a).localeCompare(matchSystemLabel(b)));
+                    renderMatchManualList(search.value || '');
+                    search.focus();
+                })
+                .catch(() => {
+                    list.innerHTML = `<div class="match-manual-empty">${getI18nText('match_manual_no_match')}</div>`;
+                });
+        }
+
+        function renderMatchManualList(query) {
+            const list = document.getElementById('matchManualList');
+            if (!list) return;
+            const q = (query || '').trim().toLowerCase();
+            const items = (matchManualSystems || []).filter(s => {
+                if (!q) return true;
+                return [s.name, s.nameCn, s.nameEn, s.nomEu, String(s.systemId)]
+                    .some(v => (v || '').toLowerCase().indexOf(q) !== -1);
+            });
+            list.innerHTML = '';
+            if (items.length === 0) {
+                list.innerHTML = `<div class="match-manual-empty">${getI18nText('match_manual_no_match')}</div>`;
+                return;
+            }
+            items.forEach(sys => {
+                const item = document.createElement('div');
+                item.className = 'match-manual-item';
+                item.dataset.systemId = sys.systemId;
+                item.textContent = matchSystemLabel(sys);
+                item.title = `systemId: ${sys.systemId}`;
+                item.addEventListener('click', () => chooseManualSystem(sys.systemId, matchSystemLabel(sys)));
+                list.appendChild(item);
+            });
+        }
+
+        // 选中的手动系统作为候选卡片插入并自动选中
+        function chooseManualSystem(systemId, label) {
+            const container = document.getElementById('matchCandidates');
+            container.querySelectorAll('.match-candidate').forEach(x => x.classList.remove('selected'));
+            let card = container.querySelector('.match-manual-selected');
+            if (!card) {
+                card = document.createElement('div');
+                card.className = 'match-candidate match-manual-selected';
+                container.insertBefore(card, container.querySelector('.match-manual'));
+                card.addEventListener('click', () => {
+                    container.querySelectorAll('.match-candidate').forEach(x => x.classList.remove('selected'));
+                    card.classList.add('selected');
+                });
+            }
+            card.dataset.systemId = systemId;
+            card.innerHTML = `<span class="match-name"></span><span class="match-score" data-i18n="match_manual_badge">手动选择</span>`;
+            card.querySelector('.match-name').textContent = label;
+            card.classList.add('selected');
+            I18n.updatePage();
+            const panel = document.getElementById('matchManualPanel');
+            if (panel) panel.style.display = 'none';
         }
         
         // 绑定选中的系统；若该系统媒体未刮削则自动发起系统媒体刮削

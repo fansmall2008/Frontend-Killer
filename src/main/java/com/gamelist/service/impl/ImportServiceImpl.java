@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -357,11 +358,17 @@ public class ImportServiceImpl implements ImportService {
                 template = ImportTemplateV2.loadTemplate(templateName);
             }
 
-            // 解析扩展名
-            Set<String> extensions = new HashSet<>();
+            // 解析扩展名（保持用户输入顺序，去点、小写、去重）
+            Set<String> extensions = new LinkedHashSet<>();
             if (fileExtensions != null && !fileExtensions.isEmpty()) {
                 for (String ext : fileExtensions.split(",")) {
-                    extensions.add(ext.trim().toLowerCase());
+                    String e = ext.trim().toLowerCase();
+                    if (e.startsWith(".")) {
+                        e = e.substring(1);
+                    }
+                    if (!e.isEmpty()) {
+                        extensions.add(e);
+                    }
                 }
             }
 
@@ -382,6 +389,10 @@ public class ImportServiceImpl implements ImportService {
             platform.setName(platformName);
             platform.setSoftware("WebGamelistOper");
             platform.setFolderPath(scanDir.getAbsolutePath());
+            // 无数据导入时把用户输入的扩展名写入平台，避免后续系统匹配只能退化为扫描目录顶层
+            if (!extensions.isEmpty()) {
+                platform.setExtensions(String.join(", ", extensions));
+            }
             applyScraperSystem(platform, scraperSystemId);
             platformMapper.insertPlatform(platform);
 
