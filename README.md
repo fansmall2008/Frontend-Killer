@@ -16,6 +16,11 @@ organise · match · scrape · export · play — self-hosted on your NAS or hom
   <a href="https://github.com/fansmall2008/fkl-hub">fkl-hub Desktop</a>
 </p>
 
+<p align="center">
+  <b>Desktop users:</b> <a href="https://github.com/fansmall2008/fkl-hub">fkl-hub</a> — the Frontend-Killer desktop suite for Windows / Linux ·
+  <a href="https://github.com/fansmall2008/fkl-hub/releases">Download</a>
+</p>
+
 **English** · [中文](#中文) · [日本語](#日本語)
 
 ---
@@ -26,7 +31,7 @@ organise · match · scrape · export · play — self-hosted on your NAS or hom
 
 **Frontend-Killer** (formerly *webGamelistOper*) is a one-stop, web-based **ROM curation & play platform for retro game frontends**. It brings scattered game collections and frontend data into one place: organise and manage game lists, identify ROMs locally, scrape metadata and media from multiple sources, export to any frontend through declarative JSON templates — and play the games directly in the browser with **Game Mode**. It is self-hosted and runs on a NAS or home server (Docker, JAR, fnOS, unRAID).
 
-> **Desktop users — start here**: not here to study the code or run a standalone deployment (JAR / Docker / fnOS / unRAID)? Head to the **[fkl-hub](https://github.com/fansmall2008/fkl-hub)** repository to download the **complete FK desktop package**. fkl-hub is the desktop companion of Frontend-Killer: one Windows / Linux package bundling the full FK kernel, FK Guard (starts, stops and supervises the local FK server), the device agent (RetroArch detection, game files / BIOS cache, launching games on this PC) and **Big Screen Mode v2** (full-screen Chromium shell).
+> **Desktop users — start here**: not here to study the code or run a standalone deployment (JAR / Docker / fnOS / unRAID)? Head to the **[fkl-hub](https://github.com/fansmall2008/fkl-hub)** repository and download the **complete FK desktop package** from **[fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases)** (one package for Windows / Linux; requires Java 17+ — no JRE/JDK is bundled). fkl-hub is the desktop companion of Frontend-Killer: one Windows / Linux package bundling the full FK kernel, FK Guard (starts, stops and supervises the local FK server), the device agent (RetroArch detection, game files / BIOS cache, launching games on this PC) and **Big Screen Mode v2** (full-screen Chromium shell).
 
 The root page `/` is a **mode selector** with three working modes:
 
@@ -45,7 +50,7 @@ The root page `/` is a **mode selector** with three working modes:
   - Game library with **hover preview cards** (video → cover → system icon, plus genre / players / developer / publisher / rating / description), a fullscreen play page with launch diagnostics, and COOP/COEP cross-origin isolation for multi-threaded cores (e.g. PSP, DOS)
 - **Big Screen Mode** (`/bigscreen`, v2.1, in testing) — a 10-foot / gamepad UI for Steam Deck, Windows handhelds and DIY devices (TVs and TV boxes most likely will not work)
 
-**Game Service / Agent API v1** — expose the library to external devices and services: pair codes and device management in System Settings → Game Service, admin API `/api/agent-admin/*`, device API `/api/agent/v1/*` (Bearer `fka_*` tokens; contract in `docs/agent-api-v1.md`), the Java SDK 0.1.0 ([fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)) and the desktop hub fkl-hub ([fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)).
+**Game Service / Agent API v1** — expose the library to external devices and services: pair codes and device management in System Settings → Game Service, admin API `/api/agent-admin/*`, device API `/api/agent/v1/*` (Bearer `fka_*` tokens; contract in `docs/agent-api-v1.md`), the Java SDK 0.2.0 ([fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)) and the desktop hub fkl-hub ([fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub), [downloads](https://github.com/fansmall2008/fkl-hub/releases)).
 
 **Get started** — open `http://localhost:8080` to reach the mode selector. The interface is available in Chinese, English and Japanese; see the [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) and the [User Manual](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide) (20 chapters, zh / en / ja) for installation, configuration and usage details.
 
@@ -69,7 +74,7 @@ The root page `/` is a **mode selector** with three working modes:
 - **System Settings → Game Service** tab: enable/disable the service, generate pair codes (a new code invalidates the old one), device list with rename / rotate token / revoke, manual device creation
 - **Admin API** `/api/agent-admin/*` (login cookie): overview, settings, pair codes, devices
 - **Device API** `/api/agent/v1/*` (Bearer `fka_<64hex>`, JSON envelope `{success, ...}`): register (pair code, anonymous, no retry), meta, heartbeat, platforms (+icon, BIOS), games, game detail, game files, file download with Range / ETag / 304 / 416, media — full contract in `docs/agent-api-v1.md`
-- **Clients**: Java SDK 0.1.0 (`com.fkl:fkl-sdk:0.1.0`) at [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk); desktop hub at [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub) (formerly fkl-agent)
+- **Clients**: Java SDK 0.2.0 (`com.fkl:fkl-sdk:0.2.0`) at [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk); desktop hub at [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub) (formerly fkl-agent; desktop packages on [fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases))
 
 #### 🔐 Security baseline tightening
 
@@ -127,7 +132,7 @@ Core technologies and tools:
 - **Frontend**: Thymeleaf server-side rendering + vanilla HTML / CSS / JavaScript (no frontend framework)
 - **Game Mode runtime**: bundled EmulatorJS 4.2.3 (GPL-3.0), 36 systems; multi-threaded cores via COOP/COEP cross-origin isolation
 - **Scraping & integrations**: ScreenScraper + TheGamesDB multi-source providers (OkHttp), local `rom_db` matching (libretro-database / ClrMamePro), AI translation (Google / Microsoft / DeepSeek or any OpenAI-compatible engine), SSE notifications, external tools `chdman` / `ffmpeg` / `wit`
-- **Service & security**: full-site cookie authentication, Agent API v1 (Bearer tokens) with Java SDK `fkl-sdk` 0.1.0
+- **Service & security**: full-site cookie authentication, Agent API v1 (Bearer tokens) with Java SDK `fkl-sdk` 0.2.0
 - **Build & distribution**: Maven; Docker image (`fansmall/frontendkiller`, bundles `chdman` / `ffmpeg` / `wit`), executable JAR, fnOS fpk and unRAID template
 - **Development tools**: Trae (2025 Spring Boot migration) → Qoder (2026 Frontend-Killer rewrite)
 
@@ -145,7 +150,7 @@ Without your effort and support, this idea would never have existed, let alone c
 
 **Frontend-Killer**（原名 *webGamelistOper*）是一款面向复古游戏前端的一站式、Web 端 **ROM 整理与游玩平台**。它把散落各处的游戏收藏与前端数据汇集到一处：整理和管理游戏清单、在本地识别 ROM、从多个数据源刮削元数据与媒体、通过声明式 JSON 模板导出到各种前端——并且可以在浏览器里直接用**游戏模式**游玩。软件自托管，部署在 NAS 或家庭服务器上即可使用（Docker、JAR、飞牛 fnOS、unRAID 等形态）。
 
-> **桌面用户看这里**：如果你不是来研究代码或单独部署（JAR / Docker / 飞牛 fnOS / unRAID），只想在个人电脑上直接用一套完整的 FK，请前往 **[fkl-hub](https://github.com/fansmall2008/fkl-hub)** 仓库下载**完整版 FK 桌面整合包**。fkl-hub 是 Frontend-Killer 的桌面端搭档：一份 Windows / Linux 通用的整合包，内含完整 FK 内核、FK Guard（启动、停止并守护本地 FK 服务）、设备 Agent（RetroArch 探测、游戏文件与 BIOS 缓存、在本机启动游戏）以及**大屏幕模式 v2**（全屏 Chromium 壳）。
+> **桌面用户看这里**：如果你不是来研究代码或单独部署（JAR / Docker / 飞牛 fnOS / unRAID），只想在个人电脑上直接用一套完整的 FK，请前往 **[fkl-hub](https://github.com/fansmall2008/fkl-hub)** 仓库，在 **[fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases)** 下载**完整版 FK 桌面整合包**（Windows / Linux 通用；目标机器需自备 Java 17+，包内不含 JRE/JDK）。fkl-hub 是 Frontend-Killer 的桌面端搭档：一份 Windows / Linux 通用的整合包，内含完整 FK 内核、FK Guard（启动、停止并守护本地 FK 服务）、设备 Agent（RetroArch 探测、游戏文件与 BIOS 缓存、在本机启动游戏）以及**大屏幕模式 v2**（全屏 Chromium 壳）。
 
 根页面 `/` 是**模式选择页**，分为三种工作模式：
 
@@ -164,7 +169,7 @@ Without your effort and support, this idea would never have existed, let alone c
   - 游戏库带**悬停预览卡片**（视频 → 封面 → 系统图标，附类型 / 人数 / 开发商 / 发行商 / 评分 / 描述）、全屏播放页与启动诊断；多线程核心（如 PSP、DOS）通过 COOP/COEP 跨源隔离启用
 - **大屏幕模式**（`/bigscreen`，v2.1 测试阶段）——面向 Steam Deck、Windows 掌机与 DIY 设备的手柄 / 10-foot 界面（电视与电视盒子大概率无法使用）
 
-**游戏服务 / Agent API v1**——把游戏库开放给外部设备与服务：系统设置「游戏服务」中的配对码与设备管理、管理接口 `/api/agent-admin/*`、设备接口 `/api/agent/v1/*`（Bearer `fka_*` 令牌，契约见 `docs/agent-api-v1.md`），以及 Java SDK 0.1.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）与桌面端 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)）。
+**游戏服务 / Agent API v1**——把游戏库开放给外部设备与服务：系统设置「游戏服务」中的配对码与设备管理、管理接口 `/api/agent-admin/*`、设备接口 `/api/agent/v1/*`（Bearer `fka_*` 令牌，契约见 `docs/agent-api-v1.md`），以及 Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）与桌面端 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)，[下载桌面整合包](https://github.com/fansmall2008/fkl-hub/releases)）。
 
 **快速开始**——打开 `http://localhost:8080` 即进入模式选择页。界面支持中文、英文、日文；安装、配置与使用详情见 [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) 与 [使用说明书](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide)（20 章，中 / 英 / 日）。
 
@@ -188,7 +193,7 @@ Without your effort and support, this idea would never have existed, let alone c
 - **系统设置 → 游戏服务**标签页：启用 / 停用服务、生成配对码（新码使旧码失效）、设备列表（改名 / 轮换令牌 / 吊销）、手动创建设备
 - **管理接口** `/api/agent-admin/*`（登录 Cookie）：overview、settings、pair codes、devices
 - **设备接口** `/api/agent/v1/*`（Bearer `fka_<64hex>`，统一信封 `{success, ...}`）：register（配对码、匿名，不重试）、meta、heartbeat、platforms（+ 图标、BIOS）、games、游戏详情、游戏文件、文件下载（Range / ETag / 304 / 416）、media —— 完整契约见 `docs/agent-api-v1.md`
-- **客户端**：Java SDK 0.1.0（`com.fkl:fkl-sdk:0.1.0`）见 [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)；桌面端 fkl-hub 见 [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)
+- **客户端**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）见 [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)；桌面端 fkl-hub 见 [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[桌面整合包下载](https://github.com/fansmall2008/fkl-hub/releases)）
 
 #### 🔐 安全基线收紧
 
@@ -246,7 +251,7 @@ Without your effort and support, this idea would never have existed, let alone c
 - **前端**：Thymeleaf 服务端渲染 + 原生 HTML / CSS / JavaScript（无前端框架）
 - **游戏模式运行时**：内置 EmulatorJS 4.2.3（GPL-3.0），36 个机种；多线程核心通过 COOP/COEP 跨源隔离启用
 - **刮削与集成**：ScreenScraper + TheGamesDB 多源数据源（OkHttp）、本地 rom_db 匹配（libretro-database / ClrMamePro）、AI 翻译（Google / Microsoft / DeepSeek 或任意 OpenAI 兼容引擎）、SSE 实时通知、外部工具 chdman / ffmpeg / wit
-- **服务与安全**：全站 Cookie 访问鉴权、Agent API v1（Bearer 令牌）及 Java SDK fkl-sdk 0.1.0
+- **服务与安全**：全站 Cookie 访问鉴权、Agent API v1（Bearer 令牌）及 Java SDK fkl-sdk 0.2.0
 - **构建与分发**：Maven；Docker 镜像（`fansmall/frontendkiller`，内置 chdman / ffmpeg / wit）、可执行 JAR、飞牛 fnOS fpk、unRAID 模板
 - **开发工具**：Trae（2025 Spring Boot 迁移期）→ Qoder（2026 Frontend-Killer 重构期）
 
@@ -264,7 +269,7 @@ Without your effort and support, this idea would never have existed, let alone c
 
 **Frontend-Killer**（旧称 *webGamelistOper*）は、レトロゲームのフロントエンド向けのオールインワンな **Web ベースの ROM 管理・プレイプラットフォーム**です。散らばったゲームコレクションとフロントエンドのデータを一か所に集め、ゲームリストの整理・管理、ローカルでの ROM 識別、複数データソースからのメタデータとメディアのスクレイピング、宣言型 JSON テンプレートによる各フロントエンドへのエクスポートを行い、さらに **ゲームモード** でブラウザから直接ゲームを遊べます。NAS やホームサーバーにセルフホストして使います（Docker、JAR、fnOS、unRAID などの形態）。
 
-> **デスクトップユーザーの方へ**：コードの研究や単独デプロイ（JAR / Docker / fnOS / unRAID）ではなく、お使いの PC でそのまま使いたい場合は、**[fkl-hub](https://github.com/fansmall2008/fkl-hub)** リポジトリから**フルセット版 FK のデスクトップパッケージ**をダウンロードしてください。fkl-hub は Frontend-Killer のデスクトップ版コンパニオンです：Windows / Linux 共通の 1 つのパッケージに、完全な FK カーネル、FK Guard（ローカル FK サーバーの起動・停止・監視）、デバイスエージェント（RetroArch 検出、ゲームファイルと BIOS のキャッシュ、この PC でのゲーム起動）、**大画面モード v2**（フルスクリーン Chromium シェル）をまとめています。
+> **デスクトップユーザーの方へ**：コードの研究や単独デプロイ（JAR / Docker / fnOS / unRAID）ではなく、お使いの PC でそのまま使いたい場合は、**[fkl-hub](https://github.com/fansmall2008/fkl-hub)** リポジトリの **[fkl-hub Releases](https://github.com/fansmall2008/fkl-hub/releases)** から**フルセット版 FK のデスクトップパッケージ**をダウンロードしてください（Windows / Linux 共通。実行には Java 17+ が必要で、JRE/JDK は同梱されていません）。fkl-hub は Frontend-Killer のデスクトップ版コンパニオンです：Windows / Linux 共通の 1 つのパッケージに、完全な FK カーネル、FK Guard（ローカル FK サーバーの起動・停止・監視）、デバイスエージェント（RetroArch 検出、ゲームファイルと BIOS のキャッシュ、この PC でのゲーム起動）、**大画面モード v2**（フルスクリーン Chromium シェル）をまとめています。
 
 ルートの `/` は **モード選択ページ** で、3 つのワークモードに分かれます：
 
@@ -283,7 +288,7 @@ Without your effort and support, this idea would never have existed, let alone c
   - ライブラリの **ホバープレビューカード**（動画 → カバー → システムアイコン、ジャンル / 人数 / 開発元 / 発売元 / 評価 / 説明）、全画面プレイページと起動診断。マルチスレッドコア（PSP、DOS など）は COOP/COEP によるクロスオリジン分離で有効になります
 - **大画面モード**（`/bigscreen`、v2.1 テスト段階）——Steam Deck、Windows ハンドヘルド、DIY 機器向けのゲームパッド / 10 フィート UI（テレビや TV ボックスではほぼ動作しません）
 
-**ゲームサービス / Agent API v1**——ライブラリを外部デバイスやサービスに公開します：システム設定「ゲームサービス」のペアリングコードとデバイス管理、管理 API `/api/agent-admin/*`、デバイス API `/api/agent/v1/*`（Bearer `fka_*` トークン、契約は `docs/agent-api-v1.md`）、Java SDK 0.1.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）とデスクトップ版 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)）。
+**ゲームサービス / Agent API v1**——ライブラリを外部デバイスやサービスに公開します：システム設定「ゲームサービス」のペアリングコードとデバイス管理、管理 API `/api/agent-admin/*`、デバイス API `/api/agent/v1/*`（Bearer `fka_*` トークン、契約は `docs/agent-api-v1.md`）、Java SDK 0.2.0（[fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)）とデスクトップ版 fkl-hub（[fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)、[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）。
 
 **はじめに**——`http://localhost:8080` を開くとモード選択ページが表示されます。UI は中国語・英語・日本語に対応。インストール・設定・使い方の詳細は [Wiki](https://github.com/fansmall2008/Frontend-Killer/wiki) と [使用説明書](https://github.com/fansmall2008/Frontend-Killer/tree/main/docs/software-guide)（20 章、中 / 英 / 日）をご覧ください。
 
@@ -307,7 +312,7 @@ Without your effort and support, this idea would never have existed, let alone c
 - **システム設定 → ゲームサービス** タブ：サービスの有効 / 無効、ペアリングコードの生成（新しいコードで旧コードは無効化）、デバイス一覧（改名 / トークンローテーション / 失効）、デバイスの手動作成
 - **管理 API** `/api/agent-admin/*`（ログイン Cookie）：overview、settings、pair codes、devices
 - **デバイス API** `/api/agent/v1/*`（Bearer `fka_<64hex>`、JSON エンベロープ `{success, ...}`）：register（ペアリングコード、匿名、リトライなし）、meta、heartbeat、platforms（+ アイコン、BIOS）、games、ゲーム詳細、ゲームファイル、ファイルダウンロード（Range / ETag / 304 / 416）、media — 完全な契約は `docs/agent-api-v1.md`
-- **クライアント**：Java SDK 0.1.0（`com.fkl:fkl-sdk:0.1.0`）は [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)、デスクトップ版 fkl-hub は [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)
+- **クライアント**：Java SDK 0.2.0（`com.fkl:fkl-sdk:0.2.0`）は [fansmall2008/fkl-sdk](https://github.com/fansmall2008/fkl-sdk)、デスクトップ版 fkl-hub は [fansmall2008/fkl-hub](https://github.com/fansmall2008/fkl-hub)（[デスクトップパッケージのダウンロード](https://github.com/fansmall2008/fkl-hub/releases)）
 
 #### 🔐 セキュリティベースラインの強化
 
@@ -365,7 +370,7 @@ Without your effort and support, this idea would never have existed, let alone c
 - **フロントエンド**：Thymeleaf サーバーサイドレンダリング + ネイティブ HTML / CSS / JavaScript（フロントエンドフレームワークなし）
 - **ゲームモードランタイム**：内蔵 EmulatorJS 4.2.3（GPL-3.0）、36 機種。マルチスレッドコアは COOP/COEP によるクロスオリジン分離で有効化
 - **スクレイピングと統合**：ScreenScraper + TheGamesDB マルチソース（OkHttp）、ローカル rom_db マッチング（libretro-database / ClrMamePro）、AI 翻訳（Google / Microsoft / DeepSeek または任意の OpenAI 互換エンジン）、SSE リアルタイム通知、外部ツール chdman / ffmpeg / wit
-- **サービスとセキュリティ**：サイト全体の Cookie 認証、Agent API v1（Bearer トークン）と Java SDK fkl-sdk 0.1.0
+- **サービスとセキュリティ**：サイト全体の Cookie 認証、Agent API v1（Bearer トークン）と Java SDK fkl-sdk 0.2.0
 - **ビルドと配布**：Maven。Docker イメージ（`fansmall/frontendkiller`、chdman / ffmpeg / wit 内蔵）、実行可能 JAR、fnOS fpk、unRAID テンプレート
 - **開発ツール**：Trae（2025年 Spring Boot移行期）→ Qoder（2026年 Frontend-Killer再構築期）
 
