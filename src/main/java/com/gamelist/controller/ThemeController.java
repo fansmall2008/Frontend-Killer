@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,8 @@ public class ThemeController {
     private static final String THEMES_DIR = "./data/themes";
     private static final String DEFAULT_THEME_ID = "default";
     private static final String CLASSPATH_DEFAULT_THEME = "themes/default/theme.json";
+    private static final String CLASSPATH_THEMES_INDEX = "themes/index.json";
+    private static final String CLASSPATH_THEMES_ROOT = "themes/";
 
     @Autowired
     private SystemSettingsService settingsService;
@@ -63,23 +66,47 @@ public class ThemeController {
                 extractDefaultTheme();
             }
 
+            List<String> seen = new ArrayList<>();
+
+            // 1. 内置主题（classpath themes/index.json，随包分发）
+            for (String builtinId : builtinThemeIds()) {
+                String json = readThemeJson(builtinId);
+                if (json == null) {
+                    continue;
+                }
+                try {
+                    JSONObject obj = new JSONObject(json);
+                    themes.add(buildThemeInfo(obj, builtinId, classpathThemeExists(builtinId)));
+                    seen.add(builtinId);
+                    seen.add(obj.optString("id", builtinId));
+                } catch (Exception e) {
+                    logger.warn("解析内置主题失败: {}", builtinId, e);
+                }
+            }
+
+            // 2. data/themes 下的用户主题（同名内置主题已列出时跳过）
             try (DirectoryStream<Path> stream = Files.newDirectoryStream(themesPath, Files::isDirectory)) {
                 for (Path themeDir : stream) {
+                    String dirId = themeDir.getFileName().toString();
+                    if (seen.contains(dirId)) {
+                        continue;
+                    }
                     Path themeJson = themeDir.resolve("theme.json");
-                    if (Files.exists(themeJson)) {
+                    if (!Files.exists(themeJson)) {
+                        continue;
+                    }
+                    try {
                         String json = Files.readString(themeJson, StandardCharsets.UTF_8);
                         JSONObject obj = new JSONObject(json);
-                        Map<String, Object> info = new HashMap<>();
-                        info.put("id", obj.optString("id", themeDir.getFileName().toString()));
-                        info.put("name", obj.optString("name", "Unknown"));
-                        info.put("nameEn", obj.optString("nameEn", ""));
-                        info.put("nameJa", obj.optString("nameJa", ""));
-                        info.put("description", obj.optString("description", ""));
-                        info.put("version", obj.optString("version", "1.0"));
-                        info.put("author", obj.optString("author", ""));
-                        info.put("hasSounds", obj.has("sounds"));
-                        info.put("hasCustomFonts", obj.has("fonts") && !obj.optJSONObject("fonts").isEmpty());
-                        themes.add(info);
+                        String id = obj.optString("id", dirId);
+                        if (seen.contains(id)) {
+                            continue;
+                        }
+                        themes.add(buildThemeInfo(obj, dirId, classpathThemeExists(dirId)));
+                        seen.add(dirId);
+                        seen.add(id);
+                    } catch (Exception e) {
+                        logger.warn("解析主题包失败: {}", dirId, e);
                     }
                 }
             }
@@ -92,12 +119,15 @@ public class ThemeController {
     /* ========== 获取指定主题包完整 JSON ========== */
     @GetMapping("/{themeId}")
     public ResponseEntity<String> getTheme(@PathVariable String themeId) {
+        if (!isSafeThemeId(themeId)) {
+            return ResponseEntity.badRequest().build();
+        }
         try {
-            Path themeJson = Paths.get(THEMES_DIR, themeId, "theme.json");
-            if (Files.exists(themeJson)) {
-                return ResponseEntity.ok(Files.readString(themeJson, StandardCharsets.UTF_8));
+            String json = readThemeJson(themeId);
+            if (json != null) {
+                return ResponseEntity.ok(json);
             }
-            // 请求默认主题时尝试从 classpath 读取
+            // 请求默认主题时尝试从 classpath 读取（兜底）
             if (DEFAULT_THEME_ID.equals(themeId)) {
                 return readClasspathTheme();
             }
@@ -113,17 +143,20 @@ public class ThemeController {
     public ResponseEntity<String> getCurrentTheme() {
         String themeId = settingsService.get("active_theme", DEFAULT_THEME_ID);
         try {
-            Path themeJson = Paths.get(THEMES_DIR, themeId, "theme.json");
-            if (Files.exists(themeJson)) {
-                return ResponseEntity.ok(Files.readString(themeJson, StandardCharsets.UTF_8));
-            }
-            if (DEFAULT_THEME_ID.equals(themeId)) {
-                return readClasspathTheme();
+            if (isSafeThemeId(themeId)) {
+                String json = readThemeJson(themeId);
+                if (json != null) {
+                    return ResponseEntity.ok(json);
+                }
             }
         } catch (Exception e) {
             logger.error("读取当前主题失败", e);
         }
-        // 兜底返回硬编码默认主题
+        // 兜底返回默认主题
+        String defaultJson = readThemeJson(DEFAULT_THEME_ID);
+        if (defaultJson != null) {
+            return ResponseEntity.ok(defaultJson);
+        }
         return ResponseEntity.ok(buildHardcodedDefaultTheme());
     }
 
@@ -132,8 +165,7 @@ public class ThemeController {
     public ResponseEntity<Map<String, Object>> applyTheme(@RequestParam String themeId) {
         Map<String, Object> resp = new HashMap<>();
         try {
-            Path themeJson = Paths.get(THEMES_DIR, themeId, "theme.json");
-            if (!Files.exists(themeJson) && !DEFAULT_THEME_ID.equals(themeId)) {
+            if (!isSafeThemeId(themeId) || (readThemeJson(themeId) == null && !DEFAULT_THEME_ID.equals(themeId))) {
                 resp.put("success", false);
                 resp.put("message", "主题包不存在: " + themeId);
                 return ResponseEntity.ok(resp);
@@ -157,18 +189,16 @@ public class ThemeController {
             @PathVariable String themeId,
             @PathVariable String fileName) {
         try {
-            if (themeId.contains("..") || fileName.contains("..")) {
+            if (!isSafeThemeId(themeId) || !isSafeFileName(fileName)) {
                 return ResponseEntity.badRequest().build();
             }
-            Path soundFile = Paths.get(THEMES_DIR, themeId, "sounds", fileName);
-            if (Files.exists(soundFile)) {
-                byte[] data = Files.readAllBytes(soundFile);
-                String contentType = guessAudioContentType(fileName);
-                return ResponseEntity.ok()
-                        .header(HttpHeaders.CONTENT_TYPE, contentType)
-                        .body(data);
+            byte[] data = readThemeAsset(themeId, "sounds/" + fileName);
+            if (data == null) {
+                return ResponseEntity.notFound().build();
             }
-            return ResponseEntity.notFound().build();
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_TYPE, guessAudioContentType(fileName))
+                    .body(data);
         } catch (Exception e) {
             logger.error("读取音效文件失败", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
@@ -181,32 +211,212 @@ public class ThemeController {
             @PathVariable String themeId,
             @PathVariable String fileName) {
         try {
-            if (themeId.contains("..") || fileName.contains("..")) {
+            if (!isSafeThemeId(themeId) || !isSafeFileName(fileName)) {
                 return ResponseEntity.badRequest().build();
             }
-            Path fontFile = Paths.get(THEMES_DIR, themeId, "fonts", fileName);
-            if (Files.exists(fontFile)) {
-                byte[] data = Files.readAllBytes(fontFile);
-                String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
-                String contentType = switch (ext) {
-                    case "woff2" -> "font/woff2";
-                    case "woff"  -> "font/woff";
-                    case "ttf"   -> "font/ttf";
-                    case "otf"   -> "font/otf";
-                    default      -> "application/octet-stream";
-                };
-                return ResponseEntity.ok()
-                        .header(HttpHeaders.CONTENT_TYPE, contentType)
-                        .body(data);
+            byte[] data = readThemeAsset(themeId, "fonts/" + fileName);
+            if (data == null) {
+                return ResponseEntity.notFound().build();
             }
-            return ResponseEntity.notFound().build();
+            String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
+            String contentType = switch (ext) {
+                case "woff2" -> "font/woff2";
+                case "woff"  -> "font/woff";
+                case "ttf"   -> "font/ttf";
+                case "otf"   -> "font/otf";
+                default      -> "application/octet-stream";
+            };
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_TYPE, contentType)
+                    .body(data);
         } catch (Exception e) {
             logger.error("读取字体文件失败", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
 
+    /* ========== 提供主题样式表（固定为主题目录下的 theme.css） ========== */
+    @GetMapping("/{themeId}/theme.css")
+    public ResponseEntity<byte[]> getThemeCss(@PathVariable String themeId) {
+        try {
+            if (!isSafeThemeId(themeId)) {
+                return ResponseEntity.badRequest().build();
+            }
+            byte[] data = readThemeAsset(themeId, "theme.css");
+            if (data == null) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_TYPE, "text/css; charset=utf-8")
+                    .header(HttpHeaders.CACHE_CONTROL, "no-cache")
+                    .body(data);
+        } catch (Exception e) {
+            logger.error("读取主题样式表失败: {}", themeId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /* ========== 提供主题静态资源（assets/ 下的 svg/png 等装饰元素） ========== */
+    @GetMapping("/{themeId}/assets/{fileName}")
+    public ResponseEntity<byte[]> getThemeAsset(
+            @PathVariable String themeId,
+            @PathVariable String fileName) {
+        try {
+            if (!isSafeThemeId(themeId) || !isSafeFileName(fileName)) {
+                return ResponseEntity.badRequest().build();
+            }
+            byte[] data = readThemeAsset(themeId, "assets/" + fileName);
+            if (data == null) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_TYPE, guessImageContentType(fileName))
+                    .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                    .body(data);
+        } catch (Exception e) {
+            logger.error("读取主题资源失败: {}/{}", themeId, fileName, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
     // ===================== 内部方法 =====================
+
+    private boolean isSafeThemeId(String themeId) {
+        return themeId != null && !themeId.isEmpty() && !themeId.contains("..")
+                && themeId.matches("[A-Za-z0-9_.-]+");
+    }
+
+    private boolean isSafeFileName(String fileName) {
+        return fileName != null && !fileName.isEmpty() && !fileName.contains("..")
+                && !fileName.contains("/") && !fileName.contains("\\");
+    }
+
+    private boolean isSafeRelativePath(String path) {
+        if (path == null) {
+            return false;
+        }
+        String p = path.trim();
+        if (p.isEmpty() || p.startsWith("/") || p.contains("\\") || p.contains("..")) {
+            return false;
+        }
+        return p.matches("[A-Za-z0-9_./-]+");
+    }
+
+    private boolean classpathThemeExists(String themeId) {
+        return isSafeThemeId(themeId)
+                && new ClassPathResource(CLASSPATH_THEMES_ROOT + themeId + "/theme.json").exists();
+    }
+
+    /**
+     * 读取内置主题索引（classpath themes/index.json）
+     */
+    private List<String> builtinThemeIds() {
+        List<String> ids = new ArrayList<>();
+        try {
+            ClassPathResource res = new ClassPathResource(CLASSPATH_THEMES_INDEX);
+            if (res.exists()) {
+                try (InputStream is = res.getInputStream()) {
+                    String text = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                    JSONArray arr = null;
+                    if (text.trim().startsWith("[")) {
+                        arr = new JSONArray(text);
+                    } else {
+                        JSONObject root = new JSONObject(text);
+                        arr = root.optJSONArray("themes");
+                    }
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            String id = arr.optString(i, "").trim();
+                            if (isSafeThemeId(id) && !ids.contains(id)) {
+                                ids.add(id);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("读取内置主题索引失败", e);
+        }
+        if (ids.isEmpty()) {
+            ids.add(DEFAULT_THEME_ID);
+        }
+        return ids;
+    }
+
+    /**
+     * 读取主题 JSON：data/themes 优先，其次 classpath 内置主题
+     */
+    private String readThemeJson(String themeId) {
+        if (!isSafeThemeId(themeId)) {
+            return null;
+        }
+        try {
+            Path themeJson = Paths.get(THEMES_DIR, themeId, "theme.json");
+            if (Files.isRegularFile(themeJson)) {
+                return Files.readString(themeJson, StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            logger.warn("读取 data 主题失败: {}", themeId, e);
+        }
+        try {
+            ClassPathResource res = new ClassPathResource(CLASSPATH_THEMES_ROOT + themeId + "/theme.json");
+            if (res.exists()) {
+                try (InputStream is = res.getInputStream()) {
+                    return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("读取 classpath 主题失败: {}", themeId, e);
+        }
+        return null;
+    }
+
+    /**
+     * 读取主题目录内的资源文件：data/themes 优先，其次 classpath 内置主题
+     */
+    private byte[] readThemeAsset(String themeId, String relativePath) {
+        if (!isSafeThemeId(themeId) || !isSafeRelativePath(relativePath)) {
+            return null;
+        }
+        try {
+            Path themeRoot = Paths.get(THEMES_DIR, themeId).normalize();
+            Path dataFile = themeRoot.resolve(relativePath).normalize();
+            if (dataFile.startsWith(themeRoot) && Files.isRegularFile(dataFile)) {
+                return Files.readAllBytes(dataFile);
+            }
+        } catch (Exception e) {
+            logger.warn("读取 data 主题资源失败: {}/{}", themeId, relativePath, e);
+        }
+        try {
+            ClassPathResource res = new ClassPathResource(CLASSPATH_THEMES_ROOT + themeId + "/" + relativePath);
+            if (res.exists()) {
+                try (InputStream is = res.getInputStream()) {
+                    return is.readAllBytes();
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("读取 classpath 主题资源失败: {}/{}", themeId, relativePath, e);
+        }
+        return null;
+    }
+
+    private Map<String, Object> buildThemeInfo(JSONObject obj, String fallbackId, boolean builtin) {
+        Map<String, Object> info = new HashMap<>();
+        info.put("id", obj.optString("id", fallbackId));
+        info.put("name", obj.optString("name", "Unknown"));
+        info.put("nameEn", obj.optString("nameEn", ""));
+        info.put("nameJa", obj.optString("nameJa", ""));
+        info.put("description", obj.optString("description", ""));
+        info.put("version", obj.optString("version", "1.0"));
+        info.put("author", obj.optString("author", ""));
+        info.put("hasSounds", obj.has("sounds"));
+        JSONObject fonts = obj.optJSONObject("fonts");
+        info.put("hasCustomFonts", fonts != null && !fonts.isEmpty());
+        String css = obj.optString("css", "");
+        info.put("hasCss", css != null && !css.trim().isEmpty());
+        info.put("builtin", builtin);
+        return info;
+    }
 
     private boolean isThemesDirEmpty(Path themesPath) throws IOException {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(themesPath, Files::isDirectory)) {
@@ -260,6 +470,19 @@ public class ThemeController {
             case "wav"  -> "audio/wav";
             case "ogg"  -> "audio/ogg";
             case "m4a"  -> "audio/mp4";
+            default     -> "application/octet-stream";
+        };
+    }
+
+    private String guessImageContentType(String fileName) {
+        String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
+        return switch (ext) {
+            case "svg"  -> "image/svg+xml";
+            case "png"  -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "webp" -> "image/webp";
+            case "gif"  -> "image/gif";
+            case "ico"  -> "image/x-icon";
             default     -> "application/octet-stream";
         };
     }

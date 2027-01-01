@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 320" width="120" height="320">
+  <defs>
+    <linearGradient id="fcRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6a45"/>
+      <stop offset="0.45" stop-color="#e02a1e"/>
+      <stop offset="1" stop-color="#8f0f10"/>
+    </linearGradient>
+    <linearGradient id="fcGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#c9891a"/>
+    </linearGradient>
+    <radialGradient id="fcSpark" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffbe0"/>
+      <stop offset="0.35" stop-color="#ffd166" stop-opacity="0.95"/>
+      <stop offset="0.75" stop-color="#ff8a1f" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+    </radialGradient>
+    <g id="cracker">
+      <rect x="-23" y="-9" width="46" height="18" rx="5" fill="url(#fcRed)"/>
+      <rect x="-23" y="-9" width="12" height="18" rx="5" fill="#7d0c0c" opacity="0.45"/>
+      <rect x="-11" y="-9" width="5" height="18" fill="url(#fcGold)"/>
+      <rect x="6" y="-9" width="5" height="18" fill="url(#fcGold)"/>
+      <rect x="-18" y="-6" width="30" height="3.5" rx="1.75" fill="#ffb199" opacity="0.55"/>
+    </g>
+  </defs>
+
+  <!-- 挂钩与吊绳 -->
+  <path d="M60 6 C 52 10, 68 14, 60 20" stroke="url(#fcGold)" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="60" cy="24" r="5" fill="url(#fcGold)"/>
+  <path d="M60 28 C 56 110, 64 200, 60 286" stroke="#f6c453" stroke-width="2.6" fill="none"/>
+
+  <!-- 鞭炮串 -->
+  <use xlink:href="#cracker" transform="translate(83 64) rotate(68)"/>
+  <use xlink:href="#cracker" transform="translate(37 92) rotate(-68)"/>
+  <use xlink:href="#cracker" transform="translate(83 120) rotate(66)"/>
+  <use xlink:href="#cracker" transform="translate(37 148) rotate(-66)"/>
+  <use xlink:href="#cracker" transform="translate(83 176) rotate(68)"/>
+  <use xlink:href="#cracker" transform="translate(37 204) rotate(-64)"/>
+  <use xlink:href="#cracker" transform="translate(83 232) rotate(64)"/>
+  <use xlink:href="#cracker" transform="translate(37 258) rotate(-64)"/>
+
+  <!-- 引信火花 -->
+  <circle cx="60" cy="292" r="26" fill="url(#fcSpark)"/>
+  <g stroke="#ffe08a" stroke-width="3" stroke-linecap="round">
+    <line x1="60" y1="292" x2="60" y2="270"/>
+    <line x1="60" y1="292" x2="80" y2="278"/>
+    <line x1="60" y1="292" x2="86" y2="296"/>
+    <line x1="60" y1="292" x2="76" y2="312"/>
+    <line x1="60" y1="292" x2="42" y2="312"/>
+    <line x1="60" y1="292" x2="34" y2="298"/>
+    <line x1="60" y1="292" x2="40" y2="278"/>
+  </g>
+  <circle cx="60" cy="292" r="6" fill="#fff7c2"/>
+</svg>

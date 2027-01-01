@@ -1,0 +1,180 @@
+/* ============================================
+   春节主题（中国农历新年 · Chinese New Year）
+   作用域：html[data-theme-pack="spring-festival"]
+   配色由 theme.json 注入为 CSS 变量，本文件负责：
+     1. 装饰层 .theme-decor：鞭炮串、饺子盘、灯笼
+     2. 金红点缀与动效
+   注意：路径相对于 /api/themes/spring-festival/theme.css
+   ============================================ */
+
+/* ---------- 装饰层（由 ThemeManager 注入到 body 末尾） ---------- */
+html[data-theme-pack="spring-festival"] .theme-decor {
+    position: fixed;
+    inset: 0;
+    z-index: 40; /* 内容之上、顶栏(50)/侧栏(100)/弹窗(400+) 之下 */
+    pointer-events: none;
+    overflow: hidden;
+    /* 灯笼：挂在内容区左上，从顶栏下沿探出 */
+    background: url(assets/lantern.svg) left calc(var(--sidebar-width, 260px) + 18px) top 0 / 54px 96px no-repeat;
+}
+
+/* 鞭炮串：右上角垂挂 */
+html[data-theme-pack="spring-festival"] .theme-decor::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 12px;
+    width: 72px;
+    height: 192px;
+    background: url(assets/firecracker.svg) center top / contain no-repeat;
+    transform-origin: 50% 0;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35));
+    animation: sfFirecrackerSway 4.5s ease-in-out infinite;
+}
+
+/* 饺子盘：左下角 */
+html[data-theme-pack="spring-festival"] .theme-decor::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--sidebar-width, 260px) + 14px);
+    bottom: 8px;
+    width: 208px;
+    height: 152px;
+    background: url(assets/dumpling.svg) center / contain no-repeat;
+    opacity: .92;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .32));
+    animation: sfDumplingFloat 5.5s ease-in-out infinite;
+}
+
+/* 模式选择页：顶栏为普通流式布局，装饰从顶栏下沿开始 */
+html[data-theme-pack="spring-festival"] body.mode-page .theme-decor {
+    background: url(assets/lantern.svg) left 18px top 78px / 48px 84px no-repeat;
+}
+html[data-theme-pack="spring-festival"] body.mode-page .theme-decor::before {
+    top: 78px;
+    right: 14px;
+}
+html[data-theme-pack="spring-festival"] body.mode-page .theme-decor::after {
+    left: 14px;
+    width: 190px;
+    height: 140px;
+}
+
+/* 游戏模式（FK 自带）：侧边栏 236px，顶栏高 56px */
+html[data-theme-pack="spring-festival"] body.gm-page .theme-decor {
+    background-position: left 250px top 56px;
+}
+html[data-theme-pack="spring-festival"] body.gm-page .theme-decor::after {
+    left: 250px;
+}
+
+/* 大屏幕模式（FK 自带）：顶栏高度随视口变化 */
+html[data-theme-pack="spring-festival"] body.bs-page .theme-decor {
+    background: none;
+}
+html[data-theme-pack="spring-festival"] body.bs-page .theme-decor::before {
+    top: clamp(56px, 8vh, 92px);
+    right: 14px;
+    width: 64px;
+    height: 170px;
+}
+html[data-theme-pack="spring-festival"] body.bs-page .theme-decor::after {
+    left: 12px;
+    width: 170px;
+    height: 124px;
+}
+
+/* 游戏运行页：隐藏装饰层，避免遮挡模拟器画面 */
+html[data-theme-pack="spring-festival"] body.gmp-page .theme-decor {
+    display: none;
+}
+
+@keyframes sfFirecrackerSway {
+    0%, 100% { transform: rotate(-2.5deg); }
+    50%      { transform: rotate(2.5deg); }
+}
+
+@keyframes sfDumplingFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-4px); }
+}
+
+/* ---------- 顶栏金线点缀 ---------- */
+html[data-theme-pack="spring-festival"] .top-header,
+html[data-theme-pack="spring-festival"] .gm-topbar,
+html[data-theme-pack="spring-festival"] .bs-topbar,
+html[data-theme-pack="spring-festival"] .mode-topbar {
+    border-bottom-color: rgba(246, 196, 83, .28);
+    box-shadow: inset 0 -2px 0 -1px rgba(246, 196, 83, .16);
+}
+html[data-theme-pack="spring-festival"] .mode-topbar {
+    border-bottom: 1px solid rgba(246, 196, 83, .22);
+}
+
+/* ---------- 品牌 Logo 金红质感 ---------- */
+html[data-theme-pack="spring-festival"] .sidebar-brand .logo,
+html[data-theme-pack="spring-festival"] .gm-logo,
+html[data-theme-pack="spring-festival"] .mode-brand-logo {
+    color: #fff8e7;
+    text-shadow: 0 1px 2px rgba(120, 20, 10, .6);
+    box-shadow: 0 0 18px rgba(246, 196, 83, .42), 0 2px 0 rgba(0, 0, 0, .35);
+}
+
+/* ---------- 导航 hover 改为暖金 ---------- */
+html[data-theme-pack="spring-festival"] .nav-item:hover,
+html[data-theme-pack="spring-festival"] .gm-nav-item:hover {
+    background: rgba(246, 196, 83, .10);
+    color: var(--text-primary);
+}
+
+/* ---------- 模式选择卡片统一金红点缀 ---------- */
+html[data-theme-pack="spring-festival"] .mode-card {
+    --card-accent: linear-gradient(90deg, #e2452f 0%, #f6c453 50%, #e2452f 100%);
+    --card-accent-color: var(--accent-primary);
+    --card-border: rgba(246, 196, 83, .38);
+    --card-glow: rgba(226, 69, 47, .16);
+}
+
+/* ---------- 文本选中暖金 ---------- */
+html[data-theme-pack="spring-festival"] ::selection {
+    background: rgba(246, 196, 83, .38);
+    color: inherit;
+}
+
+/* ---------- 浅色模式适配 ---------- */
+html[data-theme-pack="spring-festival"][data-theme="light"] .top-header,
+html[data-theme-pack="spring-festival"][data-theme="light"] .gm-topbar,
+html[data-theme-pack="spring-festival"][data-theme="light"] .bs-topbar,
+html[data-theme-pack="spring-festival"][data-theme="light"] .mode-topbar {
+    border-bottom-color: rgba(200, 30, 30, .22);
+    box-shadow: inset 0 -2px 0 -1px rgba(200, 30, 30, .12);
+}
+html[data-theme-pack="spring-festival"][data-theme="light"] .theme-decor::before,
+html[data-theme-pack="spring-festival"][data-theme="light"] .theme-decor::after {
+    filter: drop-shadow(0 4px 10px rgba(120, 40, 20, .22));
+    opacity: .9;
+}
+html[data-theme-pack="spring-festival"][data-theme="light"] .nav-item:hover,
+html[data-theme-pack="spring-festival"][data-theme="light"] .gm-nav-item:hover {
+    background: rgba(200, 30, 30, .07);
+}
+
+/* ---------- 小屏收敛装饰 ---------- */
+@media (max-width: 900px) {
+    html[data-theme-pack="spring-festival"] .theme-decor::before {
+        width: 52px;
+        height: 139px;
+    }
+    html[data-theme-pack="spring-festival"] .theme-decor::after {
+        width: 146px;
+        height: 107px;
+    }
+}
+
+/* ---------- 减少动态效果偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+    html[data-theme-pack="spring-festival"] .theme-decor::before,
+    html[data-theme-pack="spring-festival"] .theme-decor::after {
+        animation: none;
+    }
+}

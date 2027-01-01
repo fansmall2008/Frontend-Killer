@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 260 190" width="260" height="190">
+  <defs>
+    <radialGradient id="dpBody" cx="0.42" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#fffdf2"/>
+      <stop offset="0.65" stop-color="#ffe9b8"/>
+      <stop offset="1" stop-color="#e6b877"/>
+    </radialGradient>
+    <linearGradient id="dpPlate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#f1dcb6"/>
+    </linearGradient>
+    <g id="dumpling">
+      <path d="M-36 8 C -38 -12, -20 -27, 0 -27 C 20 -27, 38 -12, 36 8 C 30 18, -30 18, -36 8 Z" fill="url(#dpBody)" stroke="#d9a05a" stroke-width="2"/>
+      <path d="M-24 -13 Q -18 -21 -12 -16 M-12 -20 Q -6 -27 0 -21 M0 -22 Q 6 -27 12 -20 M12 -16 Q 18 -21 24 -13" fill="none" stroke="#d19850" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-26 4 Q 0 12 26 4" fill="none" stroke="#e7c188" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+    </g>
+  </defs>
+
+  <!-- 盘子 -->
+  <ellipse cx="130" cy="148" rx="116" ry="32" fill="#8f5a1a" opacity="0.28"/>
+  <ellipse cx="130" cy="140" rx="116" ry="32" fill="url(#dpPlate)" stroke="#e8b04a" stroke-width="3"/>
+  <ellipse cx="130" cy="142" rx="96" ry="24" fill="#f7e6c6" opacity="0.85"/>
+  <ellipse cx="130" cy="142" rx="78" ry="18" fill="none" stroke="#e2b067" stroke-width="1.5" opacity="0.7"/>
+
+  <!-- 热气 -->
+  <g fill="none" stroke="#fff3dc" stroke-width="4" stroke-linecap="round" opacity="0.55">
+    <path d="M84 66 C 74 52, 94 44, 84 30"/>
+    <path d="M130 54 C 120 40, 140 30, 130 16"/>
+    <path d="M176 66 C 166 52, 186 44, 176 30"/>
+  </g>
+
+  <!-- 饺子 -->
+  <use xlink:href="#dumpling" transform="translate(96 100) rotate(-10)"/>
+  <use xlink:href="#dumpling" transform="translate(164 100) rotate(10)"/>
+  <use xlink:href="#dumpling" transform="translate(130 88) rotate(2)"/>
+  <use xlink:href="#dumpling" transform="translate(110 126) rotate(-5)"/>
+  <use xlink:href="#dumpling" transform="translate(150 126) rotate(6)"/>
+</svg>

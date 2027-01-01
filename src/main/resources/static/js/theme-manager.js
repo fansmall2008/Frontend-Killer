@@ -10,6 +10,8 @@
 const ThemeManager = {
     currentTheme: null,
     customStyleEl: null,  // 动态注入的 <style> 元素
+    themeLinkEl: null,    // 动态注入的主题样式表 <link data-theme-css>
+    _appliedColorProps: [],
 
     /* ---------- 初始化：加载并应用当前主题 ---------- */
     async init() {
@@ -32,22 +34,29 @@ const ThemeManager = {
         // 1. 应用配色（CSS 变量覆盖）
         const mode = document.documentElement.getAttribute('data-theme') || 'dark';
         const colors = theme.colors && theme.colors[mode];
+        // 先清除上一主题设置的内联变量，避免切回默认主题时颜色残留
+        this._clearColorOverrides();
         if (colors) {
             Object.entries(colors).forEach(([prop, value]) => {
                 document.documentElement.style.setProperty(prop, value);
+                this._appliedColorProps.push(prop);
             });
-        } else {
-            // 清除之前主题的自定义颜色
-            this._clearColorOverrides();
         }
 
-        // 2. 应用自定义字体
+        // 2. 应用主题样式表（可选，theme.json 中声明 css 字段）
+        this._applyThemeCss(theme);
+
+        // 3. 标记主题包并注入装饰层容器（具体装饰由 theme.css 控制）
+        document.documentElement.setAttribute('data-theme-pack', theme.id || 'default');
+        this._ensureDecorLayer();
+
+        // 4. 应用自定义字体
         this._applyFonts(theme.fonts);
 
-        // 3. 更新音效引擎
+        // 5. 更新音效引擎
         SoundEngine.setTheme(theme);
 
-        // 4. 记住当前主题 ID
+        // 6. 记住当前主题 ID
         localStorage.setItem('activeThemeId', theme.id);
     },
 
@@ -130,16 +139,51 @@ const ThemeManager = {
         });
     },
 
+    /* ---------- 加载 / 卸载主题样式表 ---------- */
+    _applyThemeCss(theme) {
+        const cssField = theme && typeof theme.css === 'string' ? theme.css.trim() : '';
+        if (!cssField || !theme.id) {
+            if (this.themeLinkEl) {
+                this.themeLinkEl.remove();
+                this.themeLinkEl = null;
+            }
+            return;
+        }
+        const href = '/api/themes/' + encodeURIComponent(theme.id) + '/theme.css';
+        if (this.themeLinkEl && this.themeLinkEl.getAttribute('href') === href) {
+            return;
+        }
+        if (this.themeLinkEl) {
+            this.themeLinkEl.remove();
+        }
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        link.setAttribute('data-theme-css', theme.id);
+        document.head.appendChild(link);
+        this.themeLinkEl = link;
+    },
+
+    /* ---------- 注入装饰层容器（theme.css 通过 ::before/::after 填充鞭炮、饺子等元素） ---------- */
+    _ensureDecorLayer() {
+        if (!document.body) {
+            document.addEventListener('DOMContentLoaded', () => this._ensureDecorLayer(), { once: true });
+            return;
+        }
+        if (document.querySelector('body > .theme-decor')) {
+            return;
+        }
+        const decor = document.createElement('div');
+        decor.className = 'theme-decor';
+        decor.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(decor);
+    },
+
     /* ---------- 清除配色覆盖 ---------- */
     _clearColorOverrides() {
-        // 移除 :root 上之前主题设置的自定义颜色变量
-        // 通过移除所有 --bg-*, --accent-*, --border-*, --text-*, --gradient-* 等
         const root = document.documentElement;
-        const prefixes = ['--bg-', '--accent-', '--border-', '--text-', '--gradient-', '--sidebar-'];
-        prefixes.forEach(prefix => {
-            // 获取当前 theme.css 中定义的变量名列表，逐一移除 inline 覆盖
-            // 简单做法：不逐一清除，而是在 applyTheme 时用完整列表覆盖
-        });
+        this._appliedColorProps.forEach(prop => root.style.removeProperty(prop));
+        this._appliedColorProps = [];
     },
 
     /* ---------- 字体格式推断 ---------- */
